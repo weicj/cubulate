@@ -1,20 +1,20 @@
-#include "nexa/runtime/kv_block_allocator.hpp"
+#include "cubulate/runtime/kv_block_allocator.hpp"
 
 #include <iostream>
 #include <stdexcept>
 
 namespace {
 
-using nexa::runtime::ExecutionBatchDispatch;
-using nexa::runtime::ExecutionBatchPlan;
-using nexa::runtime::ExecutionPlacement;
-using nexa::runtime::KvBlockAllocator;
-using nexa::runtime::KvBlockAllocatorOptions;
-using nexa::runtime::KvBlockState;
-using nexa::runtime::KvCacheFormat;
-using nexa::runtime::KvOwnership;
-using nexa::runtime::ResidencyMode;
-using nexa::runtime::SequenceBatchPlan;
+using cubulate::runtime::ExecutionBatchDispatch;
+using cubulate::runtime::ExecutionBatchPlan;
+using cubulate::runtime::ExecutionPlacement;
+using cubulate::runtime::KvBlockAllocator;
+using cubulate::runtime::KvBlockAllocatorOptions;
+using cubulate::runtime::KvBlockState;
+using cubulate::runtime::KvCacheFormat;
+using cubulate::runtime::KvOwnership;
+using cubulate::runtime::ResidencyMode;
+using cubulate::runtime::SequenceBatchPlan;
 
 void expect(bool condition, const char* message) {
   if (!condition) {
@@ -52,7 +52,7 @@ ExecutionBatchDispatch make_dispatch(const std::vector<std::uint64_t>& block_ids
   ExecutionBatchPlan batch;
   batch.step_id = 1;
   batch.token_budget = 1;
-  batch.work_kind = nexa::runtime::BatchWorkKind::kPrefill;
+  batch.work_kind = cubulate::runtime::BatchWorkKind::kPrefill;
   batch.sequences.push_back(std::move(sequence));
   batch.kv_cache_format.key_dtype = "int8";
   batch.kv_cache_format.value_dtype = "int8";
@@ -93,7 +93,7 @@ void test_reservation_and_commit() {
   expect(lease.block_ids == allocation.block_ids, "lease did not preserve dispatch block ids");
   expect(allocator.reserved_block_count() == 2, "prepare changed reservation state");
   allocator.commit(lease);
-  expect(lease.state == nexa::runtime::KvDispatchLease::State::kCommitted,
+  expect(lease.state == cubulate::runtime::KvDispatchLease::State::kCommitted,
          "commit did not finalize lease state");
   expect(allocator.committed_block_count() == 2 && allocator.reserved_block_count() == 0,
          "commit counters are incorrect");
@@ -113,7 +113,7 @@ void test_rollback_and_reuse() {
   allocator.rollback(lease);
   expect(allocator.free_block_count() == 2 && allocator.reserved_block_count() == 0,
          "rollback did not free pending blocks");
-  expect(lease.state == nexa::runtime::KvDispatchLease::State::kRolledBack,
+  expect(lease.state == cubulate::runtime::KvDispatchLease::State::kRolledBack,
          "rollback did not finalize lease state");
 
   const auto reused = allocator.reserve(11, 1);

@@ -1,4 +1,4 @@
-#include "nexa/runtime/execution_coordinator.hpp"
+#include "cubulate/runtime/execution_coordinator.hpp"
 
 #include <iostream>
 #include <stdexcept>
@@ -8,27 +8,27 @@
 
 namespace {
 
-using nexa::runtime::ExecutionBatchDispatch;
-using nexa::runtime::ExecutionBatchExecutor;
-using nexa::runtime::ExecutionBatchCoordinator;
-using nexa::runtime::ExecutionBatchKvStorage;
-using nexa::runtime::ExecutionBatchKvStorageIndeterminate;
-using nexa::runtime::ExecutionBatchResult;
-using nexa::runtime::ExecutionBatchRunReceipt;
-using nexa::runtime::ExecutionSequenceResult;
-using nexa::runtime::ExecutionSequenceStatus;
-using nexa::runtime::KvBlockAllocator;
-using nexa::runtime::KvBlockAllocatorOptions;
-using nexa::runtime::KvCacheFormat;
-using nexa::runtime::KvDispatchLease;
-using nexa::runtime::HostRequestContextRegistry;
-using nexa::runtime::RequestContextCoordinator;
-using nexa::runtime::RequestContextSnapshot;
-using nexa::runtime::RequestScheduler;
-using nexa::runtime::RequestState;
-using nexa::runtime::SchedulerBatchExecutionOptions;
-using nexa::runtime::SchedulerOptions;
-using nexa::runtime::ResidencyMode;
+using cubulate::runtime::ExecutionBatchDispatch;
+using cubulate::runtime::ExecutionBatchExecutor;
+using cubulate::runtime::ExecutionBatchCoordinator;
+using cubulate::runtime::ExecutionBatchKvStorage;
+using cubulate::runtime::ExecutionBatchKvStorageIndeterminate;
+using cubulate::runtime::ExecutionBatchResult;
+using cubulate::runtime::ExecutionBatchRunReceipt;
+using cubulate::runtime::ExecutionSequenceResult;
+using cubulate::runtime::ExecutionSequenceStatus;
+using cubulate::runtime::KvBlockAllocator;
+using cubulate::runtime::KvBlockAllocatorOptions;
+using cubulate::runtime::KvCacheFormat;
+using cubulate::runtime::KvDispatchLease;
+using cubulate::runtime::HostRequestContextRegistry;
+using cubulate::runtime::RequestContextCoordinator;
+using cubulate::runtime::RequestContextSnapshot;
+using cubulate::runtime::RequestScheduler;
+using cubulate::runtime::RequestState;
+using cubulate::runtime::SchedulerBatchExecutionOptions;
+using cubulate::runtime::SchedulerOptions;
+using cubulate::runtime::ResidencyMode;
 
 void expect(bool condition, const char* message) {
   if (!condition) {
@@ -431,7 +431,7 @@ void test_cancellation_cleans_only_rolled_back_blocks() {
   CancelingExecutor executor(fixture.scheduler);
   const auto receipt = coordinator.run(fixture.dispatch, executor);
   expect(!receipt.committed(), "stale scheduler snapshot was committed");
-  expect(fixture.scheduler.request("a").lifecycle == nexa::runtime::RequestLifecycle::kCanceled,
+  expect(fixture.scheduler.request("a").lifecycle == cubulate::runtime::RequestLifecycle::kCanceled,
          "executor-side cancellation was lost");
   expect(fixture.scheduler.request("a").kv_block_ids.empty() &&
              fixture.scheduler.request("b").kv_block_ids.empty(),

@@ -1,4 +1,4 @@
-#include "nexa/tokenizer/encoder.hpp"
+#include "cubulate/tokenizer/encoder.hpp"
 
 #include <algorithm>
 #include <array>
@@ -11,7 +11,7 @@
 #include <utility>
 #include <vector>
 
-namespace nexa::tokenizer {
+namespace cubulate::tokenizer {
 namespace {
 
 struct PairKey {
@@ -399,4 +399,4 @@ DecodedText preliminary_decode(const gguf::TokenizerInfo& tokenizer,
   return decoded;
 }
 
-}  // namespace nexa::tokenizer
+}  // namespace cubulate::tokenizer

@@ -6,9 +6,9 @@
 #include <stdexcept>
 #include <string>
 
-#include "nexa/cuda/shortconv.hpp"
+#include "cubulate/cuda/shortconv.hpp"
 
-namespace nexa::cuda {
+namespace cubulate::cuda {
 namespace {
 
 void check(cudaError_t status, const char* context) {
@@ -245,4 +245,4 @@ CudaLfm2ShortconvStepResult lfm2_shortconv_step_f32_device(const DeviceBuffer& p
   return result;
 }
 
-}  // namespace nexa::cuda
+}  // namespace cubulate::cuda

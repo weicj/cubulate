@@ -1,4 +1,4 @@
-#include "nexa/runtime/cuda_mtp.hpp"
+#include "cubulate/runtime/cuda_mtp.hpp"
 
 #include <cuda_runtime.h>
 #include <cublas_v2.h>
@@ -14,13 +14,13 @@
 #include <unordered_map>
 #include <vector>
 
-#include "nexa/cuda/activation.hpp"
-#include "nexa/cuda/attention.hpp"
-#include "nexa/cuda/linear.hpp"
-#include "nexa/cuda/norm.hpp"
-#include "nexa/cuda/softmax.hpp"
+#include "cubulate/cuda/activation.hpp"
+#include "cubulate/cuda/attention.hpp"
+#include "cubulate/cuda/linear.hpp"
+#include "cubulate/cuda/norm.hpp"
+#include "cubulate/cuda/softmax.hpp"
 
-namespace nexa::runtime {
+namespace cubulate::runtime {
 namespace {
 struct View { std::vector<std::uint64_t> shape; std::size_t begin{}, end{}; };
 
@@ -78,8 +78,8 @@ class DeviceGuard {
   int device_, previous_{}; bool switched_{};
 };
 
-std::unique_ptr<nexa::cuda::DeviceBuffer> upload(const std::vector<float>& values, int device) {
-  auto buffer = std::make_unique<nexa::cuda::DeviceBuffer>(values.size() * sizeof(float), device);
+std::unique_ptr<cubulate::cuda::DeviceBuffer> upload(const std::vector<float>& values, int device) {
+  auto buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(values.size() * sizeof(float), device);
   buffer->copy_from_host(values.data(), values.size() * sizeof(float));
   return buffer;
 }
@@ -110,7 +110,7 @@ CudaMtpQuantizedWeight quantize_weight_rows(const std::vector<float>& values,
   CudaMtpQuantizedWeight result;
   result.rows = rows;
   result.cols = cols;
-  result.values = std::make_unique<nexa::cuda::DeviceBuffer>(quantized.size(), device);
+  result.values = std::make_unique<cubulate::cuda::DeviceBuffer>(quantized.size(), device);
   result.row_scales = upload(scales, device);
   result.values->copy_from_host(quantized.data(), quantized.size());
   return result;
@@ -133,7 +133,7 @@ void quantize_weight_if_linear(CudaMtpHeadRuntimeState& st, int index,
   if (destination != nullptr) *destination = quantize_weight_rows(values, view, device);
 }
 
-void copy_device(const nexa::cuda::DeviceBuffer& src, nexa::cuda::DeviceBuffer& dst,
+void copy_device(const cubulate::cuda::DeviceBuffer& src, cubulate::cuda::DeviceBuffer& dst,
                  std::size_t bytes, int device) {
   if (src.size_bytes() < bytes || dst.size_bytes() < bytes) throw std::runtime_error("MTP device copy is out of bounds");
   DeviceGuard guard(device);
@@ -142,9 +142,9 @@ void copy_device(const nexa::cuda::DeviceBuffer& src, nexa::cuda::DeviceBuffer& 
 }
 
 
-void matmul_rows(const nexa::cuda::DeviceBuffer& weight, std::uint64_t rows,
-                 std::uint64_t cols, const nexa::cuda::DeviceBuffer& input,
-                 std::uint64_t batch, nexa::cuda::DeviceBuffer& output, int device) {
+void matmul_rows(const cubulate::cuda::DeviceBuffer& weight, std::uint64_t rows,
+                 std::uint64_t cols, const cubulate::cuda::DeviceBuffer& input,
+                 std::uint64_t batch, cubulate::cuda::DeviceBuffer& output, int device) {
   DeviceGuard guard(device);
   auto handle = mtp_cublas_handle();
   check_cublas(cublasSetStream(handle, cudaStreamPerThread), "cublasSetStream MTP");
@@ -186,7 +186,7 @@ void load_cuda_mtp_head(CudaMtpHeadRuntimeState& st, const std::string& path, in
       "mtp.layers.0.self_attn.v_proj.weight", "mtp.layers.0.self_attn.q_norm.weight", "mtp.layers.0.self_attn.k_norm.weight",
       "mtp.layers.0.self_attn.o_proj.weight", "mtp.layers.0.post_attention_layernorm.weight", "mtp.layers.0.mlp.gate_proj.weight",
       "mtp.layers.0.mlp.up_proj.weight", "mtp.layers.0.mlp.down_proj.weight", "mtp.norm.weight"};
-  std::unique_ptr<nexa::cuda::DeviceBuffer>* outputs[] = {&st.fc, &st.pre_fc_norm_embedding, &st.pre_fc_norm_hidden,
+  std::unique_ptr<cubulate::cuda::DeviceBuffer>* outputs[] = {&st.fc, &st.pre_fc_norm_embedding, &st.pre_fc_norm_hidden,
       &st.input_layernorm, &st.q_proj, &st.k_proj, &st.v_proj, &st.q_norm, &st.k_norm, &st.o_proj,
       &st.post_attention_layernorm, &st.gate_proj, &st.up_proj, &st.down_proj, &st.norm};
   std::vector<std::size_t> sizes;
@@ -222,15 +222,15 @@ void truncate_cuda_mtp_head(CudaMtpHeadRuntimeState& st, std::size_t token_count
   st.cache_tokens = token_count;
 }
 
-void run_cuda_mtp_head(CudaMtpHeadRuntimeState& st, const nexa::cuda::DeviceBuffer& embedding,
-                       const nexa::cuda::DeviceBuffer& target_hidden, std::uint64_t position,
+void run_cuda_mtp_head(CudaMtpHeadRuntimeState& st, const cubulate::cuda::DeviceBuffer& embedding,
+                       const cubulate::cuda::DeviceBuffer& target_hidden, std::uint64_t position,
                        int dev, bool reuse_cache) {
   if (!st.loaded) throw std::runtime_error("MTP head is not loaded");
   const auto h = st.hidden_size, q = st.head_count * st.head_dim, kv = st.kv_head_count * st.head_dim;
   const auto intermediate = st.gate_proj->size_bytes() / sizeof(float) / h;
-  auto make = [&](std::unique_ptr<nexa::cuda::DeviceBuffer>& p, std::size_t elements) {
+  auto make = [&](std::unique_ptr<cubulate::cuda::DeviceBuffer>& p, std::size_t elements) {
     if (!p || p->size_bytes() < elements * sizeof(float) || p->device_index() != dev)
-      p = std::make_unique<nexa::cuda::DeviceBuffer>(elements * sizeof(float), dev);
+      p = std::make_unique<cubulate::cuda::DeviceBuffer>(elements * sizeof(float), dev);
   };
   make(st.embedding_norm, h); make(st.hidden_norm, h); make(st.concat, 2 * h); make(st.fc_output, h);
   // MTP attention has its own logical sequence.  The target token's absolute
@@ -256,46 +256,46 @@ void run_cuda_mtp_head(CudaMtpHeadRuntimeState& st, const nexa::cuda::DeviceBuff
                         st.v_proj_int8.ready() && st.o_proj_int8.ready() &&
                         st.gate_proj_int8.ready() && st.up_proj_int8.ready() &&
                         st.down_proj_int8.ready();
-  const auto quantize_activation = [&](const nexa::cuda::DeviceBuffer& input,
+  const auto quantize_activation = [&](const cubulate::cuda::DeviceBuffer& input,
                                        std::uint64_t width) {
     const auto quant_bytes = static_cast<std::size_t>(width);
     if (st.activation_quant == nullptr || st.activation_quant->size_bytes() < quant_bytes ||
         st.activation_quant->device_index() != dev) {
-      st.activation_quant = std::make_unique<nexa::cuda::DeviceBuffer>(quant_bytes, dev);
+      st.activation_quant = std::make_unique<cubulate::cuda::DeviceBuffer>(quant_bytes, dev);
     }
-    const auto partial_count = nexa::cuda::symmetric_int8_quantize_partial_count(width);
+    const auto partial_count = cubulate::cuda::symmetric_int8_quantize_partial_count(width);
     if (st.activation_partials == nullptr ||
         st.activation_partials->size_bytes() < partial_count * sizeof(float) ||
         st.activation_partials->device_index() != dev) {
-      st.activation_partials = std::make_unique<nexa::cuda::DeviceBuffer>(
+      st.activation_partials = std::make_unique<cubulate::cuda::DeviceBuffer>(
           partial_count * sizeof(float), dev);
     }
     if (st.activation_scale == nullptr || st.activation_scale->size_bytes() < 16 ||
         st.activation_scale->device_index() != dev) {
-      st.activation_scale = std::make_unique<nexa::cuda::DeviceBuffer>(16, dev);
+      st.activation_scale = std::make_unique<cubulate::cuda::DeviceBuffer>(16, dev);
     }
-    (void)nexa::cuda::quantize_f32_to_int8_symmetric_device_scale_into(
+    (void)cubulate::cuda::quantize_f32_to_int8_symmetric_device_scale_into(
         input, *st.activation_quant, *st.activation_partials, *st.activation_scale, width);
   };
   const auto int8_matvec_quantized = [&](const CudaMtpQuantizedWeight& weight,
-                                         nexa::cuda::DeviceBuffer& output) {
-    (void)nexa::cuda::int8_rowwise_matvec_f32_device_scale_into(
+                                         cubulate::cuda::DeviceBuffer& output) {
+    (void)cubulate::cuda::int8_rowwise_matvec_f32_device_scale_into(
         *weight.values, *weight.row_scales, weight.rows, weight.cols, *st.activation_quant,
         *st.activation_scale, output, static_cast<std::size_t>(weight.rows));
   };
   if (!st.key_cache || !st.value_cache || st.context_capacity <= cache_slot) {
     std::uint64_t capacity = st.context_capacity ? st.context_capacity : 4096;
     while (capacity <= cache_slot) capacity *= 2;
-    auto key = std::make_unique<nexa::cuda::DeviceBuffer>(capacity * kv * sizeof(float), dev);
-    auto value = std::make_unique<nexa::cuda::DeviceBuffer>(capacity * kv * sizeof(float), dev);
+    auto key = std::make_unique<cubulate::cuda::DeviceBuffer>(capacity * kv * sizeof(float), dev);
+    auto value = std::make_unique<cubulate::cuda::DeviceBuffer>(capacity * kv * sizeof(float), dev);
     if (st.key_cache && st.cache_tokens != 0) {
       copy_device(*st.key_cache, *key, st.cache_tokens * kv * sizeof(float), dev);
       copy_device(*st.value_cache, *value, st.cache_tokens * kv * sizeof(float), dev);
     }
     st.key_cache = std::move(key); st.value_cache = std::move(value); st.context_capacity = capacity;
   }
-  (void)nexa::cuda::rms_norm_f32_device_into(embedding, *st.pre_fc_norm_embedding, *st.embedding_norm, h, 1e-6F);
-  (void)nexa::cuda::rms_norm_f32_device_into(target_hidden, *st.pre_fc_norm_hidden, *st.hidden_norm, h, 1e-6F);
+  (void)cubulate::cuda::rms_norm_f32_device_into(embedding, *st.pre_fc_norm_embedding, *st.embedding_norm, h, 1e-6F);
+  (void)cubulate::cuda::rms_norm_f32_device_into(target_hidden, *st.pre_fc_norm_hidden, *st.hidden_norm, h, 1e-6F);
   copy_device(*st.embedding_norm, *st.concat, h * sizeof(float), dev);
   DeviceGuard guard(dev);
   check_cuda(cudaMemcpyAsync(static_cast<char*>(st.concat->data()) + h * sizeof(float), st.hidden_norm->data(),
@@ -304,67 +304,67 @@ void run_cuda_mtp_head(CudaMtpHeadRuntimeState& st, const nexa::cuda::DeviceBuff
     quantize_activation(*st.concat, st.fc_int8.cols);
     int8_matvec_quantized(st.fc_int8, *st.fc_output);
   }
-  else (void)nexa::cuda::f32_matvec_f32_device_into(*st.fc, {2 * h, h}, *st.concat, *st.fc_output, h);
+  else (void)cubulate::cuda::f32_matvec_f32_device_into(*st.fc, {2 * h, h}, *st.concat, *st.fc_output, h);
   copy_device(*st.fc_output, *st.residual, h * sizeof(float), dev);
-  (void)nexa::cuda::rms_norm_f32_device_into(*st.fc_output, *st.input_layernorm, *st.input_norm, h, 1e-6F);
+  (void)cubulate::cuda::rms_norm_f32_device_into(*st.fc_output, *st.input_layernorm, *st.input_norm, h, 1e-6F);
   if (use_int8) {
     quantize_activation(*st.input_norm, st.q_proj_int8.cols);
     int8_matvec_quantized(st.q_proj_int8, *st.qkv_q);
     int8_matvec_quantized(st.k_proj_int8, *st.qkv_k);
     int8_matvec_quantized(st.v_proj_int8, *st.qkv_v);
   } else {
-    (void)nexa::cuda::f32_matvec_f32_device_into(*st.q_proj, {h, 2 * q}, *st.input_norm, *st.qkv_q, 2 * q);
-    (void)nexa::cuda::f32_matvec_f32_device_into(*st.k_proj, {h, kv}, *st.input_norm, *st.qkv_k, kv);
-    (void)nexa::cuda::f32_matvec_f32_device_into(*st.v_proj, {h, kv}, *st.input_norm, *st.qkv_v, kv);
+    (void)cubulate::cuda::f32_matvec_f32_device_into(*st.q_proj, {h, 2 * q}, *st.input_norm, *st.qkv_q, 2 * q);
+    (void)cubulate::cuda::f32_matvec_f32_device_into(*st.k_proj, {h, kv}, *st.input_norm, *st.qkv_k, kv);
+    (void)cubulate::cuda::f32_matvec_f32_device_into(*st.v_proj, {h, kv}, *st.input_norm, *st.qkv_v, kv);
   }
-  nexa::cuda::deinterleave_q_gate_f32_device_into(
+  cubulate::cuda::deinterleave_q_gate_f32_device_into(
       *st.qkv_q, *st.query, *st.q_gate, 1, st.head_count, st.head_dim);
-  (void)nexa::cuda::rms_norm_f32_headwise_inplace_device_into(*st.query, *st.q_norm, 1, st.head_count, st.head_dim, 1e-6F);
-  (void)nexa::cuda::rms_norm_f32_headwise_inplace_device_into(*st.qkv_k, *st.k_norm, 1, st.kv_head_count, st.head_dim, 1e-6F);
-  (void)nexa::cuda::rotary_embedding_f32_inplace_imrope_device_into(
+  (void)cubulate::cuda::rms_norm_f32_headwise_inplace_device_into(*st.query, *st.q_norm, 1, st.head_count, st.head_dim, 1e-6F);
+  (void)cubulate::cuda::rms_norm_f32_headwise_inplace_device_into(*st.qkv_k, *st.k_norm, 1, st.kv_head_count, st.head_dim, 1e-6F);
+  (void)cubulate::cuda::rotary_embedding_f32_inplace_imrope_device_into(
       *st.query, 1, st.head_count, st.head_dim, st.rope_dimension, position,
       st.rope_frequency_base, st.rope_sections);
-  (void)nexa::cuda::rotary_embedding_f32_inplace_imrope_device_into(
+  (void)cubulate::cuda::rotary_embedding_f32_inplace_imrope_device_into(
       *st.qkv_k, 1, st.kv_head_count, st.head_dim, st.rope_dimension, position,
       st.rope_frequency_base, st.rope_sections);
   if (!reuse_cache) {
     check_cuda(cudaMemcpyAsync(static_cast<char*>(st.key_cache->data()) + cache_slot * kv * sizeof(float), st.qkv_k->data(), kv * sizeof(float), cudaMemcpyDeviceToDevice, cudaStreamPerThread), "MTP key cache write");
     check_cuda(cudaMemcpyAsync(static_cast<char*>(st.value_cache->data()) + cache_slot * kv * sizeof(float), st.qkv_v->data(), kv * sizeof(float), cudaMemcpyDeviceToDevice, cudaStreamPerThread), "MTP value cache write");
   }
-  (void)nexa::cuda::attention_kcache_scores_f32_device_into(*st.query, *st.key_cache, *st.scores, st.head_dim, st.head_count, st.kv_head_count, visible_tokens, 1.0F / std::sqrt(static_cast<float>(st.head_dim)), sizeof(float));
-  (void)nexa::cuda::softmax_rows_f32_device_into(*st.scores, *st.weights, st.head_count, visible_tokens);
-  (void)nexa::cuda::attention_values_f32_device_into(*st.weights, *st.value_cache, *st.context, st.head_dim, st.head_count, st.kv_head_count, visible_tokens, sizeof(float));
-  (void)nexa::cuda::sigmoid_multiply_f32_device_into(*st.q_gate, *st.context, *st.context, q);
+  (void)cubulate::cuda::attention_kcache_scores_f32_device_into(*st.query, *st.key_cache, *st.scores, st.head_dim, st.head_count, st.kv_head_count, visible_tokens, 1.0F / std::sqrt(static_cast<float>(st.head_dim)), sizeof(float));
+  (void)cubulate::cuda::softmax_rows_f32_device_into(*st.scores, *st.weights, st.head_count, visible_tokens);
+  (void)cubulate::cuda::attention_values_f32_device_into(*st.weights, *st.value_cache, *st.context, st.head_dim, st.head_count, st.kv_head_count, visible_tokens, sizeof(float));
+  (void)cubulate::cuda::sigmoid_multiply_f32_device_into(*st.q_gate, *st.context, *st.context, q);
   if (use_int8) {
     quantize_activation(*st.context, st.o_proj_int8.cols);
     int8_matvec_quantized(st.o_proj_int8, *st.projected);
   } else {
-    (void)nexa::cuda::f32_matvec_f32_device_into(*st.o_proj, {q, h}, *st.context, *st.projected, h);
+    (void)cubulate::cuda::f32_matvec_f32_device_into(*st.o_proj, {q, h}, *st.context, *st.projected, h);
   }
-  (void)nexa::cuda::add_f32_device_into(*st.residual, *st.projected, *st.output, h);
-  (void)nexa::cuda::rms_norm_f32_device_into(*st.output, *st.post_attention_layernorm, *st.post_norm, h, 1e-6F);
+  (void)cubulate::cuda::add_f32_device_into(*st.residual, *st.projected, *st.output, h);
+  (void)cubulate::cuda::rms_norm_f32_device_into(*st.output, *st.post_attention_layernorm, *st.post_norm, h, 1e-6F);
   if (use_int8) {
     quantize_activation(*st.post_norm, st.gate_proj_int8.cols);
     int8_matvec_quantized(st.gate_proj_int8, *st.gate);
     int8_matvec_quantized(st.up_proj_int8, *st.up);
   } else {
-    (void)nexa::cuda::f32_matvec_f32_device_into(*st.gate_proj, {h, intermediate}, *st.post_norm, *st.gate, intermediate);
-    (void)nexa::cuda::f32_matvec_f32_device_into(*st.up_proj, {h, intermediate}, *st.post_norm, *st.up, intermediate);
+    (void)cubulate::cuda::f32_matvec_f32_device_into(*st.gate_proj, {h, intermediate}, *st.post_norm, *st.gate, intermediate);
+    (void)cubulate::cuda::f32_matvec_f32_device_into(*st.up_proj, {h, intermediate}, *st.post_norm, *st.up, intermediate);
   }
-  (void)nexa::cuda::silu_gate_f32_device_into(*st.gate, *st.up, *st.silu, intermediate);
+  (void)cubulate::cuda::silu_gate_f32_device_into(*st.gate, *st.up, *st.silu, intermediate);
   if (use_int8) {
     quantize_activation(*st.silu, st.down_proj_int8.cols);
     int8_matvec_quantized(st.down_proj_int8, *st.down);
   }
-  else (void)nexa::cuda::f32_matvec_f32_device_into(*st.down_proj, {intermediate, h}, *st.silu, *st.down, h);
-  (void)nexa::cuda::add_f32_device_into(*st.output, *st.down, *st.output, h);
-  (void)nexa::cuda::rms_norm_f32_device_into(*st.output, *st.norm, *st.hidden_buffer, h, 1e-6F);
+  else (void)cubulate::cuda::f32_matvec_f32_device_into(*st.down_proj, {intermediate, h}, *st.silu, *st.down, h);
+  (void)cubulate::cuda::add_f32_device_into(*st.output, *st.down, *st.output, h);
+  (void)cubulate::cuda::rms_norm_f32_device_into(*st.output, *st.norm, *st.hidden_buffer, h, 1e-6F);
   if (!reuse_cache) ++st.cache_tokens;
 }
 
 void prefill_cuda_mtp_head(CudaMtpHeadRuntimeState& st,
-                           const nexa::cuda::DeviceBuffer& embeddings,
-                           const nexa::cuda::DeviceBuffer& target_hidden,
+                           const cubulate::cuda::DeviceBuffer& embeddings,
+                           const cubulate::cuda::DeviceBuffer& target_hidden,
                            std::uint64_t batch, std::uint64_t position_start, int dev) {
   if (batch == 0) return;
   const auto bytes = static_cast<std::size_t>(st.hidden_size) * sizeof(float);
@@ -387,17 +387,17 @@ void prefill_cuda_mtp_head(CudaMtpHeadRuntimeState& st,
   constexpr std::uint64_t kBatchedPrefixMax = 8192;
   if (batch > kBatchedPrefixMax) {
     const auto row_bytes = static_cast<std::size_t>(h) * sizeof(float);
-    nexa::cuda::DeviceBuffer row_embedding(row_bytes, dev);
-    nexa::cuda::DeviceBuffer row_target_hidden(row_bytes, dev);
+    cubulate::cuda::DeviceBuffer row_embedding(row_bytes, dev);
+    cubulate::cuda::DeviceBuffer row_target_hidden(row_bytes, dev);
     const auto capacity = std::max<std::uint64_t>(batch + 256, 4096);
     st.context_capacity = capacity;
-    st.key_cache = std::make_unique<nexa::cuda::DeviceBuffer>(
+    st.key_cache = std::make_unique<cubulate::cuda::DeviceBuffer>(
         static_cast<std::size_t>(capacity * kv) * sizeof(float), dev);
-    st.value_cache = std::make_unique<nexa::cuda::DeviceBuffer>(
+    st.value_cache = std::make_unique<cubulate::cuda::DeviceBuffer>(
         static_cast<std::size_t>(capacity * kv) * sizeof(float), dev);
-    st.scores = std::make_unique<nexa::cuda::DeviceBuffer>(
+    st.scores = std::make_unique<cubulate::cuda::DeviceBuffer>(
         static_cast<std::size_t>(st.head_count * capacity) * sizeof(float), dev);
-    st.weights = std::make_unique<nexa::cuda::DeviceBuffer>(
+    st.weights = std::make_unique<cubulate::cuda::DeviceBuffer>(
         static_cast<std::size_t>(st.head_count * capacity) * sizeof(float), dev);
     for (std::uint64_t row = 0; row < batch; ++row) {
       DeviceGuard guard(dev);
@@ -416,9 +416,9 @@ void prefill_cuda_mtp_head(CudaMtpHeadRuntimeState& st,
     return;
   }
   const auto intermediate = st.gate_proj->size_bytes() / sizeof(float) / h;
-  auto make = [&](std::unique_ptr<nexa::cuda::DeviceBuffer>& p, std::size_t elements) {
+  auto make = [&](std::unique_ptr<cubulate::cuda::DeviceBuffer>& p, std::size_t elements) {
     if (!p || p->size_bytes() < elements * sizeof(float) || p->device_index() != dev)
-      p = std::make_unique<nexa::cuda::DeviceBuffer>(elements * sizeof(float), dev);
+      p = std::make_unique<cubulate::cuda::DeviceBuffer>(elements * sizeof(float), dev);
   };
   make(st.embedding_norm, batch * h); make(st.hidden_norm, batch * h); make(st.concat, batch * 2 * h);
   make(st.fc_output, batch * h); make(st.residual, batch * h); make(st.input_norm, batch * h);
@@ -435,14 +435,14 @@ void prefill_cuda_mtp_head(CudaMtpHeadRuntimeState& st,
     // keeping the MTP cache bounded on 10 GiB devices.
     std::uint64_t capacity = st.context_capacity ? st.context_capacity : (batch + 256);
     while (capacity < required_capacity) capacity *= 2;
-    st.key_cache = std::make_unique<nexa::cuda::DeviceBuffer>(capacity * kv * sizeof(float), dev);
-    st.value_cache = std::make_unique<nexa::cuda::DeviceBuffer>(capacity * kv * sizeof(float), dev);
+    st.key_cache = std::make_unique<cubulate::cuda::DeviceBuffer>(capacity * kv * sizeof(float), dev);
+    st.value_cache = std::make_unique<cubulate::cuda::DeviceBuffer>(capacity * kv * sizeof(float), dev);
     st.context_capacity = capacity;
   }
-  (void)nexa::cuda::rms_norm_f32_batched_device_into(
+  (void)cubulate::cuda::rms_norm_f32_batched_device_into(
       embeddings,
       *st.pre_fc_norm_embedding, *st.embedding_norm, batch, h, 1e-6F);
-  (void)nexa::cuda::rms_norm_f32_batched_device_into(
+  (void)cubulate::cuda::rms_norm_f32_batched_device_into(
       target_hidden, *st.pre_fc_norm_hidden, *st.hidden_norm, batch, h, 1e-6F);
   {
     DeviceGuard guard(dev);
@@ -456,44 +456,44 @@ void prefill_cuda_mtp_head(CudaMtpHeadRuntimeState& st,
   }
   matmul_rows(*st.fc, h, 2 * h, *st.concat, batch, *st.fc_output, dev);
   copy_device(*st.fc_output, *st.residual, static_cast<std::size_t>(batch) * bytes, dev);
-  (void)nexa::cuda::rms_norm_f32_batched_device_into(
+  (void)cubulate::cuda::rms_norm_f32_batched_device_into(
       *st.fc_output, *st.input_layernorm, *st.input_norm, batch, h, 1e-6F);
   matmul_rows(*st.q_proj, 2 * q, h, *st.input_norm, batch, *st.qkv_q, dev);
   matmul_rows(*st.k_proj, kv, h, *st.input_norm, batch, *st.qkv_k, dev);
   matmul_rows(*st.v_proj, kv, h, *st.input_norm, batch, *st.qkv_v, dev);
-  nexa::cuda::deinterleave_q_gate_f32_device_into(
+  cubulate::cuda::deinterleave_q_gate_f32_device_into(
       *st.qkv_q, *st.query, *st.q_gate, batch, st.head_count, st.head_dim);
-  (void)nexa::cuda::rms_norm_f32_headwise_inplace_device_into(
+  (void)cubulate::cuda::rms_norm_f32_headwise_inplace_device_into(
       *st.query, *st.q_norm, batch, st.head_count, st.head_dim, 1e-6F);
-  (void)nexa::cuda::rms_norm_f32_headwise_inplace_device_into(
+  (void)cubulate::cuda::rms_norm_f32_headwise_inplace_device_into(
       *st.qkv_k, *st.k_norm, batch, st.kv_head_count, st.head_dim, 1e-6F);
-  (void)nexa::cuda::rotary_embedding_f32_inplace_imrope_device_into(
+  (void)cubulate::cuda::rotary_embedding_f32_inplace_imrope_device_into(
       *st.query, batch, st.head_count, st.head_dim, st.rope_dimension, position_start,
       st.rope_frequency_base, st.rope_sections);
-  (void)nexa::cuda::rotary_embedding_f32_inplace_imrope_device_into(
+  (void)cubulate::cuda::rotary_embedding_f32_inplace_imrope_device_into(
       *st.qkv_k, batch, st.kv_head_count, st.head_dim, st.rope_dimension, position_start,
       st.rope_frequency_base, st.rope_sections);
   copy_device(*st.qkv_k, *st.key_cache, static_cast<std::size_t>(batch * kv) * sizeof(float), dev);
   copy_device(*st.qkv_v, *st.value_cache, static_cast<std::size_t>(batch * kv) * sizeof(float), dev);
-  (void)nexa::cuda::attention_causal_f32_batched_device_into(
+  (void)cubulate::cuda::attention_causal_f32_batched_device_into(
       *st.query, *st.qkv_k, *st.qkv_v, *st.context, batch, st.head_dim, st.head_count,
       st.kv_head_count, 1.0F / std::sqrt(static_cast<float>(st.head_dim)));
-  (void)nexa::cuda::sigmoid_multiply_f32_batched_device_into(
+  (void)cubulate::cuda::sigmoid_multiply_f32_batched_device_into(
       *st.q_gate, *st.context, *st.context, batch, q);
   matmul_rows(*st.o_proj, h, q, *st.context, batch, *st.projected, dev);
   // Reuse the residual buffer after the attention projection; this keeps the
   // peak MTP prompt workspace bounded on 10 GiB devices.
-  (void)nexa::cuda::add_f32_batched_device_into(
+  (void)cubulate::cuda::add_f32_batched_device_into(
       *st.residual, *st.projected, *st.residual, batch, h);
-  (void)nexa::cuda::rms_norm_f32_batched_device_into(
+  (void)cubulate::cuda::rms_norm_f32_batched_device_into(
       *st.residual, *st.post_attention_layernorm, *st.post_norm, batch, h, 1e-6F);
   matmul_rows(*st.gate_proj, intermediate, h, *st.post_norm, batch, *st.gate, dev);
   matmul_rows(*st.up_proj, intermediate, h, *st.post_norm, batch, *st.up, dev);
-  (void)nexa::cuda::silu_gate_f32_batched_device_into(
+  (void)cubulate::cuda::silu_gate_f32_batched_device_into(
       *st.gate, *st.up, *st.gate, batch, intermediate);
   matmul_rows(*st.down_proj, h, intermediate, *st.gate, batch, *st.down, dev);
-  (void)nexa::cuda::add_f32_batched_device_into(*st.residual, *st.down, *st.output, batch, h);
-  (void)nexa::cuda::rms_norm_f32_batched_device_into(*st.output, *st.norm, *st.output, batch, h, 1e-6F);
+  (void)cubulate::cuda::add_f32_batched_device_into(*st.residual, *st.down, *st.output, batch, h);
+  (void)cubulate::cuda::rms_norm_f32_batched_device_into(*st.output, *st.norm, *st.output, batch, h, 1e-6F);
   {
     DeviceGuard guard(dev);
     check_cuda(cudaMemcpyAsync(st.hidden_buffer->data(),
@@ -504,4 +504,4 @@ void prefill_cuda_mtp_head(CudaMtpHeadRuntimeState& st,
   }
   st.cache_tokens = static_cast<std::size_t>(batch);
 }
-}  // namespace nexa::runtime
+}  // namespace cubulate::runtime

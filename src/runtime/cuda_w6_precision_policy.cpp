@@ -1,4 +1,4 @@
-#include "nexa/runtime/cuda_w6_precision_policy.hpp"
+#include "cubulate/runtime/cuda_w6_precision_policy.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -8,7 +8,7 @@
 #include <string>
 #include <string_view>
 
-namespace nexa::runtime {
+namespace cubulate::runtime {
 namespace {
 
 constexpr std::string_view kManifestHeader = "nexallm-cuda-w6-policy";
@@ -193,4 +193,4 @@ std::uint8_t resolve_cuda_w6_precision_policy_weight_bits(const CudaW6PrecisionP
   return 8;
 }
 
-}  // namespace nexa::runtime
+}  // namespace cubulate::runtime

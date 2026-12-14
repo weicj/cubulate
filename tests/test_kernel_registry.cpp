@@ -1,4 +1,4 @@
-#include "nexa/compute/kernel_registry.hpp"
+#include "cubulate/compute/kernel_registry.hpp"
 
 #include <cstdint>
 #include <iostream>
@@ -7,15 +7,15 @@
 
 namespace {
 
-using nexa::compute::BackendKind;
-using nexa::compute::DeviceId;
-using nexa::compute::HardwareCapabilities;
-using nexa::compute::KernelCapabilityPredicate;
-using nexa::compute::KernelDeterminism;
-using nexa::compute::KernelRegistry;
-using nexa::compute::KernelSelectionOptions;
-using nexa::compute::OpContract;
-using nexa::compute::PhysicalDevice;
+using cubulate::compute::BackendKind;
+using cubulate::compute::DeviceId;
+using cubulate::compute::HardwareCapabilities;
+using cubulate::compute::KernelCapabilityPredicate;
+using cubulate::compute::KernelDeterminism;
+using cubulate::compute::KernelRegistry;
+using cubulate::compute::KernelSelectionOptions;
+using cubulate::compute::OpContract;
+using cubulate::compute::PhysicalDevice;
 
 void expect(bool condition, const char* message) {
   if (!condition) {

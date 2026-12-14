@@ -7,10 +7,10 @@
 #include <stdexcept>
 #include <string>
 
-#include "nexa/cuda/norm.hpp"
-#include "nexa/cuda/timing.hpp"
+#include "cubulate/cuda/norm.hpp"
+#include "cubulate/cuda/timing.hpp"
 
-namespace nexa::cuda {
+namespace cubulate::cuda {
 namespace {
 
 void check(cudaError_t status, const char* context) {
@@ -1079,4 +1079,4 @@ CudaRmsNormResult rms_norm_f32_device(const DeviceBuffer& input, const DeviceBuf
   return result;
 }
 
-}  // namespace nexa::cuda
+}  // namespace cubulate::cuda

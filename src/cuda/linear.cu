@@ -11,10 +11,10 @@
 #include <stdexcept>
 #include <string>
 
-#include "nexa/cuda/linear.hpp"
-#include "nexa/cuda/timing.hpp"
+#include "cubulate/cuda/linear.hpp"
+#include "cubulate/cuda/timing.hpp"
 
-namespace nexa::cuda {
+namespace cubulate::cuda {
 namespace {
 
 void check(cudaError_t status, const char* context) {
@@ -5209,4 +5209,4 @@ CudaInt8RowwiseQkvMatvecIntoResult int8_rowwise_qkv_matvec_f32_device_scale_into
   return result;
 }
 
-}  // namespace nexa::cuda
+}  // namespace cubulate::cuda

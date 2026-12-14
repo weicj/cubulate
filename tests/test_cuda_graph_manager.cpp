@@ -1,5 +1,5 @@
-#include "nexa/compute/backend_runtime.hpp"
-#include "nexa/runtime/graph_manager.hpp"
+#include "cubulate/compute/backend_runtime.hpp"
+#include "cubulate/runtime/graph_manager.hpp"
 
 #include <cuda_runtime_api.h>
 
@@ -31,8 +31,8 @@ bool cuda_available() {
   return true;
 }
 
-nexa::runtime::GraphKey make_key(const nexa::compute::PhysicalDevice& device) {
-  nexa::runtime::GraphKey key;
+cubulate::runtime::GraphKey make_key(const cubulate::compute::PhysicalDevice& device) {
+  cubulate::runtime::GraphKey key;
   key.enabled = true;
   key.model_fingerprint = "cuda-graph-manager-fixture";
   key.execution_plan_hash = "execution-plan-v1";
@@ -49,27 +49,27 @@ nexa::runtime::GraphKey make_key(const nexa::compute::PhysicalDevice& device) {
 }
 
 void test_cuda_graph_manager_capture_and_replay() {
-  const auto devices = nexa::compute::discover_cuda_devices();
+  const auto devices = cubulate::compute::discover_cuda_devices();
   expect(!devices.empty(), "CUDA discovery returned no devices");
   const auto& device = devices.front();
-  auto backend = nexa::compute::make_cuda_backend(device);
+  auto backend = cubulate::compute::make_cuda_backend(device);
   auto stream = backend->create_stream();
 
-  nexa::compute::BufferDesc descriptor;
+  cubulate::compute::BufferDesc descriptor;
   descriptor.bytes = 64;
-  descriptor.memory_kind = nexa::compute::MemoryKind::device_local;
+  descriptor.memory_kind = cubulate::compute::MemoryKind::device_local;
   descriptor.device = device.id;
   descriptor.zero_initialized = true;
   descriptor.debug_name = "cuda-graph-manager-buffer";
   auto buffer = backend->allocate(descriptor);
 
-  nexa::runtime::GraphManager manager(*backend);
+  cubulate::runtime::GraphManager manager(*backend);
   const auto key = make_key(device);
   const auto prepared = manager.prepare(key);
   expect(prepared.should_capture, "CUDA GraphManager did not request capture");
 
   manager.begin_capture(key, *stream);
-  backend->fill(*buffer, 0x3c, nexa::compute::BufferRange{0, 4}, *stream);
+  backend->fill(*buffer, 0x3c, cubulate::compute::BufferRange{0, 4}, *stream);
   manager.end_capture(key, *stream);
   expect(manager.find(key)->launchable(), "CUDA GraphManager graph is not launchable");
 

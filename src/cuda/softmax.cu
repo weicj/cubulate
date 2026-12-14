@@ -8,10 +8,10 @@
 #include <stdexcept>
 #include <string>
 
-#include "nexa/cuda/softmax.hpp"
-#include "nexa/cuda/timing.hpp"
+#include "cubulate/cuda/softmax.hpp"
+#include "cubulate/cuda/timing.hpp"
 
-namespace nexa::cuda {
+namespace cubulate::cuda {
 namespace {
 
 void check(cudaError_t status, const char* context) {
@@ -593,4 +593,4 @@ CudaArgmaxF32IntoResult argmax_f32_batched_device_into(
   return result;
 }
 
-}  // namespace nexa::cuda
+}  // namespace cubulate::cuda

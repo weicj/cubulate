@@ -1,4 +1,4 @@
-#include "nexa/runtime/request_context_coordinator.hpp"
+#include "cubulate/runtime/request_context_coordinator.hpp"
 
 #include <algorithm>
 #include <iterator>
@@ -7,7 +7,7 @@
 #include <string_view>
 #include <utility>
 
-namespace nexa::runtime {
+namespace cubulate::runtime {
 namespace {
 
 void require(bool condition, const std::string& message) {
@@ -645,4 +645,4 @@ std::string to_debug_json(const RequestContextTransaction& value) {
   return result;
 }
 
-}  // namespace nexa::runtime
+}  // namespace cubulate::runtime

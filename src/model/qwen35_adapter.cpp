@@ -1,4 +1,4 @@
-#include "nexa/model/qwen35_adapter.hpp"
+#include "cubulate/model/qwen35_adapter.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -13,7 +13,7 @@
 #include <string_view>
 #include <utility>
 
-namespace nexa::model {
+namespace cubulate::model {
 namespace {
 
 const SourceMetadataView* find_metadata(const SourceModelView& source, std::string_view key) {
@@ -485,4 +485,4 @@ ModelSpec Qwen35ArchitectureAdapter::build_model_spec(const SourceModelView& sou
   return spec;
 }
 
-}  // namespace nexa::model
+}  // namespace cubulate::model

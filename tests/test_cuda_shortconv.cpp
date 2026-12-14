@@ -5,8 +5,8 @@
 #include <string>
 #include <vector>
 
-#include "nexa/cuda/buffer.hpp"
-#include "nexa/cuda/shortconv.hpp"
+#include "cubulate/cuda/buffer.hpp"
+#include "cubulate/cuda/shortconv.hpp"
 
 namespace {
 
@@ -88,20 +88,20 @@ void test_lfm2_shortconv_step() {
   auto weight = make_weight(kHidden, kKernel);
   std::vector<float> expected_state(kHidden * kKernel);
 
-  nexa::cuda::DeviceBuffer weight_buffer(weight.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer state_buffer(expected_state.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer output_buffer(kHidden * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer weight_buffer(weight.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer state_buffer(expected_state.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer output_buffer(kHidden * sizeof(float), 0);
   weight_buffer.copy_from_host(weight.data(), weight.size() * sizeof(float));
   state_buffer.copy_from_host(expected_state.data(), expected_state.size() * sizeof(float));
 
   for (std::size_t step = 0; step < 4; ++step) {
     auto projection = make_projection(kHidden, step);
-    nexa::cuda::DeviceBuffer projection_buffer(projection.size() * sizeof(float), 0);
+    cubulate::cuda::DeviceBuffer projection_buffer(projection.size() * sizeof(float), 0);
     projection_buffer.copy_from_host(projection.data(), projection.size() * sizeof(float));
 
     const auto expected =
         lfm2_shortconv_step_reference(projection, weight, expected_state, kHidden, kKernel);
-    const auto result = nexa::cuda::lfm2_shortconv_step_f32_device_into(
+    const auto result = cubulate::cuda::lfm2_shortconv_step_f32_device_into(
         projection_buffer, weight_buffer, state_buffer, output_buffer, kHidden, kKernel);
     expect(result.device_index == 0, "unexpected shortconv device");
     expect(result.hidden_size == kHidden, "unexpected shortconv hidden size");
@@ -134,15 +134,15 @@ void test_lfm2_shortconv_allocating_wrapper() {
   const auto expected =
       lfm2_shortconv_step_reference(projection, weight, expected_state, kHidden, kKernel);
 
-  nexa::cuda::DeviceBuffer projection_buffer(projection.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer weight_buffer(weight.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer state_buffer(expected_state.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer projection_buffer(projection.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer weight_buffer(weight.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer state_buffer(expected_state.size() * sizeof(float), 0);
   projection_buffer.copy_from_host(projection.data(), projection.size() * sizeof(float));
   weight_buffer.copy_from_host(weight.data(), weight.size() * sizeof(float));
   std::vector<float> zero_state(expected_state.size());
   state_buffer.copy_from_host(zero_state.data(), zero_state.size() * sizeof(float));
 
-  const auto result = nexa::cuda::lfm2_shortconv_step_f32_device(projection_buffer, weight_buffer,
+  const auto result = cubulate::cuda::lfm2_shortconv_step_f32_device(projection_buffer, weight_buffer,
                                                                  state_buffer, kHidden, kKernel);
   expect(result.output != nullptr, "missing shortconv output allocation");
   std::vector<float> actual(kHidden);
@@ -153,26 +153,26 @@ void test_lfm2_shortconv_allocating_wrapper() {
 void test_lfm2_shortconv_validation() {
   std::vector<float> projection(24, 1.0F);
   std::vector<float> weight(8, 1.0F);
-  nexa::cuda::DeviceBuffer projection_buffer(projection.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer weight_buffer(weight.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer state_buffer(weight.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer output_buffer(8 * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer projection_buffer(projection.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer weight_buffer(weight.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer state_buffer(weight.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer output_buffer(8 * sizeof(float), 0);
   projection_buffer.copy_from_host(projection.data(), projection.size() * sizeof(float));
   weight_buffer.copy_from_host(weight.data(), weight.size() * sizeof(float));
   state_buffer.copy_from_host(weight.data(), weight.size() * sizeof(float));
 
   expect_throws("zero hidden", [&]() {
-    (void)nexa::cuda::lfm2_shortconv_step_f32_device_into(projection_buffer, weight_buffer,
+    (void)cubulate::cuda::lfm2_shortconv_step_f32_device_into(projection_buffer, weight_buffer,
                                                           state_buffer, output_buffer, 0, 2);
   });
   expect_throws("zero kernel", [&]() {
-    (void)nexa::cuda::lfm2_shortconv_step_f32_device_into(projection_buffer, weight_buffer,
+    (void)cubulate::cuda::lfm2_shortconv_step_f32_device_into(projection_buffer, weight_buffer,
                                                           state_buffer, output_buffer, 8, 0);
   });
 
-  nexa::cuda::DeviceBuffer small_output(sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer small_output(sizeof(float), 0);
   expect_throws("small output", [&]() {
-    (void)nexa::cuda::lfm2_shortconv_step_f32_device_into(projection_buffer, weight_buffer,
+    (void)cubulate::cuda::lfm2_shortconv_step_f32_device_into(projection_buffer, weight_buffer,
                                                           state_buffer, small_output, 8, 1);
   });
 }

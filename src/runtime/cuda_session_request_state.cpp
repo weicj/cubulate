@@ -1,10 +1,10 @@
-#include "nexa/runtime/cuda_session_request_state.hpp"
+#include "cubulate/runtime/cuda_session_request_state.hpp"
 
 #include <limits>
 #include <stdexcept>
 #include <utility>
 
-namespace nexa::runtime {
+namespace cubulate::runtime {
 namespace {
 
 void require(bool condition, const char* message) {
@@ -227,4 +227,4 @@ std::string to_debug_json(const CudaSessionSharedBinding& value) {
   return output;
 }
 
-}  // namespace nexa::runtime
+}  // namespace cubulate::runtime

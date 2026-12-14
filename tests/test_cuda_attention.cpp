@@ -7,8 +7,8 @@
 #include <stdexcept>
 #include <vector>
 
-#include "nexa/cuda/attention.hpp"
-#include "nexa/cuda/buffer.hpp"
+#include "cubulate/cuda/attention.hpp"
+#include "cubulate/cuda/buffer.hpp"
 
 namespace {
 
@@ -294,12 +294,12 @@ void test_scores_success() {
   }
   const auto expected = cpu_scores(query, key, kHeadSize, kQHeads, kKvHeads, kScale);
 
-  nexa::cuda::DeviceBuffer query_buffer(query.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer key_buffer(key.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer query_buffer(query.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer key_buffer(key.size() * sizeof(float), 0);
   query_buffer.copy_from_host(query.data(), query.size() * sizeof(float));
   key_buffer.copy_from_host(key.data(), key.size() * sizeof(float));
 
-  const auto result = nexa::cuda::attention_scores_f32_device(query_buffer, key_buffer, kHeadSize,
+  const auto result = cubulate::cuda::attention_scores_f32_device(query_buffer, key_buffer, kHeadSize,
                                                               kQHeads, kKvHeads, kScale);
   expect(result.device_index == 0, "unexpected scores device");
   expect(result.head_size == kHeadSize, "unexpected head size");
@@ -315,8 +315,8 @@ void test_scores_success() {
   result.output->copy_to_host(actual.data(), result.output_bytes);
   expect_close(actual, expected, "CUDA attention scores");
 
-  nexa::cuda::DeviceBuffer output_buffer(expected.size() * sizeof(float), 0);
-  const auto into = nexa::cuda::attention_scores_f32_device_into(
+  cubulate::cuda::DeviceBuffer output_buffer(expected.size() * sizeof(float), 0);
+  const auto into = cubulate::cuda::attention_scores_f32_device_into(
       query_buffer, key_buffer, output_buffer, kHeadSize, kQHeads, kKvHeads, kScale);
   expect(into.output_bytes == expected.size() * sizeof(float), "unexpected into output bytes");
   std::vector<float> actual_into(into.score_count);
@@ -327,27 +327,27 @@ void test_scores_success() {
 void test_scores_validation() {
   std::vector<float> query(16, 1.0F);
   std::vector<float> key(8, 1.0F);
-  nexa::cuda::DeviceBuffer query_buffer(query.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer key_buffer(key.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer output_buffer(4 * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer query_buffer(query.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer key_buffer(key.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer output_buffer(4 * sizeof(float), 0);
   query_buffer.copy_from_host(query.data(), query.size() * sizeof(float));
   key_buffer.copy_from_host(key.data(), key.size() * sizeof(float));
 
   expect_throws("zero head size", [&]() {
-    (void)nexa::cuda::attention_scores_f32_device_into(query_buffer, key_buffer, output_buffer, 0,
+    (void)cubulate::cuda::attention_scores_f32_device_into(query_buffer, key_buffer, output_buffer, 0,
                                                        4, 2, 1.0F);
   });
   expect_throws("bad grouped query shape", [&]() {
-    (void)nexa::cuda::attention_scores_f32_device_into(query_buffer, key_buffer, output_buffer, 4,
+    (void)cubulate::cuda::attention_scores_f32_device_into(query_buffer, key_buffer, output_buffer, 4,
                                                        3, 2, 1.0F);
   });
   expect_throws("bad scale", [&]() {
-    (void)nexa::cuda::attention_scores_f32_device_into(query_buffer, key_buffer, output_buffer, 4,
+    (void)cubulate::cuda::attention_scores_f32_device_into(query_buffer, key_buffer, output_buffer, 4,
                                                        4, 2, 0.0F);
   });
-  nexa::cuda::DeviceBuffer small_output(sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer small_output(sizeof(float), 0);
   expect_throws("small output", [&]() {
-    (void)nexa::cuda::attention_scores_f32_device_into(query_buffer, key_buffer, small_output, 4, 4,
+    (void)cubulate::cuda::attention_scores_f32_device_into(query_buffer, key_buffer, small_output, 4, 4,
                                                        2, 1.0F);
   });
 }
@@ -370,12 +370,12 @@ void test_kcache_scores_success() {
   const auto expected =
       cpu_kcache_scores(query, key_cache, kHeadSize, kQHeads, kKvHeads, kContext, kScale);
 
-  nexa::cuda::DeviceBuffer query_buffer(query.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer key_buffer(key_cache.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer query_buffer(query.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer key_buffer(key_cache.size() * sizeof(float), 0);
   query_buffer.copy_from_host(query.data(), query.size() * sizeof(float));
   key_buffer.copy_from_host(key_cache.data(), key_cache.size() * sizeof(float));
 
-  const auto result = nexa::cuda::attention_kcache_scores_f32_device(
+  const auto result = cubulate::cuda::attention_kcache_scores_f32_device(
       query_buffer, key_buffer, kHeadSize, kQHeads, kKvHeads, kContext, kScale);
   expect(result.device_index == 0, "unexpected K-cache scores device");
   expect(result.head_size == kHeadSize, "unexpected K-cache head size");
@@ -393,8 +393,8 @@ void test_kcache_scores_success() {
   result.output->copy_to_host(actual.data(), result.output_bytes);
   expect_close(actual, expected, "CUDA attention K-cache scores");
 
-  nexa::cuda::DeviceBuffer output_buffer(expected.size() * sizeof(float), 0);
-  const auto into = nexa::cuda::attention_kcache_scores_f32_device_into(
+  cubulate::cuda::DeviceBuffer output_buffer(expected.size() * sizeof(float), 0);
+  const auto into = cubulate::cuda::attention_kcache_scores_f32_device_into(
       query_buffer, key_buffer, output_buffer, kHeadSize, kQHeads, kKvHeads, kContext, kScale);
   expect(into.output_bytes == expected.size() * sizeof(float),
          "unexpected K-cache into output bytes");
@@ -421,13 +421,13 @@ void test_kcache_scores_f16_success() {
   const auto expected =
       cpu_kcache_scores(query, key_cache, kHeadSize, kQHeads, kKvHeads, kContext, kScale);
 
-  nexa::cuda::DeviceBuffer query_buffer(query.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer query_buffer(query.size() * sizeof(float), 0);
   auto key_cache_f16 = encode_fp16_values(key_cache);
-  nexa::cuda::DeviceBuffer key_buffer(key_cache_f16.size(), 0);
+  cubulate::cuda::DeviceBuffer key_buffer(key_cache_f16.size(), 0);
   query_buffer.copy_from_host(query.data(), query.size() * sizeof(float));
   key_buffer.copy_from_host(key_cache_f16.data(), key_cache_f16.size());
 
-  const auto result = nexa::cuda::attention_kcache_scores_f32_device(
+  const auto result = cubulate::cuda::attention_kcache_scores_f32_device(
       query_buffer, key_buffer, kHeadSize, kQHeads, kKvHeads, kContext, kScale, 2);
   expect(result.key_cache_bytes_per_element == 2, "unexpected FP16 K-cache element bytes");
   expect(result.key_cache_bytes == key_cache_f16.size(), "unexpected FP16 K-cache byte size");
@@ -441,8 +441,8 @@ void test_kcache_scores_f16_success() {
     }
   }
 
-  nexa::cuda::DeviceBuffer output_buffer(expected.size() * sizeof(float), 0);
-  const auto into = nexa::cuda::attention_kcache_scores_f32_device_into(
+  cubulate::cuda::DeviceBuffer output_buffer(expected.size() * sizeof(float), 0);
+  const auto into = cubulate::cuda::attention_kcache_scores_f32_device_into(
       query_buffer, key_buffer, output_buffer, kHeadSize, kQHeads, kKvHeads, kContext, kScale, 2);
   expect(into.key_cache_bytes_per_element == 2, "unexpected FP16 K-cache into element bytes");
   std::vector<float> actual_into(into.score_count);
@@ -457,32 +457,32 @@ void test_kcache_scores_f16_success() {
 void test_kcache_scores_validation() {
   std::vector<float> query(16, 1.0F);
   std::vector<float> key_cache(24, 1.0F);
-  nexa::cuda::DeviceBuffer query_buffer(query.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer key_buffer(key_cache.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer output_buffer(12 * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer query_buffer(query.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer key_buffer(key_cache.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer output_buffer(12 * sizeof(float), 0);
   query_buffer.copy_from_host(query.data(), query.size() * sizeof(float));
   key_buffer.copy_from_host(key_cache.data(), key_cache.size() * sizeof(float));
 
   expect_throws("zero K-cache context", [&]() {
-    (void)nexa::cuda::attention_kcache_scores_f32_device_into(query_buffer, key_buffer,
+    (void)cubulate::cuda::attention_kcache_scores_f32_device_into(query_buffer, key_buffer,
                                                               output_buffer, 4, 4, 2, 0, 1.0F);
   });
   expect_throws("bad K-cache grouped query shape", [&]() {
-    (void)nexa::cuda::attention_kcache_scores_f32_device_into(query_buffer, key_buffer,
+    (void)cubulate::cuda::attention_kcache_scores_f32_device_into(query_buffer, key_buffer,
                                                               output_buffer, 4, 3, 2, 3, 1.0F);
   });
   expect_throws("bad K-cache scale", [&]() {
-    (void)nexa::cuda::attention_kcache_scores_f32_device_into(query_buffer, key_buffer,
+    (void)cubulate::cuda::attention_kcache_scores_f32_device_into(query_buffer, key_buffer,
                                                               output_buffer, 4, 4, 2, 3, 0.0F);
   });
-  nexa::cuda::DeviceBuffer small_key(sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer small_key(sizeof(float), 0);
   expect_throws("small K-cache key", [&]() {
-    (void)nexa::cuda::attention_kcache_scores_f32_device_into(query_buffer, small_key,
+    (void)cubulate::cuda::attention_kcache_scores_f32_device_into(query_buffer, small_key,
                                                               output_buffer, 4, 4, 2, 3, 1.0F);
   });
-  nexa::cuda::DeviceBuffer small_output(sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer small_output(sizeof(float), 0);
   expect_throws("small K-cache output", [&]() {
-    (void)nexa::cuda::attention_kcache_scores_f32_device_into(query_buffer, key_buffer,
+    (void)cubulate::cuda::attention_kcache_scores_f32_device_into(query_buffer, key_buffer,
                                                               small_output, 4, 4, 2, 3, 1.0F);
   });
 }
@@ -503,12 +503,12 @@ void test_values_success() {
   }
   const auto expected = cpu_values(weights, value_cache, kHeadSize, kQHeads, kKvHeads, kContext);
 
-  nexa::cuda::DeviceBuffer weights_buffer(weights.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer value_buffer(value_cache.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer weights_buffer(weights.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer value_buffer(value_cache.size() * sizeof(float), 0);
   weights_buffer.copy_from_host(weights.data(), weights.size() * sizeof(float));
   value_buffer.copy_from_host(value_cache.data(), value_cache.size() * sizeof(float));
 
-  const auto result = nexa::cuda::attention_values_f32_device(
+  const auto result = cubulate::cuda::attention_values_f32_device(
       weights_buffer, value_buffer, kHeadSize, kQHeads, kKvHeads, kContext);
   expect(result.device_index == 0, "unexpected values device");
   expect(result.head_size == kHeadSize, "unexpected values head size");
@@ -525,8 +525,8 @@ void test_values_success() {
   result.output->copy_to_host(actual.data(), result.output_bytes);
   expect_close(actual, expected, "CUDA attention values");
 
-  nexa::cuda::DeviceBuffer output_buffer(expected.size() * sizeof(float), 0);
-  const auto into = nexa::cuda::attention_values_f32_device_into(
+  cubulate::cuda::DeviceBuffer output_buffer(expected.size() * sizeof(float), 0);
+  const auto into = cubulate::cuda::attention_values_f32_device_into(
       weights_buffer, value_buffer, output_buffer, kHeadSize, kQHeads, kKvHeads, kContext);
   expect(into.output_bytes == expected.size() * sizeof(float), "unexpected values into bytes");
   std::vector<float> actual_into(into.output_count);
@@ -550,13 +550,13 @@ void test_values_f16_success() {
   }
   const auto expected = cpu_values(weights, value_cache, kHeadSize, kQHeads, kKvHeads, kContext);
 
-  nexa::cuda::DeviceBuffer weights_buffer(weights.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer weights_buffer(weights.size() * sizeof(float), 0);
   auto value_cache_f16 = encode_fp16_values(value_cache);
-  nexa::cuda::DeviceBuffer value_buffer(value_cache_f16.size(), 0);
+  cubulate::cuda::DeviceBuffer value_buffer(value_cache_f16.size(), 0);
   weights_buffer.copy_from_host(weights.data(), weights.size() * sizeof(float));
   value_buffer.copy_from_host(value_cache_f16.data(), value_cache_f16.size());
 
-  const auto result = nexa::cuda::attention_values_f32_device(
+  const auto result = cubulate::cuda::attention_values_f32_device(
       weights_buffer, value_buffer, kHeadSize, kQHeads, kKvHeads, kContext, 2);
   expect(result.value_cache_bytes_per_element == 2, "unexpected FP16 value element bytes");
   expect(result.value_bytes == value_cache_f16.size(), "unexpected FP16 value byte size");
@@ -570,8 +570,8 @@ void test_values_f16_success() {
     }
   }
 
-  nexa::cuda::DeviceBuffer output_buffer(expected.size() * sizeof(float), 0);
-  const auto into = nexa::cuda::attention_values_f32_device_into(
+  cubulate::cuda::DeviceBuffer output_buffer(expected.size() * sizeof(float), 0);
+  const auto into = cubulate::cuda::attention_values_f32_device_into(
       weights_buffer, value_buffer, output_buffer, kHeadSize, kQHeads, kKvHeads, kContext, 2);
   expect(into.value_cache_bytes_per_element == 2, "unexpected FP16 values into element bytes");
   std::vector<float> actual_into(into.output_count);
@@ -603,24 +603,24 @@ void test_values_partial_head_block() {
       cpu_i8_values(weights, cpu_quantize_per_head(value_cache, kContext * kKvHeads, kHeadSize),
                     kHeadSize, kQHeads, kKvHeads, kContext);
 
-  nexa::cuda::DeviceBuffer weights_buffer(weights.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer value_input_buffer(value_cache.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer value_quant_buffer(value_cache.size(), 0);
-  nexa::cuda::DeviceBuffer value_scales_buffer(kContext * kKvHeads * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer f32_output_buffer(expected_f32.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer i8_output_buffer(expected_i8.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer weights_buffer(weights.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer value_input_buffer(value_cache.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer value_quant_buffer(value_cache.size(), 0);
+  cubulate::cuda::DeviceBuffer value_scales_buffer(kContext * kKvHeads * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer f32_output_buffer(expected_f32.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer i8_output_buffer(expected_i8.size() * sizeof(float), 0);
   weights_buffer.copy_from_host(weights.data(), weights.size() * sizeof(float));
   value_input_buffer.copy_from_host(value_cache.data(), value_cache.size() * sizeof(float));
 
-  const auto f32_result = nexa::cuda::attention_values_f32_device_into(
+  const auto f32_result = cubulate::cuda::attention_values_f32_device_into(
       weights_buffer, value_input_buffer, f32_output_buffer, kHeadSize, kQHeads, kKvHeads, kContext);
   std::vector<float> actual_f32(expected_f32.size());
   f32_output_buffer.copy_to_host(actual_f32.data(), f32_result.output_bytes);
   expect_close(actual_f32, expected_f32, "CUDA attention partial F32 values");
 
-  (void)nexa::cuda::quantize_f32_to_int8_per_head_device_into(
+  (void)cubulate::cuda::quantize_f32_to_int8_per_head_device_into(
       value_input_buffer, value_quant_buffer, value_scales_buffer, kContext * kKvHeads, kHeadSize);
-  const auto i8_result = nexa::cuda::attention_values_int8_device_into(
+  const auto i8_result = cubulate::cuda::attention_values_int8_device_into(
       weights_buffer, value_quant_buffer, value_scales_buffer, i8_output_buffer, kHeadSize, kQHeads,
       kKvHeads, kContext);
   expect(i8_result.int8_value_cache_path, "expected partial INT8 value-cache path");
@@ -659,26 +659,26 @@ void test_int8_kcache_score_and_values_success() {
   const auto expected_values =
       cpu_i8_values(weights, expected_value, kHeadSize, kQHeads, kKvHeads, kContext);
 
-  nexa::cuda::DeviceBuffer query_buffer(query.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer key_input_buffer(key_cache.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer value_input_buffer(value_cache.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer key_quant_buffer(key_cache.size(), 0);
-  nexa::cuda::DeviceBuffer value_quant_buffer(value_cache.size(), 0);
-  nexa::cuda::DeviceBuffer key_scales_buffer(kContext * kKvHeads * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer value_scales_buffer(kContext * kKvHeads * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer query_quant_buffer(query.size(), 0);
-  nexa::cuda::DeviceBuffer query_scales_buffer(kQHeads * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer scores_buffer(expected_scores.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer values_buffer(expected_values.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer weights_buffer(weights.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer query_buffer(query.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer key_input_buffer(key_cache.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer value_input_buffer(value_cache.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer key_quant_buffer(key_cache.size(), 0);
+  cubulate::cuda::DeviceBuffer value_quant_buffer(value_cache.size(), 0);
+  cubulate::cuda::DeviceBuffer key_scales_buffer(kContext * kKvHeads * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer value_scales_buffer(kContext * kKvHeads * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer query_quant_buffer(query.size(), 0);
+  cubulate::cuda::DeviceBuffer query_scales_buffer(kQHeads * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer scores_buffer(expected_scores.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer values_buffer(expected_values.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer weights_buffer(weights.size() * sizeof(float), 0);
   query_buffer.copy_from_host(query.data(), query.size() * sizeof(float));
   key_input_buffer.copy_from_host(key_cache.data(), key_cache.size() * sizeof(float));
   value_input_buffer.copy_from_host(value_cache.data(), value_cache.size() * sizeof(float));
   weights_buffer.copy_from_host(weights.data(), weights.size() * sizeof(float));
 
-  const auto key_quant = nexa::cuda::quantize_f32_to_int8_per_head_device_into(
+  const auto key_quant = cubulate::cuda::quantize_f32_to_int8_per_head_device_into(
       key_input_buffer, key_quant_buffer, key_scales_buffer, kContext * kKvHeads, kHeadSize);
-  const auto value_quant = nexa::cuda::quantize_f32_to_int8_per_head_device_into(
+  const auto value_quant = cubulate::cuda::quantize_f32_to_int8_per_head_device_into(
       value_input_buffer, value_quant_buffer, value_scales_buffer, kContext * kKvHeads, kHeadSize);
   expect(key_quant.output_bytes == key_cache.size(), "unexpected INT8 K-cache bytes");
   expect(key_quant.scale_bytes == kContext * kKvHeads * sizeof(float),
@@ -693,7 +693,7 @@ void test_int8_kcache_score_and_values_success() {
   expect(actual_key == expected_key.values, "unexpected per-head INT8 K-cache values");
   expect_close(actual_key_scales, expected_key.scales, "unexpected per-head INT8 K-cache scales");
 
-  const auto scores = nexa::cuda::attention_kcache_scores_int8_device_into(
+  const auto scores = cubulate::cuda::attention_kcache_scores_int8_device_into(
       query_buffer, key_quant_buffer, key_scales_buffer, query_quant_buffer, query_scales_buffer,
       scores_buffer, kHeadSize, kQHeads, kKvHeads, kContext, kAttentionScale);
   expect(scores.int8_score_path, "expected INT8 K-cache score path");
@@ -707,7 +707,7 @@ void test_int8_kcache_score_and_values_success() {
   scores_buffer.copy_to_host(actual_scores.data(), scores.output_bytes);
   expect_close(actual_scores, expected_scores, "CUDA INT8 attention K-cache scores");
 
-  const auto values = nexa::cuda::attention_values_int8_device_into(
+  const auto values = cubulate::cuda::attention_values_int8_device_into(
       weights_buffer, value_quant_buffer, value_scales_buffer, values_buffer, kHeadSize, kQHeads,
       kKvHeads, kContext);
   expect(values.int8_value_cache_path, "expected INT8 value-cache path");
@@ -760,35 +760,35 @@ void test_int8_visible_context_graph_primitives() {
   const auto expected_context = cpu_i8_values(
       active_weights, expected_value, kHeadSize, kQHeads, kKvHeads, kVisibleContext);
 
-  nexa::cuda::DeviceBuffer query_buffer(query.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer key_input_buffer(key_cache.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer value_input_buffer(value_cache.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer key_quant_buffer(key_cache.size(), 0);
-  nexa::cuda::DeviceBuffer value_quant_buffer(value_cache.size(), 0);
-  nexa::cuda::DeviceBuffer key_scales_buffer(
+  cubulate::cuda::DeviceBuffer query_buffer(query.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer key_input_buffer(key_cache.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer value_input_buffer(value_cache.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer key_quant_buffer(key_cache.size(), 0);
+  cubulate::cuda::DeviceBuffer value_quant_buffer(value_cache.size(), 0);
+  cubulate::cuda::DeviceBuffer key_scales_buffer(
       kContextCapacity * kKvHeads * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer value_scales_buffer(
+  cubulate::cuda::DeviceBuffer value_scales_buffer(
       kContextCapacity * kKvHeads * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer query_quant_buffer(query.size(), 0);
-  nexa::cuda::DeviceBuffer query_scales_buffer(kQHeads * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer visible_context_buffer(sizeof(std::uint64_t), 0);
-  nexa::cuda::DeviceBuffer scores_buffer(
+  cubulate::cuda::DeviceBuffer query_quant_buffer(query.size(), 0);
+  cubulate::cuda::DeviceBuffer query_scales_buffer(kQHeads * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer visible_context_buffer(sizeof(std::uint64_t), 0);
+  cubulate::cuda::DeviceBuffer scores_buffer(
       kQHeads * kContextCapacity * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer weights_buffer(weights.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer context_buffer(expected_context.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer weights_buffer(weights.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer context_buffer(expected_context.size() * sizeof(float), 0);
   query_buffer.copy_from_host(query.data(), query.size() * sizeof(float));
   key_input_buffer.copy_from_host(key_cache.data(), key_cache.size() * sizeof(float));
   value_input_buffer.copy_from_host(value_cache.data(), value_cache.size() * sizeof(float));
   weights_buffer.copy_from_host(weights.data(), weights.size() * sizeof(float));
   visible_context_buffer.copy_from_host(&kVisibleContext, sizeof(kVisibleContext));
 
-  (void)nexa::cuda::quantize_f32_to_int8_per_head_device_into(
+  (void)cubulate::cuda::quantize_f32_to_int8_per_head_device_into(
       key_input_buffer, key_quant_buffer, key_scales_buffer,
       kContextCapacity * kKvHeads, kHeadSize);
-  (void)nexa::cuda::quantize_f32_to_int8_per_head_device_into(
+  (void)cubulate::cuda::quantize_f32_to_int8_per_head_device_into(
       value_input_buffer, value_quant_buffer, value_scales_buffer,
       kContextCapacity * kKvHeads, kHeadSize);
-  const auto scores = nexa::cuda::attention_kcache_scores_int8_visible_context_device_into(
+  const auto scores = cubulate::cuda::attention_kcache_scores_int8_visible_context_device_into(
       query_buffer, key_quant_buffer, key_scales_buffer, query_quant_buffer,
       query_scales_buffer, visible_context_buffer, scores_buffer, kHeadSize, kQHeads,
       kKvHeads, kContextCapacity, kAttentionScale);
@@ -813,7 +813,7 @@ void test_int8_visible_context_graph_primitives() {
     }
   }
 
-  const auto values = nexa::cuda::attention_values_int8_visible_context_device_into(
+  const auto values = cubulate::cuda::attention_values_int8_visible_context_device_into(
       weights_buffer, value_quant_buffer, value_scales_buffer, visible_context_buffer,
       context_buffer, kHeadSize, kQHeads, kKvHeads, kContextCapacity);
   expect(values.context_length == kContextCapacity,
@@ -830,11 +830,11 @@ void test_int8_visible_context_graph_primitives() {
   }
   const auto expected_key_token = cpu_quantize_per_head(key_token, kKvHeads, kHeadSize);
   const auto expected_value_token = cpu_quantize_per_head(value_token, kKvHeads, kHeadSize);
-  nexa::cuda::DeviceBuffer key_token_buffer(key_token.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer value_token_buffer(value_token.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer key_token_buffer(key_token.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer value_token_buffer(value_token.size() * sizeof(float), 0);
   key_token_buffer.copy_from_host(key_token.data(), key_token.size() * sizeof(float));
   value_token_buffer.copy_from_host(value_token.data(), value_token.size() * sizeof(float));
-  const auto write = nexa::cuda::write_f32_to_int8_kv_cache_device_index_into(
+  const auto write = cubulate::cuda::write_f32_to_int8_kv_cache_device_index_into(
       key_token_buffer, value_token_buffer, visible_context_buffer, key_quant_buffer,
       value_quant_buffer, key_scales_buffer, value_scales_buffer, kKvHeads, kHeadSize,
       kContextCapacity);
@@ -904,31 +904,31 @@ void test_int8_kcache_quality_against_f32_attention() {
   const auto int8_context =
       cpu_i8_values(int8_weights, quantized_value, kHeadSize, kQHeads, kKvHeads, kContext);
 
-  nexa::cuda::DeviceBuffer query_buffer(query.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer key_input_buffer(key_cache.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer value_input_buffer(value_cache.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer key_quant_buffer(key_cache.size(), 0);
-  nexa::cuda::DeviceBuffer value_quant_buffer(value_cache.size(), 0);
-  nexa::cuda::DeviceBuffer key_scales_buffer(kContext * kKvHeads * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer value_scales_buffer(kContext * kKvHeads * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer query_quant_buffer(query.size(), 0);
-  nexa::cuda::DeviceBuffer query_scales_buffer(kQHeads * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer scores_buffer(int8_scores.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer weights_buffer(int8_weights.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer context_buffer(int8_context.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer query_buffer(query.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer key_input_buffer(key_cache.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer value_input_buffer(value_cache.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer key_quant_buffer(key_cache.size(), 0);
+  cubulate::cuda::DeviceBuffer value_quant_buffer(value_cache.size(), 0);
+  cubulate::cuda::DeviceBuffer key_scales_buffer(kContext * kKvHeads * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer value_scales_buffer(kContext * kKvHeads * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer query_quant_buffer(query.size(), 0);
+  cubulate::cuda::DeviceBuffer query_scales_buffer(kQHeads * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer scores_buffer(int8_scores.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer weights_buffer(int8_weights.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer context_buffer(int8_context.size() * sizeof(float), 0);
   query_buffer.copy_from_host(query.data(), query.size() * sizeof(float));
   key_input_buffer.copy_from_host(key_cache.data(), key_cache.size() * sizeof(float));
   value_input_buffer.copy_from_host(value_cache.data(), value_cache.size() * sizeof(float));
   weights_buffer.copy_from_host(int8_weights.data(), int8_weights.size() * sizeof(float));
 
-  (void)nexa::cuda::quantize_f32_to_int8_per_head_device_into(
+  (void)cubulate::cuda::quantize_f32_to_int8_per_head_device_into(
       key_input_buffer, key_quant_buffer, key_scales_buffer, kContext * kKvHeads, kHeadSize);
-  (void)nexa::cuda::quantize_f32_to_int8_per_head_device_into(
+  (void)cubulate::cuda::quantize_f32_to_int8_per_head_device_into(
       value_input_buffer, value_quant_buffer, value_scales_buffer, kContext * kKvHeads, kHeadSize);
-  const auto score_result = nexa::cuda::attention_kcache_scores_int8_device_into(
+  const auto score_result = cubulate::cuda::attention_kcache_scores_int8_device_into(
       query_buffer, key_quant_buffer, key_scales_buffer, query_quant_buffer, query_scales_buffer,
       scores_buffer, kHeadSize, kQHeads, kKvHeads, kContext, kAttentionScale);
-  const auto value_result = nexa::cuda::attention_values_int8_device_into(
+  const auto value_result = cubulate::cuda::attention_values_int8_device_into(
       weights_buffer, value_quant_buffer, value_scales_buffer, context_buffer, kHeadSize, kQHeads,
       kKvHeads, kContext);
   expect(score_result.int8_score_path, "expected INT8 quality score path");
@@ -993,19 +993,19 @@ void test_int8_softmax_values_fused_context() {
                                                 geometry.head_size, kQHeads, kKvHeads,
                                                 geometry.context_length);
 
-    nexa::cuda::DeviceBuffer scores_buffer(scores.size() * sizeof(float), 0);
-    nexa::cuda::DeviceBuffer values_input_buffer(values.size() * sizeof(float), 0);
-    nexa::cuda::DeviceBuffer values_quant_buffer(values.size(), 0);
-    nexa::cuda::DeviceBuffer value_scales_buffer(
+    cubulate::cuda::DeviceBuffer scores_buffer(scores.size() * sizeof(float), 0);
+    cubulate::cuda::DeviceBuffer values_input_buffer(values.size() * sizeof(float), 0);
+    cubulate::cuda::DeviceBuffer values_quant_buffer(values.size(), 0);
+    cubulate::cuda::DeviceBuffer value_scales_buffer(
         geometry.context_length * kKvHeads * sizeof(float), 0);
-    nexa::cuda::DeviceBuffer context_buffer(expected_context.size() * sizeof(float), 0);
+    cubulate::cuda::DeviceBuffer context_buffer(expected_context.size() * sizeof(float), 0);
     scores_buffer.copy_from_host(scores.data(), scores.size() * sizeof(float));
     values_input_buffer.copy_from_host(values.data(), values.size() * sizeof(float));
-    (void)nexa::cuda::quantize_f32_to_int8_per_head_device_into(
+    (void)cubulate::cuda::quantize_f32_to_int8_per_head_device_into(
         values_input_buffer, values_quant_buffer, value_scales_buffer,
         geometry.context_length * kKvHeads, geometry.head_size);
 
-    const auto fused = nexa::cuda::attention_softmax_values_int8_fused_device_into(
+    const auto fused = cubulate::cuda::attention_softmax_values_int8_fused_device_into(
         scores_buffer, values_quant_buffer, value_scales_buffer, context_buffer, geometry.head_size,
         kQHeads, kKvHeads, geometry.context_length);
     expect(fused.fused_softmax_values_path, "expected fused INT8 softmax-values path");
@@ -1026,46 +1026,46 @@ void test_int8_softmax_values_fused_context() {
            "zero INT8 value row must retain the stable unit scale");
   }
 
-  expect(nexa::cuda::attention_int8_softmax_values_fused_supported(256, 4, 2, 4096),
+  expect(cubulate::cuda::attention_int8_softmax_values_fused_supported(256, 4, 2, 4096),
          "maximum fused INT8 attention geometry should be supported");
-  expect(!nexa::cuda::attention_int8_softmax_values_fused_supported(257, 4, 2, 17),
+  expect(!cubulate::cuda::attention_int8_softmax_values_fused_supported(257, 4, 2, 17),
          "oversized fused INT8 attention head should require fallback");
-  expect(!nexa::cuda::attention_int8_softmax_values_fused_supported(256, 4, 2, 4097),
+  expect(!cubulate::cuda::attention_int8_softmax_values_fused_supported(256, 4, 2, 4097),
          "oversized fused INT8 attention context should require fallback");
-  expect(!nexa::cuda::attention_int8_softmax_values_fused_supported(64, 3, 2, 17),
+  expect(!cubulate::cuda::attention_int8_softmax_values_fused_supported(64, 3, 2, 17),
          "invalid GQA fused INT8 attention geometry should require fallback");
 }
 
 void test_values_validation() {
   std::vector<float> weights(12, 0.25F);
   std::vector<float> value_cache(24, 1.0F);
-  nexa::cuda::DeviceBuffer weights_buffer(weights.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer value_buffer(value_cache.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer output_buffer(16 * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer weights_buffer(weights.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer value_buffer(value_cache.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer output_buffer(16 * sizeof(float), 0);
   weights_buffer.copy_from_host(weights.data(), weights.size() * sizeof(float));
   value_buffer.copy_from_host(value_cache.data(), value_cache.size() * sizeof(float));
 
   expect_throws("zero context", [&]() {
-    (void)nexa::cuda::attention_values_f32_device_into(weights_buffer, value_buffer, output_buffer,
+    (void)cubulate::cuda::attention_values_f32_device_into(weights_buffer, value_buffer, output_buffer,
                                                        4, 4, 2, 0);
   });
   expect_throws("bad grouped query shape", [&]() {
-    (void)nexa::cuda::attention_values_f32_device_into(weights_buffer, value_buffer, output_buffer,
+    (void)cubulate::cuda::attention_values_f32_device_into(weights_buffer, value_buffer, output_buffer,
                                                        4, 3, 2, 3);
   });
-  nexa::cuda::DeviceBuffer small_weights(sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer small_weights(sizeof(float), 0);
   expect_throws("small weights", [&]() {
-    (void)nexa::cuda::attention_values_f32_device_into(small_weights, value_buffer, output_buffer,
+    (void)cubulate::cuda::attention_values_f32_device_into(small_weights, value_buffer, output_buffer,
                                                        4, 4, 2, 3);
   });
-  nexa::cuda::DeviceBuffer small_value(sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer small_value(sizeof(float), 0);
   expect_throws("small value", [&]() {
-    (void)nexa::cuda::attention_values_f32_device_into(weights_buffer, small_value, output_buffer,
+    (void)cubulate::cuda::attention_values_f32_device_into(weights_buffer, small_value, output_buffer,
                                                        4, 4, 2, 3);
   });
-  nexa::cuda::DeviceBuffer small_output(sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer small_output(sizeof(float), 0);
   expect_throws("small output", [&]() {
-    (void)nexa::cuda::attention_values_f32_device_into(weights_buffer, value_buffer, small_output,
+    (void)cubulate::cuda::attention_values_f32_device_into(weights_buffer, value_buffer, small_output,
                                                        4, 4, 2, 3);
   });
 }
@@ -1100,9 +1100,9 @@ void test_causal_batched_attention() {
       }
     }
   }
-  nexa::cuda::DeviceBuffer qb(q.size()*sizeof(float),0), kb(k.size()*sizeof(float),0), vb(v.size()*sizeof(float),0), ob(expected.size()*sizeof(float),0);
+  cubulate::cuda::DeviceBuffer qb(q.size()*sizeof(float),0), kb(k.size()*sizeof(float),0), vb(v.size()*sizeof(float),0), ob(expected.size()*sizeof(float),0);
   qb.copy_from_host(q.data(), qb.size_bytes()); kb.copy_from_host(k.data(), kb.size_bytes()); vb.copy_from_host(v.data(), vb.size_bytes());
-  const auto result = nexa::cuda::attention_causal_f32_batched_device_into(qb, kb, vb, ob, batch, head_size, q_heads, kv_heads, scale);
+  const auto result = cubulate::cuda::attention_causal_f32_batched_device_into(qb, kb, vb, ob, batch, head_size, q_heads, kv_heads, scale);
   expect(result.output_bytes == ob.size_bytes(), "unexpected causal batched output bytes");
   std::vector<float> actual(expected.size()); ob.copy_to_host(actual.data(), ob.size_bytes());
   expect_close(actual, expected, "CUDA causal batched attention");
@@ -1110,16 +1110,16 @@ void test_causal_batched_attention() {
   // The session path writes K/V to FP16 before attention. Verify the batched
   // variant reads that same representation rather than the pre-conversion F32
   // projections.
-  nexa::cuda::DeviceBuffer key_cache(k.size() * sizeof(std::uint16_t), 0);
-  nexa::cuda::DeviceBuffer value_cache(v.size() * sizeof(std::uint16_t), 0);
+  cubulate::cuda::DeviceBuffer key_cache(k.size() * sizeof(std::uint16_t), 0);
+  cubulate::cuda::DeviceBuffer value_cache(v.size() * sizeof(std::uint16_t), 0);
   const auto k_half = encode_fp16_values(k);
   const auto v_half = encode_fp16_values(v);
   const auto k_f16 = decode_fp16_values(k_half);
   const auto v_f16 = decode_fp16_values(v_half);
   key_cache.copy_from_host(k_half.data(), k_half.size());
   value_cache.copy_from_host(v_half.data(), v_half.size());
-  nexa::cuda::DeviceBuffer f16_output(expected.size() * sizeof(float), 0);
-  const auto f16_result = nexa::cuda::attention_causal_f32_f16kv_batched_device_into(
+  cubulate::cuda::DeviceBuffer f16_output(expected.size() * sizeof(float), 0);
+  const auto f16_result = cubulate::cuda::attention_causal_f32_f16kv_batched_device_into(
       qb, key_cache, value_cache, f16_output, batch, head_size, q_heads, kv_heads, batch, scale);
   expect(f16_result.output_bytes == f16_output.size_bytes(),
          "unexpected causal F16-KV batched output bytes");
@@ -1185,12 +1185,12 @@ void test_causal_batched_attention() {
       }
     }
   }
-  nexa::cuda::DeviceBuffer int8_key_cache(kv_count, 0);
-  nexa::cuda::DeviceBuffer int8_value_cache(kv_count, 0);
-  nexa::cuda::DeviceBuffer int8_key_scales(batch * kv_heads * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer int8_value_scales(batch * kv_heads * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer int8_output(expected_i8.size() * sizeof(float), 0);
-  const auto write_i8 = nexa::cuda::write_f32_to_int8_kv_cache_batched_device_into(
+  cubulate::cuda::DeviceBuffer int8_key_cache(kv_count, 0);
+  cubulate::cuda::DeviceBuffer int8_value_cache(kv_count, 0);
+  cubulate::cuda::DeviceBuffer int8_key_scales(batch * kv_heads * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer int8_value_scales(batch * kv_heads * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer int8_output(expected_i8.size() * sizeof(float), 0);
+  const auto write_i8 = cubulate::cuda::write_f32_to_int8_kv_cache_batched_device_into(
       kb, vb, int8_key_cache, int8_value_cache, int8_key_scales, int8_value_scales, 0, batch,
       kv_heads, head_size, batch);
   expect(write_i8.head_count == kv_heads && write_i8.head_size == head_size,
@@ -1205,7 +1205,7 @@ void test_causal_batched_attention() {
          "batched INT8 KV cache values mismatch");
   expect_close(actual_i8_key_scales, quantized_key.scales, "batched INT8 K scales");
   expect_close(actual_i8_value_scales, quantized_value.scales, "batched INT8 V scales");
-  const auto int8_result = nexa::cuda::attention_causal_f32_int8kv_batched_device_into(
+  const auto int8_result = cubulate::cuda::attention_causal_f32_int8kv_batched_device_into(
       qb, int8_key_cache, int8_value_cache, int8_key_scales, int8_value_scales, int8_output, batch,
       head_size, q_heads, kv_heads, batch, scale);
   expect(int8_result.output_bytes == int8_output.size_bytes(),
@@ -1271,14 +1271,14 @@ void test_int8_flash_attention_gqa4() {
     }
   }
 
-  nexa::cuda::DeviceBuffer query(q.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer query_i8(q_i8.values.size(), 0);
-  nexa::cuda::DeviceBuffer query_scales(q_i8.scales.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer key(k_i8.values.size(), 0);
-  nexa::cuda::DeviceBuffer value(v_i8.values.size(), 0);
-  nexa::cuda::DeviceBuffer key_scales(k_i8.scales.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer value_scales(v_i8.scales.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer output(expected.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer query(q.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer query_i8(q_i8.values.size(), 0);
+  cubulate::cuda::DeviceBuffer query_scales(q_i8.scales.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer key(k_i8.values.size(), 0);
+  cubulate::cuda::DeviceBuffer value(v_i8.values.size(), 0);
+  cubulate::cuda::DeviceBuffer key_scales(k_i8.scales.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer value_scales(v_i8.scales.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer output(expected.size() * sizeof(float), 0);
   query.copy_from_host(q.data(), query.size_bytes());
   query_i8.copy_from_host(q_i8.values.data(), query_i8.size_bytes());
   query_scales.copy_from_host(q_i8.scales.data(), query_scales.size_bytes());
@@ -1286,7 +1286,7 @@ void test_int8_flash_attention_gqa4() {
   value.copy_from_host(v_i8.values.data(), value.size_bytes());
   key_scales.copy_from_host(k_i8.scales.data(), key_scales.size_bytes());
   value_scales.copy_from_host(v_i8.scales.data(), value_scales.size_bytes());
-  (void)nexa::cuda::attention_causal_f32_int8kv_batched_device_into(
+  (void)cubulate::cuda::attention_causal_f32_int8kv_batched_device_into(
       query, key, value, key_scales, value_scales, output, batch, head_size, q_heads, kv_heads,
       batch, attention_scale, &query_i8, &query_scales, true);
   std::vector<float> actual(expected.size());

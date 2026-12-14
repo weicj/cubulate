@@ -1,4 +1,4 @@
-#include "nexa/runtime/weight_binding.hpp"
+#include "cubulate/runtime/weight_binding.hpp"
 
 #include <algorithm>
 #include <limits>
@@ -6,10 +6,10 @@
 #include <unordered_map>
 #include <utility>
 
-#include "nexa/runtime/cuda_model_loader.hpp"
-#include "nexa/runtime/int8_repack_cache.hpp"
+#include "cubulate/runtime/cuda_model_loader.hpp"
+#include "cubulate/runtime/int8_repack_cache.hpp"
 
-namespace nexa::runtime {
+namespace cubulate::runtime {
 namespace {
 
 void add_bytes(std::uint64_t& target, std::uint64_t value, const std::string& context) {
@@ -150,4 +150,4 @@ std::vector<const WeightBindingEntry*> select_weight_bindings(
   return selected;
 }
 
-}  // namespace nexa::runtime
+}  // namespace cubulate::runtime

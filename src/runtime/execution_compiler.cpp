@@ -1,11 +1,11 @@
-#include "nexa/runtime/execution_compiler.hpp"
+#include "cubulate/runtime/execution_compiler.hpp"
 
 #include <charconv>
 #include <stdexcept>
 #include <string_view>
 #include <utility>
 
-namespace nexa::runtime {
+namespace cubulate::runtime {
 namespace {
 
 constexpr std::uint64_t kFnvOffset = 1469598103934665603ULL;
@@ -109,7 +109,7 @@ std::string ExecutionNodePlan::debug_json() const {
   bool first = true;
   append(result, first, "layer_index", json_uint(layer_index));
   append(result, first, "node_name", json_string(node_name));
-  append(result, first, "node_kind", json_string(nexa::model::node_kind_name(node_kind)));
+  append(result, first, "node_kind", json_string(cubulate::model::node_kind_name(node_kind)));
   append(result, first, "operation", json_string(operation));
   append(result, first, "kernel_name", json_string(kernel_name));
   append(result, first, "kernel_abi", json_string(kernel_abi));
@@ -227,8 +227,8 @@ ExecutionPlanIdentity CompiledExecutionPlan::dispatch_identity(
       placement, std::move(kernel_abi), std::move(route));
 }
 
-std::string_view execution_operation_name(const nexa::model::NodeKind kind) noexcept {
-  using nexa::model::NodeKind;
+std::string_view execution_operation_name(const cubulate::model::NodeKind kind) noexcept {
+  using cubulate::model::NodeKind;
   switch (kind) {
     case NodeKind::Embedding:
       return "embedding";
@@ -263,8 +263,8 @@ std::string_view execution_operation_name(const nexa::model::NodeKind kind) noex
 }
 
 CompiledExecutionPlan compile_execution_plan(
-    const nexa::model::ModelSpec& model, const nexa::compute::PhysicalDevice& device,
-    const nexa::compute::KernelRegistry& kernels, const ExecutionCompilerOptions& options) {
+    const cubulate::model::ModelSpec& model, const cubulate::compute::PhysicalDevice& device,
+    const cubulate::compute::KernelRegistry& kernels, const ExecutionCompilerOptions& options) {
   auto contract_options = options.execution_contract_options;
   contract_options.require_supported_quantization =
       contract_options.require_supported_quantization || options.require_supported_quantization;
@@ -273,8 +273,8 @@ CompiledExecutionPlan compile_execution_plan(
 }
 
 CompiledExecutionPlan compile_execution_plan(
-    const nexa::model::ModelSpec& model, const ModelExecutionContract& execution_contract,
-    const nexa::compute::PhysicalDevice& device, const nexa::compute::KernelRegistry& kernels,
+    const cubulate::model::ModelSpec& model, const ModelExecutionContract& execution_contract,
+    const cubulate::compute::PhysicalDevice& device, const cubulate::compute::KernelRegistry& kernels,
     const ExecutionCompilerOptions& options) {
   const auto model_validation = model.validate();
   if (!model_validation.ok()) {
@@ -343,4 +343,4 @@ CompiledExecutionPlan compile_execution_plan(
   return plan;
 }
 
-}  // namespace nexa::runtime
+}  // namespace cubulate::runtime

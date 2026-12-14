@@ -1,12 +1,12 @@
-#include "nexa/runtime/model_execution_contract.hpp"
+#include "cubulate/runtime/model_execution_contract.hpp"
 
 #include <stdexcept>
 #include <string_view>
 #include <utility>
 
-#include "nexa/runtime/execution_plan.hpp"
+#include "cubulate/runtime/execution_plan.hpp"
 
-namespace nexa::runtime {
+namespace cubulate::runtime {
 namespace {
 
 void require(bool condition, const std::string& message) {
@@ -185,7 +185,7 @@ std::string ModelExecutionContract::debug_json() const {
 }
 
 ModelExecutionContract lower_model_execution_contract(
-    const nexa::model::ModelSpec& model, ModelExecutionContractOptions options,
+    const cubulate::model::ModelSpec& model, ModelExecutionContractOptions options,
     std::string path) {
   options.validate();
   const auto validation = model.validate();
@@ -217,4 +217,4 @@ ModelExecutionContract lower_model_execution_contract(
   return contract;
 }
 
-}  // namespace nexa::runtime
+}  // namespace cubulate::runtime

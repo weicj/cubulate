@@ -1,4 +1,4 @@
-#include "nexa/gguf/quantization.hpp"
+#include "cubulate/gguf/quantization.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -6,7 +6,7 @@
 #include <limits>
 #include <stdexcept>
 
-namespace nexa::gguf {
+namespace cubulate::gguf {
 namespace {
 
 std::uint64_t checked_multiply(std::uint64_t left, std::uint64_t right,
@@ -570,4 +570,4 @@ DequantizeResult dequantize_to_f32(std::uint32_t ggml_type, std::span<const std:
   return result;
 }
 
-}  // namespace nexa::gguf
+}  // namespace cubulate::gguf

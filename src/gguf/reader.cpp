@@ -1,4 +1,4 @@
-#include "nexa/gguf/reader.hpp"
+#include "cubulate/gguf/reader.hpp"
 
 #include <algorithm>
 #include <array>
@@ -12,9 +12,9 @@
 #include <string>
 #include <type_traits>
 
-#include "nexa/gguf/quantization.hpp"
+#include "cubulate/gguf/quantization.hpp"
 
-namespace nexa::gguf {
+namespace cubulate::gguf {
 namespace {
 
 constexpr std::array<char, 4> kMagic = {'G', 'G', 'U', 'F'};
@@ -654,4 +654,4 @@ ModelInfo Reader::read(const std::filesystem::path& path) const {
   return info;
 }
 
-}  // namespace nexa::gguf
+}  // namespace cubulate::gguf

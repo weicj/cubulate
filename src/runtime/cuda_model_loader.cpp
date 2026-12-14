@@ -1,4 +1,4 @@
-#include "nexa/runtime/cuda_model_loader.hpp"
+#include "cubulate/runtime/cuda_model_loader.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -9,14 +9,14 @@
 #include <unordered_set>
 #include <vector>
 
-#include "nexa/cuda/device.hpp"
-#include "nexa/gguf/reader.hpp"
-#include "nexa/model/gguf_source_adapter.hpp"
-#include "nexa/model/model_lowering.hpp"
-#include "nexa/runtime/int8_repack_cache.hpp"
-#include "nexa/runtime/model_plan.hpp"
+#include "cubulate/cuda/device.hpp"
+#include "cubulate/gguf/reader.hpp"
+#include "cubulate/model/gguf_source_adapter.hpp"
+#include "cubulate/model/model_lowering.hpp"
+#include "cubulate/runtime/int8_repack_cache.hpp"
+#include "cubulate/runtime/model_plan.hpp"
 
-namespace nexa::runtime {
+namespace cubulate::runtime {
 namespace {
 
 double h2d_gib_per_sec(std::uint64_t bytes, double h2d_ms) {
@@ -49,11 +49,11 @@ LoadedCudaModel load_model_to_cuda(const CudaModelLoadOptions& options) {
 
   const auto load_start = std::chrono::steady_clock::now();
 
-  nexa::gguf::Reader reader;
+  cubulate::gguf::Reader reader;
   auto info = reader.read(options.model_path);
 
-  const auto source_view = nexa::model::make_source_model_view(info);
-  const auto model_spec = nexa::model::lower_source_model(source_view);
+  const auto source_view = cubulate::model::make_source_model_view(info);
+  const auto model_spec = cubulate::model::lower_source_model(source_view);
 
   std::unordered_map<std::string, std::uint64_t> cache_backed_rank2_bytes;
   std::unordered_set<std::string> cache_backed_rank2_names;
@@ -70,7 +70,7 @@ LoadedCudaModel load_model_to_cuda(const CudaModelLoadOptions& options) {
       }
     }
   }
-  const auto plan = nexa::runtime::build_model_plan(
+  const auto plan = cubulate::runtime::build_model_plan(
       info, options.gpu_budget_bytes, cache_backed_rank2_names);
 
   std::ifstream input(info.path, std::ios::binary);
@@ -79,17 +79,17 @@ LoadedCudaModel load_model_to_cuda(const CudaModelLoadOptions& options) {
   }
 
   std::vector<char> pageable_staging;
-  std::unique_ptr<nexa::cuda::PinnedHostBuffer> pinned_staging;
+  std::unique_ptr<cubulate::cuda::PinnedHostBuffer> pinned_staging;
   char* staging = nullptr;
   if (options.pinned_host) {
-    pinned_staging = std::make_unique<nexa::cuda::PinnedHostBuffer>(options.staging_bytes);
+    pinned_staging = std::make_unique<cubulate::cuda::PinnedHostBuffer>(options.staging_bytes);
     staging = static_cast<char*>(pinned_staging->data());
   } else {
     pageable_staging.resize(options.staging_bytes);
     staging = pageable_staging.data();
   }
 
-  nexa::cuda::HostToDeviceCopyOptions copy_options;
+  cubulate::cuda::HostToDeviceCopyOptions copy_options;
   copy_options.device_index = options.device_index;
   copy_options.device_synchronize_after_copy = options.device_synchronize_after_copy;
 
@@ -135,7 +135,7 @@ LoadedCudaModel load_model_to_cuda(const CudaModelLoadOptions& options) {
 
     LoadedCudaTensor loaded_tensor;
     loaded_tensor.plan = tensor;
-    loaded_tensor.buffer = std::make_unique<nexa::cuda::DeviceBuffer>(
+    loaded_tensor.buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(
         static_cast<std::size_t>(upload_size), options.device_index);
 
     while (loaded_tensor.stats.uploaded_bytes < upload_size) {
@@ -156,7 +156,7 @@ LoadedCudaModel load_model_to_cuda(const CudaModelLoadOptions& options) {
       loaded_tensor.stats.read_ms +=
           std::chrono::duration<double, std::milli>(read_end - read_start).count();
 
-      const auto copy_result = nexa::cuda::measure_host_to_device_copy_into(
+      const auto copy_result = cubulate::cuda::measure_host_to_device_copy_into(
           *loaded_tensor.buffer, staging, chunk_bytes,
           static_cast<std::size_t>(loaded_tensor.stats.uploaded_bytes), copy_options);
       loaded_tensor.stats.h2d_ms += copy_result.elapsed_ms;
@@ -188,4 +188,4 @@ LoadedCudaModel load_model_to_cuda(const CudaModelLoadOptions& options) {
   return loaded_model;
 }
 
-}  // namespace nexa::runtime
+}  // namespace cubulate::runtime

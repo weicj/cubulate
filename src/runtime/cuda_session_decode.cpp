@@ -1,4 +1,4 @@
-#include "nexa/runtime/cuda_session_decode.hpp"
+#include "cubulate/runtime/cuda_session_decode.hpp"
 
 #include <cuda_runtime.h>
 
@@ -23,28 +23,28 @@
 #include <utility>
 #include <vector>
 
-#include "nexa/cuda/attention.hpp"
-#include "nexa/cuda/activation.hpp"
-#include "nexa/cuda/device.hpp"
-#include "nexa/cuda/linear.hpp"
-#include "nexa/cuda/norm.hpp"
-#include "nexa/cuda/qwen35_hybrid.hpp"
-#include "nexa/cuda/softmax.hpp"
-#include "nexa/cuda/timing.hpp"
-#include "nexa/gguf/quantization.hpp"
-#include "nexa/model/model_compatibility_view.hpp"
-#include "nexa/runtime/cuda_layer_norm.hpp"
-#include "nexa/runtime/cuda_layer_residual.hpp"
-#include "nexa/runtime/cuda_layer_standard_block.hpp"
-#include "nexa/runtime/cuda_logits.hpp"
-#include "nexa/runtime/cuda_sequence_preflight.hpp"
-#include "nexa/runtime/cuda_session_layer_block.hpp"
-#include "nexa/runtime/int8_execution.hpp"
-#include "nexa/runtime/int8_repack_cache.hpp"
-#include "nexa/runtime/layer_execution_plan.hpp"
-#include "nexa/runtime/layer_shape_contract.hpp"
+#include "cubulate/cuda/attention.hpp"
+#include "cubulate/cuda/activation.hpp"
+#include "cubulate/cuda/device.hpp"
+#include "cubulate/cuda/linear.hpp"
+#include "cubulate/cuda/norm.hpp"
+#include "cubulate/cuda/qwen35_hybrid.hpp"
+#include "cubulate/cuda/softmax.hpp"
+#include "cubulate/cuda/timing.hpp"
+#include "cubulate/gguf/quantization.hpp"
+#include "cubulate/model/model_compatibility_view.hpp"
+#include "cubulate/runtime/cuda_layer_norm.hpp"
+#include "cubulate/runtime/cuda_layer_residual.hpp"
+#include "cubulate/runtime/cuda_layer_standard_block.hpp"
+#include "cubulate/runtime/cuda_logits.hpp"
+#include "cubulate/runtime/cuda_sequence_preflight.hpp"
+#include "cubulate/runtime/cuda_session_layer_block.hpp"
+#include "cubulate/runtime/int8_execution.hpp"
+#include "cubulate/runtime/int8_repack_cache.hpp"
+#include "cubulate/runtime/layer_execution_plan.hpp"
+#include "cubulate/runtime/layer_shape_contract.hpp"
 
-namespace nexa::runtime {
+namespace cubulate::runtime {
 namespace {
 
 std::uint64_t checked_add_u64(std::uint64_t left, std::uint64_t right, const std::string& context) {
@@ -295,8 +295,8 @@ class FastDecodeTimingEvents {
 
 std::shared_ptr<void> make_cuda_graph_exec_owner(cudaGraphExec_t graph_exec);
 
-void copy_decode_hidden_to_workspace(const nexa::cuda::DeviceBuffer& source,
-                                     nexa::cuda::DeviceBuffer& destination, std::size_t bytes) {
+void copy_decode_hidden_to_workspace(const cubulate::cuda::DeviceBuffer& source,
+                                     cubulate::cuda::DeviceBuffer& destination, std::size_t bytes) {
   if (source.device_index() != destination.device_index() || source.size_bytes() < bytes ||
       destination.size_bytes() < bytes) {
     throw std::runtime_error("CUDA session decode hidden workspace copy has incompatible buffers");
@@ -308,7 +308,7 @@ void copy_decode_hidden_to_workspace(const nexa::cuda::DeviceBuffer& source,
 }
 
 void prepare_decode_hidden_workspace(const CudaSessionExecutionView& view,
-                                     const nexa::cuda::DeviceBuffer& hidden,
+                                     const cubulate::cuda::DeviceBuffer& hidden,
                                      std::uint64_t hidden_size) {
   view.validate();
   auto& session = view.shared();
@@ -316,31 +316,31 @@ void prepare_decode_hidden_workspace(const CudaSessionExecutionView& view,
   const auto hidden_bytes = to_size(
       checked_multiply_u64(hidden_size, sizeof(float), "CUDA session decode hidden workspace"),
       "CUDA session decode hidden workspace");
-  const auto needs_allocation = [&](const std::unique_ptr<nexa::cuda::DeviceBuffer>& buffer) {
+  const auto needs_allocation = [&](const std::unique_ptr<cubulate::cuda::DeviceBuffer>& buffer) {
     return buffer == nullptr || buffer->device_index() != session.model.options.device_index ||
            buffer->size_bytes() != hidden_bytes;
   };
   if (needs_allocation(request.decode_hidden_input_buffer)) {
-    request.decode_hidden_input_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(
+    request.decode_hidden_input_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(
         hidden_bytes, session.model.options.device_index);
   }
   if (needs_allocation(request.decode_attention_residual_buffer)) {
-    request.decode_attention_residual_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(
+    request.decode_attention_residual_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(
         hidden_bytes, session.model.options.device_index);
   }
   if (needs_allocation(request.decode_residual_a_buffer)) {
-    request.decode_residual_a_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(
+    request.decode_residual_a_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(
         hidden_bytes, session.model.options.device_index);
   }
   if (needs_allocation(request.decode_residual_b_buffer)) {
-    request.decode_residual_b_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(
+    request.decode_residual_b_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(
         hidden_bytes, session.model.options.device_index);
   }
   copy_decode_hidden_to_workspace(hidden, *request.decode_hidden_input_buffer, hidden_bytes);
 }
 
 void prepare_decode_hidden_workspace(PreparedCudaSession& session,
-                                     const nexa::cuda::DeviceBuffer& hidden,
+                                     const cubulate::cuda::DeviceBuffer& hidden,
                                      std::uint64_t hidden_size) {
   prepare_decode_hidden_workspace(
       make_cuda_session_execution_view(session, session.request_context()), hidden, hidden_size);
@@ -451,7 +451,7 @@ std::vector<float> load_f32_tensor_values_from_gguf(const gguf::ModelInfo& info,
   return cpu_values.values;
 }
 
-const nexa::cuda::DeviceBuffer* find_loaded_cuda_buffer_if_present(
+const cubulate::cuda::DeviceBuffer* find_loaded_cuda_buffer_if_present(
     const LoadedCudaModel& model, const std::string& tensor_name) {
   const auto found = std::find_if(
       model.loaded_tensors.begin(), model.loaded_tensors.end(),
@@ -459,10 +459,10 @@ const nexa::cuda::DeviceBuffer* find_loaded_cuda_buffer_if_present(
   return found == model.loaded_tensors.end() ? nullptr : found->buffer.get();
 }
 
-const nexa::cuda::DeviceBuffer& resolve_f32_tensor_buffer(
+const cubulate::cuda::DeviceBuffer& resolve_f32_tensor_buffer(
     const PreparedCudaSession& session, const std::string& tensor_name,
     std::uint64_t expected_count, const std::string& context,
-    std::unique_ptr<nexa::cuda::DeviceBuffer>& owned_buffer) {
+    std::unique_ptr<cubulate::cuda::DeviceBuffer>& owned_buffer) {
   const auto& tensor = find_tensor_info_or_throw(session.model_info, tensor_name, context);
   const auto element_count = gguf::tensor_element_count(tensor.dimensions, tensor.name);
   if (expected_count != 0 && element_count != expected_count) {
@@ -488,7 +488,7 @@ const nexa::cuda::DeviceBuffer& resolve_f32_tensor_buffer(
   }
   const auto values = load_f32_tensor_values_from_gguf(session.model_info, tensor_name,
                                                         expected_count, context);
-  owned_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(
+  owned_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(
       to_size(checked_multiply_u64(element_count, sizeof(float), context + " tensor bytes"),
               context + " tensor bytes"),
       session.model.options.device_index);
@@ -510,7 +510,7 @@ bool is_model_hybrid_layer(const LoadedCudaModel& model, std::uint64_t layer_ind
   // Recognized architectures expose semantic block topology through ModelSpec.
   // Keep the old tensor-name probe for synthetic/legacy models without an adapter.
   if (model.model_spec.has_value()) {
-    const nexa::model::ModelSpecCompatibilityView view(*model.model_spec);
+    const cubulate::model::ModelSpecCompatibilityView view(*model.model_spec);
     return view.is_hybrid_layer(layer_index);
   }
   return is_qwen35_hybrid_layer(model.model_info, layer_index);
@@ -684,10 +684,10 @@ Qwen35HybridLayerRuntimeState& resolve_qwen35_hybrid_layer_state(
   }
 
   const auto semantic_layer = session.model.model_spec.has_value()
-                                  ? nexa::model::ModelSpecCompatibilityView(
+                                  ? cubulate::model::ModelSpecCompatibilityView(
                                         *session.model.model_spec)
                                         .layer(layer_index)
-                                  : nexa::model::ModelLayerCompatibilityView{};
+                                  : cubulate::model::ModelLayerCompatibilityView{};
   auto conv_kernel = semantic_layer.state_dimension("conv", 2);
   auto state_size = semantic_layer.state_dimension("recurrent", 2);
   auto group_count = semantic_layer.state_dimension("recurrent", 1);
@@ -800,23 +800,23 @@ Qwen35HybridLayerRuntimeState& resolve_qwen35_hybrid_layer_state(
       session.model.options.w6_precision_policy, session.model.options.device_index,
       tensor_name("ssm_out.weight", prefix + "ssm_out.weight"), hidden_size, inner_size,
       kContext);
-  state.input_quant_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(
+  state.input_quant_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(
       to_size(hidden_size, kContext), session.model.options.device_index);
-  state.input_quant_scale_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(
+  state.input_quant_scale_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(
       sizeof(float) + sizeof(std::int32_t), session.model.options.device_index);
-  state.qkv_output_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(
+  state.qkv_output_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(
       to_size(checked_multiply_u64(conv_channel_count, sizeof(float), kContext), kContext),
       session.model.options.device_index);
-  state.conv_output_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(
+  state.conv_output_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(
       to_size(checked_multiply_u64(conv_channel_count, sizeof(float), kContext), kContext),
       session.model.options.device_index);
-  state.attn_gate_output_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(
+  state.attn_gate_output_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(
       to_size(checked_multiply_u64(inner_size, sizeof(float), kContext), kContext),
       session.model.options.device_index);
-  state.ssm_alpha_output_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(
+  state.ssm_alpha_output_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(
       to_size(checked_multiply_u64(time_step_rank, sizeof(float), kContext), kContext),
       session.model.options.device_index);
-  state.ssm_beta_output_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(
+  state.ssm_beta_output_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(
       to_size(checked_multiply_u64(time_step_rank, sizeof(float), kContext), kContext),
       session.model.options.device_index);
   state.ssm_a_buffer = &resolve_f32_tensor_buffer(
@@ -832,35 +832,35 @@ Qwen35HybridLayerRuntimeState& resolve_qwen35_hybrid_layer_state(
       session, tensor_name("ssm_conv1d.weight", prefix + "ssm_conv1d.weight"),
       checked_multiply_u64(conv_kernel, conv_channel_count, kContext), kContext,
       state.owned_ssm_conv1d_buffer);
-  state.conv_state_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(
+  state.conv_state_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(
       to_size(
           checked_multiply_u64(checked_multiply_u64(conv_kernel - 1, conv_channel_count, kContext),
                                sizeof(float), kContext),
           kContext),
       session.model.options.device_index);
   state.conv_state_buffer->fill_zero();
-  state.q_values_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(
+  state.q_values_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(
       to_size(checked_multiply_u64(checked_multiply_u64(time_step_rank, state_size, kContext),
                                    sizeof(float), kContext),
               kContext),
       session.model.options.device_index);
-  state.k_values_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(
+  state.k_values_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(
       to_size(checked_multiply_u64(checked_multiply_u64(time_step_rank, state_size, kContext),
                                    sizeof(float), kContext),
               kContext),
       session.model.options.device_index);
-  state.v_values_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(
+  state.v_values_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(
       to_size(checked_multiply_u64(checked_multiply_u64(time_step_rank, state_size, kContext),
                                    sizeof(float), kContext),
               kContext),
       session.model.options.device_index);
-  state.g_values_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(
+  state.g_values_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(
       to_size(checked_multiply_u64(time_step_rank, sizeof(float), kContext), kContext),
       session.model.options.device_index);
-  state.beta_values_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(
+  state.beta_values_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(
       to_size(checked_multiply_u64(time_step_rank, sizeof(float), kContext), kContext),
       session.model.options.device_index);
-  state.ssm_state_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(
+  state.ssm_state_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(
       to_size(
           checked_multiply_u64(
               checked_multiply_u64(
@@ -869,25 +869,25 @@ Qwen35HybridLayerRuntimeState& resolve_qwen35_hybrid_layer_state(
           kContext),
       session.model.options.device_index);
   state.ssm_state_buffer->fill_zero();
-  state.delta_output_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(
+  state.delta_output_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(
       to_size(checked_multiply_u64(checked_multiply_u64(time_step_rank, state_size, kContext),
                                    sizeof(float), kContext),
               kContext),
       session.model.options.device_index);
-  state.ssm_out_input_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(
+  state.ssm_out_input_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(
       to_size(checked_multiply_u64(inner_size, sizeof(float), kContext), kContext),
       session.model.options.device_index);
-  state.ssm_out_quant_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(
+  state.ssm_out_quant_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(
       to_size(inner_size, kContext), session.model.options.device_index);
-  state.ssm_out_quant_partials_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(
-      nexa::cuda::symmetric_int8_quantize_partial_count(inner_size) * sizeof(float),
+  state.ssm_out_quant_partials_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(
+      cubulate::cuda::symmetric_int8_quantize_partial_count(inner_size) * sizeof(float),
       session.model.options.device_index);
-  state.ssm_out_quant_scale_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(
+  state.ssm_out_quant_scale_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(
       sizeof(float) + sizeof(std::int32_t), session.model.options.device_index);
-  state.ssm_out_output_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(
+  state.ssm_out_output_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(
       to_size(checked_multiply_u64(hidden_size, sizeof(float), kContext), kContext),
       session.model.options.device_index);
-  state.ffn_output_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(
+  state.ffn_output_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(
       to_size(checked_multiply_u64(hidden_size, sizeof(float), kContext), kContext),
       session.model.options.device_index);
 
@@ -944,7 +944,7 @@ StandardInt8FfnLayerRuntimeState& resolve_standard_int8_ffn_layer_state(
       checked_multiply_u64(hidden_size, sizeof(float), "CUDA session standard INT8 FFN output"),
       "CUDA session standard INT8 FFN output");
   if (state.output_buffer == nullptr || state.output_buffer->size_bytes() != output_bytes) {
-    state.output_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(
+    state.output_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(
         output_bytes, session.model.options.device_index);
   }
   return state;
@@ -992,10 +992,10 @@ StandardInt8AttentionLayerRuntimeState& initialize_standard_int8_attention_layer
 
   const auto tensor_prefix = "blk." + std::to_string(attention_block.layer_index) + ".";
   const auto semantic_layer = session.model.model_spec.has_value()
-                                  ? nexa::model::ModelSpecCompatibilityView(
+                                  ? cubulate::model::ModelSpecCompatibilityView(
                                         *session.model.model_spec)
                                         .layer(attention_block.layer_index)
-                                  : nexa::model::ModelLayerCompatibilityView{};
+                                  : cubulate::model::ModelLayerCompatibilityView{};
   const auto resolve_norm_tensor_name = [&](std::string_view suffix,
                                             std::string fallback) {
     if (const auto* binding = semantic_layer.tensor(suffix); binding != nullptr) {
@@ -1103,15 +1103,15 @@ StandardInt8AttentionLayerRuntimeState& initialize_standard_int8_attention_layer
                                    "CUDA session standard INT8 attention context workspace bytes"),
               "CUDA session standard INT8 attention context workspace bytes");
   state.scores_buffer =
-      std::make_unique<nexa::cuda::DeviceBuffer>(score_bytes, session.model.options.device_index);
+      std::make_unique<cubulate::cuda::DeviceBuffer>(score_bytes, session.model.options.device_index);
   state.weights_buffer =
-      std::make_unique<nexa::cuda::DeviceBuffer>(score_bytes, session.model.options.device_index);
+      std::make_unique<cubulate::cuda::DeviceBuffer>(score_bytes, session.model.options.device_index);
   state.context_buffer =
-      std::make_unique<nexa::cuda::DeviceBuffer>(context_bytes, session.model.options.device_index);
-  state.visible_context_length_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(
+      std::make_unique<cubulate::cuda::DeviceBuffer>(context_bytes, session.model.options.device_index);
+  state.visible_context_length_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(
       sizeof(std::uint64_t), session.model.options.device_index);
   state.visible_context_length_host_buffer =
-      std::make_unique<nexa::cuda::PinnedHostBuffer>(sizeof(std::uint64_t));
+      std::make_unique<cubulate::cuda::PinnedHostBuffer>(sizeof(std::uint64_t));
   return state;
 }
 
@@ -1221,9 +1221,9 @@ std::uint64_t resolve_int8_kv_attention_graph_context_capacity(
 bool standard_attention_graph_matches(const StandardInt8AttentionLayerRuntimeState& attention_state,
                                       const StandardInt8FfnLayerRuntimeState& ffn_state,
                                       const CudaKvCacheLayer& cache_layer,
-                                      const nexa::cuda::DeviceBuffer& residual_input,
-                                      nexa::cuda::DeviceBuffer& attention_residual,
-                                      nexa::cuda::DeviceBuffer& residual_output, float epsilon,
+                                      const cubulate::cuda::DeviceBuffer& residual_input,
+                                      cubulate::cuda::DeviceBuffer& attention_residual,
+                                      cubulate::cuda::DeviceBuffer& residual_output, float epsilon,
                                       float score_scale, std::uint64_t kv_bytes_per_element,
                                       std::uint64_t attention_context_capacity) {
   const auto* key_scales = cache_layer.key_scale_buffer != nullptr
@@ -1249,15 +1249,15 @@ bool standard_attention_graph_matches(const StandardInt8AttentionLayerRuntimeSta
 
 void apply_standard_attention_qk_postprocessing(
     const StandardInt8AttentionLayerRuntimeState& attention_state,
-    nexa::cuda::DeviceBuffer& query, nexa::cuda::DeviceBuffer& key, std::uint64_t batch,
-    float epsilon, const nexa::cuda::DeviceBuffer* visible_context_length = nullptr) {
+    cubulate::cuda::DeviceBuffer& query, cubulate::cuda::DeviceBuffer& key, std::uint64_t batch,
+    float epsilon, const cubulate::cuda::DeviceBuffer* visible_context_length = nullptr) {
   if (attention_state.q_norm_weight != nullptr) {
-    (void)nexa::cuda::rms_norm_f32_headwise_inplace_device_into(
+    (void)cubulate::cuda::rms_norm_f32_headwise_inplace_device_into(
         query, *attention_state.q_norm_weight, batch, attention_state.head_count,
         attention_state.head_dim, epsilon);
   }
   if (attention_state.k_norm_weight != nullptr) {
-    (void)nexa::cuda::rms_norm_f32_headwise_inplace_device_into(
+    (void)cubulate::cuda::rms_norm_f32_headwise_inplace_device_into(
         key, *attention_state.k_norm_weight, batch, attention_state.kv_head_count,
         attention_state.head_dim, epsilon);
   }
@@ -1266,10 +1266,10 @@ void apply_standard_attention_qk_postprocessing(
     if (batch != 1) {
       throw std::runtime_error("CUDA visible-context RoPE only supports one token");
     }
-    (void)nexa::cuda::rotary_embedding_f32_inplace_visible_context_device_into(
+    (void)cubulate::cuda::rotary_embedding_f32_inplace_visible_context_device_into(
         query, *visible_context_length, attention_state.head_count, attention_state.head_dim,
         attention_state.rope_dimension, attention_state.rope_frequency_base);
-    (void)nexa::cuda::rotary_embedding_f32_inplace_visible_context_device_into(
+    (void)cubulate::cuda::rotary_embedding_f32_inplace_visible_context_device_into(
         key, *visible_context_length, attention_state.kv_head_count, attention_state.head_dim,
         attention_state.rope_dimension, attention_state.rope_frequency_base);
     return;
@@ -1277,19 +1277,19 @@ void apply_standard_attention_qk_postprocessing(
   const bool imrope = attention_state.rope_sections[0] != 0 || attention_state.rope_sections[1] != 0 ||
                       attention_state.rope_sections[2] != 0;
   if (imrope) {
-    (void)nexa::cuda::rotary_embedding_f32_inplace_imrope_device_into(
+    (void)cubulate::cuda::rotary_embedding_f32_inplace_imrope_device_into(
         query, batch, attention_state.head_count, attention_state.head_dim,
         attention_state.rope_dimension, 0, attention_state.rope_frequency_base,
         attention_state.rope_sections);
-    (void)nexa::cuda::rotary_embedding_f32_inplace_imrope_device_into(
+    (void)cubulate::cuda::rotary_embedding_f32_inplace_imrope_device_into(
         key, batch, attention_state.kv_head_count, attention_state.head_dim,
         attention_state.rope_dimension, 0, attention_state.rope_frequency_base,
         attention_state.rope_sections);
   } else {
-    (void)nexa::cuda::rotary_embedding_f32_inplace_device_into(
+    (void)cubulate::cuda::rotary_embedding_f32_inplace_device_into(
         query, batch, attention_state.head_count, attention_state.head_dim,
         attention_state.rope_dimension, 0, attention_state.rope_frequency_base);
-    (void)nexa::cuda::rotary_embedding_f32_inplace_device_into(
+    (void)cubulate::cuda::rotary_embedding_f32_inplace_device_into(
         key, batch, attention_state.kv_head_count, attention_state.head_dim,
         attention_state.rope_dimension, 0, attention_state.rope_frequency_base);
   }
@@ -1297,13 +1297,13 @@ void apply_standard_attention_qk_postprocessing(
 
 void split_standard_attention_q_gate_if_needed(
     const StandardInt8AttentionLayerRuntimeState& attention_state,
-    const nexa::cuda::DeviceBuffer& packed_projection, nexa::cuda::DeviceBuffer& query,
-    nexa::cuda::DeviceBuffer* gate, std::uint64_t batch) {
+    const cubulate::cuda::DeviceBuffer& packed_projection, cubulate::cuda::DeviceBuffer& query,
+    cubulate::cuda::DeviceBuffer* gate, std::uint64_t batch) {
   if (!attention_state.q_projection_packed_gate) return;
   if (gate == nullptr) {
     throw std::runtime_error("CUDA standard attention packed Q gate workspace is not initialized");
   }
-  nexa::cuda::deinterleave_q_gate_f32_device_into(
+  cubulate::cuda::deinterleave_q_gate_f32_device_into(
       packed_projection, query, *gate, batch, attention_state.head_count, attention_state.head_dim);
 }
 
@@ -1311,8 +1311,8 @@ void execute_standard_int8_attention_f16_graph_body(
     const AllocatedCudaKvCache& kv_cache, const CudaSessionGreedyDecodeOptions& options,
     StandardInt8AttentionLayerRuntimeState& attention_state,
     StandardInt8FfnLayerRuntimeState& ffn_state, const CudaKvCacheLayer& cache_layer,
-    const nexa::cuda::DeviceBuffer& residual_input, nexa::cuda::DeviceBuffer& attention_residual,
-    nexa::cuda::DeviceBuffer& residual_output, float score_scale) {
+    const cubulate::cuda::DeviceBuffer& residual_input, cubulate::cuda::DeviceBuffer& attention_residual,
+    cubulate::cuda::DeviceBuffer& residual_output, float score_scale) {
   auto& qkv_executor = *attention_state.qkv_executor;
   auto& output_executor = *attention_state.output_executor;
   qkv_executor.run_fused_rmsnorm_quantized_fast(residual_input, *attention_state.norm_weight,
@@ -1327,19 +1327,19 @@ void execute_standard_int8_attention_f16_graph_body(
   const auto kv_elements =
       checked_multiply_u64(attention_state.kv_head_count, attention_state.head_dim,
                            "CUDA session standard graph KV element count");
-  (void)nexa::cuda::write_f32_to_f16_kv_cache_device_index_into(
+  (void)cubulate::cuda::write_f32_to_f16_kv_cache_device_index_into(
       qkv_executor.k_output_buffer(), qkv_executor.v_output_buffer(),
       *attention_state.visible_context_length_buffer, *cache_layer.key_buffer,
       *cache_layer.value_buffer, kv_elements, kv_cache.plan.context_length);
-  (void)nexa::cuda::attention_kcache_scores_f16_visible_context_device_into(
+  (void)cubulate::cuda::attention_kcache_scores_f16_visible_context_device_into(
       qkv_executor.q_output_buffer(), *cache_layer.key_buffer,
       *attention_state.visible_context_length_buffer, *attention_state.scores_buffer,
       attention_state.head_dim, attention_state.head_count, attention_state.kv_head_count,
       kv_cache.plan.context_length, score_scale);
-  (void)nexa::cuda::softmax_rows_f32_device_into(
+  (void)cubulate::cuda::softmax_rows_f32_device_into(
       *attention_state.scores_buffer, *attention_state.weights_buffer, attention_state.head_count,
       kv_cache.plan.context_length);
-  (void)nexa::cuda::attention_values_f16_visible_context_device_into(
+  (void)cubulate::cuda::attention_values_f16_visible_context_device_into(
       *attention_state.weights_buffer, *cache_layer.value_buffer,
       *attention_state.visible_context_length_buffer, *attention_state.context_buffer,
       attention_state.head_dim, attention_state.head_count, attention_state.kv_head_count,
@@ -1350,7 +1350,7 @@ void execute_standard_int8_attention_f16_graph_body(
       throw std::runtime_error(
           "CUDA session standard graph packed Q gate buffer is not initialized");
     }
-    (void)nexa::cuda::sigmoid_multiply_f32_device_into(*q_gate, *attention_state.context_buffer,
+    (void)cubulate::cuda::sigmoid_multiply_f32_device_into(*q_gate, *attention_state.context_buffer,
                                                        *attention_state.context_buffer,
                                                        attention_state.attention_q_size);
   }
@@ -1358,7 +1358,7 @@ void execute_standard_int8_attention_f16_graph_body(
   ffn_state.ffn_executor->run_fused_residual_rmsnorm_quantized_fast(
       residual_input, output_executor.output_buffer(), attention_residual, *ffn_state.norm_weight,
       options.epsilon, *ffn_state.output_buffer, options.fuse_int8_ffn_gate_up_silu);
-  (void)nexa::cuda::add_f32_device_into(attention_residual, *ffn_state.output_buffer,
+  (void)cubulate::cuda::add_f32_device_into(attention_residual, *ffn_state.output_buffer,
                                         residual_output, attention_state.hidden_size);
 }
 
@@ -1366,8 +1366,8 @@ void execute_standard_int8_attention_int8_kv_graph_body(
     const AllocatedCudaKvCache& kv_cache, const CudaSessionGreedyDecodeOptions& options,
     StandardInt8AttentionLayerRuntimeState& attention_state,
     StandardInt8FfnLayerRuntimeState& ffn_state, const CudaKvCacheLayer& cache_layer,
-    const nexa::cuda::DeviceBuffer& residual_input, nexa::cuda::DeviceBuffer& attention_residual,
-    nexa::cuda::DeviceBuffer& residual_output, float score_scale,
+    const cubulate::cuda::DeviceBuffer& residual_input, cubulate::cuda::DeviceBuffer& attention_residual,
+    cubulate::cuda::DeviceBuffer& residual_output, float score_scale,
     std::uint64_t attention_context_capacity) {
   if (cache_layer.key_scale_buffer == nullptr || cache_layer.value_scale_buffer == nullptr ||
       cache_layer.query_quant_buffer == nullptr || cache_layer.query_scale_buffer == nullptr) {
@@ -1385,22 +1385,22 @@ void execute_standard_int8_attention_int8_kv_graph_body(
       attention_state, qkv_executor.q_output_buffer_mutable(),
       qkv_executor.k_output_buffer_mutable(), 1, options.epsilon,
       attention_state.visible_context_length_buffer.get());
-  (void)nexa::cuda::write_f32_to_int8_kv_cache_device_index_into(
+  (void)cubulate::cuda::write_f32_to_int8_kv_cache_device_index_into(
       qkv_executor.k_output_buffer(), qkv_executor.v_output_buffer(),
       *attention_state.visible_context_length_buffer, *cache_layer.key_buffer,
       *cache_layer.value_buffer, *cache_layer.key_scale_buffer, *cache_layer.value_scale_buffer,
       attention_state.kv_head_count, attention_state.head_dim, kv_cache.plan.context_length,
       kv_cache.plan.int8_key_scale_group_size);
-  (void)nexa::cuda::attention_kcache_scores_int8_visible_context_device_into(
+  (void)cubulate::cuda::attention_kcache_scores_int8_visible_context_device_into(
       qkv_executor.q_output_buffer(), *cache_layer.key_buffer, *cache_layer.key_scale_buffer,
       *cache_layer.query_quant_buffer, *cache_layer.query_scale_buffer,
       *attention_state.visible_context_length_buffer, *attention_state.scores_buffer,
       attention_state.head_dim, attention_state.head_count, attention_state.kv_head_count,
       attention_context_capacity, score_scale, kv_cache.plan.int8_key_scale_group_size);
-  (void)nexa::cuda::softmax_rows_f32_device_into(
+  (void)cubulate::cuda::softmax_rows_f32_device_into(
       *attention_state.scores_buffer, *attention_state.weights_buffer, attention_state.head_count,
       attention_context_capacity);
-  (void)nexa::cuda::attention_values_int8_visible_context_device_into(
+  (void)cubulate::cuda::attention_values_int8_visible_context_device_into(
       *attention_state.weights_buffer, *cache_layer.value_buffer, *cache_layer.value_scale_buffer,
       *attention_state.visible_context_length_buffer, *attention_state.context_buffer,
       attention_state.head_dim, attention_state.head_count, attention_state.kv_head_count,
@@ -1411,7 +1411,7 @@ void execute_standard_int8_attention_int8_kv_graph_body(
       throw std::runtime_error(
           "CUDA session standard INT8 KV graph packed Q gate buffer is not initialized");
     }
-    (void)nexa::cuda::sigmoid_multiply_f32_device_into(*q_gate, *attention_state.context_buffer,
+    (void)cubulate::cuda::sigmoid_multiply_f32_device_into(*q_gate, *attention_state.context_buffer,
                                                        *attention_state.context_buffer,
                                                        attention_state.attention_q_size);
   }
@@ -1419,21 +1419,21 @@ void execute_standard_int8_attention_int8_kv_graph_body(
   ffn_state.ffn_executor->run_fused_residual_rmsnorm_quantized_fast(
       residual_input, output_executor.output_buffer(), attention_residual, *ffn_state.norm_weight,
       options.epsilon, *ffn_state.output_buffer, options.fuse_int8_ffn_gate_up_silu);
-  (void)nexa::cuda::add_f32_device_into(attention_residual, *ffn_state.output_buffer,
+  (void)cubulate::cuda::add_f32_device_into(attention_residual, *ffn_state.output_buffer,
                                         residual_output, attention_state.hidden_size);
 }
 
 CudaSessionGreedyDecodeLayerStep run_standard_int8_attention_ffn_fast(
     const CudaSessionExecutionView& view, const CudaSessionGreedyDecodeOptions& options,
     std::uint64_t layer_index, std::uint64_t token_index,
-    const nexa::cuda::DeviceBuffer& residual_input, nexa::cuda::DeviceBuffer& attention_residual,
-    nexa::cuda::DeviceBuffer& residual_output,
+    const cubulate::cuda::DeviceBuffer& residual_input, cubulate::cuda::DeviceBuffer& attention_residual,
+    cubulate::cuda::DeviceBuffer& residual_output,
     StandardInt8AttentionLayerRuntimeState& attention_state) {
   constexpr const char* kContext = "CUDA session standard INT8 attention fast path";
   view.validate();
   auto& session = view.shared();
   auto& request = view.request();
-  if (nexa::cuda::kernel_timing_enabled()) {
+  if (cubulate::cuda::kernel_timing_enabled()) {
     throw std::runtime_error(std::string(kContext) + " requires kernel timing to be disabled");
   }
   if (!attention_state.initialized || attention_state.qkv_executor == nullptr ||
@@ -1527,7 +1527,7 @@ CudaSessionGreedyDecodeLayerStep run_standard_int8_attention_ffn_fast(
       attention_state.decode_graph_epsilon = options.epsilon;
       attention_state.decode_graph_score_scale = score_scale;
     }
-    nexa::cuda::write_u64_device_async(*attention_state.visible_context_length_buffer,
+    cubulate::cuda::write_u64_device_async(*attention_state.visible_context_length_buffer,
                                        visible_context_length);
     check_cuda(
         cudaGraphLaunch(static_cast<cudaGraphExec_t>(attention_state.decode_graph_exec.get()),
@@ -1546,7 +1546,7 @@ CudaSessionGreedyDecodeLayerStep run_standard_int8_attention_ffn_fast(
   const auto use_fused_int8_attention_context =
       kv_cache_int8 && options.fuse_int8_attention_context &&
       visible_context_length <= kFusedInt8AttentionContextVisibleLengthLimit &&
-      nexa::cuda::attention_int8_softmax_values_fused_supported(
+      cubulate::cuda::attention_int8_softmax_values_fused_supported(
           attention_state.head_dim, attention_state.head_count, attention_state.kv_head_count,
           visible_context_length);
   const auto use_int8_kv_attention_graph =
@@ -1612,7 +1612,7 @@ CudaSessionGreedyDecodeLayerStep run_standard_int8_attention_ffn_fast(
       attention_state.decode_graph_epsilon = options.epsilon;
       attention_state.decode_graph_score_scale = score_scale;
     }
-    nexa::cuda::write_u64_device_async(*attention_state.visible_context_length_buffer,
+    cubulate::cuda::write_u64_device_async(*attention_state.visible_context_length_buffer,
                                        visible_context_length);
     check_cuda(
         cudaGraphLaunch(static_cast<cudaGraphExec_t>(attention_state.decode_graph_exec.get()),
@@ -1645,34 +1645,34 @@ CudaSessionGreedyDecodeLayerStep run_standard_int8_attention_ffn_fast(
       throw std::runtime_error(std::string(kContext) +
                                " INT8 KV cache workspaces are not allocated");
     }
-    (void)nexa::cuda::attention_kcache_scores_int8_device_into(
+    (void)cubulate::cuda::attention_kcache_scores_int8_device_into(
         qkv_executor.q_output_buffer(), *cache_layer.key_buffer, *cache_layer.key_scale_buffer,
         *cache_layer.query_quant_buffer, *cache_layer.query_scale_buffer,
         *attention_state.scores_buffer, attention_state.head_dim, attention_state.head_count,
         attention_state.kv_head_count, visible_context_length, score_scale);
   } else {
-    (void)nexa::cuda::attention_kcache_scores_f32_device_into(
+    (void)cubulate::cuda::attention_kcache_scores_f32_device_into(
         qkv_executor.q_output_buffer(), *cache_layer.key_buffer, *attention_state.scores_buffer,
         attention_state.head_dim, attention_state.head_count, attention_state.kv_head_count,
         visible_context_length, score_scale, request.kv_cache.plan.bytes_per_element);
   }
   if (use_fused_int8_attention_context) {
-    (void)nexa::cuda::attention_softmax_values_int8_fused_device_into(
+    (void)cubulate::cuda::attention_softmax_values_int8_fused_device_into(
         *attention_state.scores_buffer, *cache_layer.value_buffer, *cache_layer.value_scale_buffer,
         *attention_state.context_buffer, attention_state.head_dim, attention_state.head_count,
         attention_state.kv_head_count, visible_context_length);
   } else {
-    (void)nexa::cuda::softmax_rows_f32_device_into(
+    (void)cubulate::cuda::softmax_rows_f32_device_into(
         *attention_state.scores_buffer, *attention_state.weights_buffer, attention_state.head_count,
         visible_context_length);
     if (kv_cache_int8) {
-      (void)nexa::cuda::attention_values_int8_device_into(
+      (void)cubulate::cuda::attention_values_int8_device_into(
           *attention_state.weights_buffer, *cache_layer.value_buffer,
           *cache_layer.value_scale_buffer, *attention_state.context_buffer,
           attention_state.head_dim, attention_state.head_count, attention_state.kv_head_count,
           visible_context_length);
     } else {
-      (void)nexa::cuda::attention_values_f32_device_into(
+      (void)cubulate::cuda::attention_values_f32_device_into(
           *attention_state.weights_buffer, *cache_layer.value_buffer,
           *attention_state.context_buffer, attention_state.head_dim, attention_state.head_count,
           attention_state.kv_head_count, visible_context_length,
@@ -1684,7 +1684,7 @@ CudaSessionGreedyDecodeLayerStep run_standard_int8_attention_ffn_fast(
     if (q_gate == nullptr) {
       throw std::runtime_error(std::string(kContext) + " packed Q gate buffer is not allocated");
     }
-    (void)nexa::cuda::sigmoid_multiply_f32_device_into(*q_gate, *attention_state.context_buffer,
+    (void)cubulate::cuda::sigmoid_multiply_f32_device_into(*q_gate, *attention_state.context_buffer,
                                                        *attention_state.context_buffer,
                                                        attention_state.attention_q_size);
   }
@@ -1713,7 +1713,7 @@ CudaSessionGreedyDecodeLayerStep run_standard_int8_attention_ffn_fast(
   ffn_state.ffn_executor->run_fused_residual_rmsnorm_quantized_fast(
       residual_input, output_executor.output_buffer(), attention_residual, *ffn_state.norm_weight,
       options.epsilon, *ffn_state.output_buffer, options.fuse_int8_ffn_gate_up_silu);
-  (void)nexa::cuda::add_f32_device_into(attention_residual, *ffn_state.output_buffer,
+  (void)cubulate::cuda::add_f32_device_into(attention_residual, *ffn_state.output_buffer,
                                         residual_output, attention_state.hidden_size);
   return summarize_standard_int8_attention_fast_layer_step(
       attention_state, *ffn_state.ffn_executor, layer_index, token_index,
@@ -2113,14 +2113,14 @@ void prepare_qwen35_hybrid_fast_ffn(PreparedCudaSession& session,
 
 void execute_qwen35_hybrid_fast_layer(Qwen35HybridLayerRuntimeState& state,
                                       const CudaSessionGreedyDecodeOptions& options,
-                                      const nexa::cuda::DeviceBuffer& residual_input,
-                                      nexa::cuda::DeviceBuffer& attention_residual,
-                                      nexa::cuda::DeviceBuffer& residual_output) {
+                                      const cubulate::cuda::DeviceBuffer& residual_input,
+                                      cubulate::cuda::DeviceBuffer& attention_residual,
+                                      cubulate::cuda::DeviceBuffer& residual_output) {
   if (state.attention_norm_weight == nullptr || state.ffn_norm_weight == nullptr ||
       state.ffn_executor == nullptr) {
     throw std::runtime_error("CUDA session qwen35 hybrid fast state is not initialized");
   }
-  (void)nexa::cuda::rms_norm_f32_quantize_int8_symmetric_device_scale_into(
+  (void)cubulate::cuda::rms_norm_f32_quantize_int8_symmetric_device_scale_into(
       residual_input, *state.attention_norm_weight, *state.input_quant_buffer,
       *state.input_quant_scale_buffer, state.hidden_size, options.epsilon);
   const bool use_quad_projection =
@@ -2131,7 +2131,7 @@ void execute_qwen35_hybrid_fast_layer(Qwen35HybridLayerRuntimeState& state,
       state.qkv.cols == state.ssm_beta.cols && state.qkv.rows >= state.attn_gate.rows &&
       state.attn_gate.rows >= state.ssm_alpha.rows && state.ssm_alpha.rows == state.ssm_beta.rows;
   if (use_quad_projection) {
-    (void)nexa::cuda::int8_rowwise_quad_prefix_matvec_f32_device_scale_into(
+    (void)cubulate::cuda::int8_rowwise_quad_prefix_matvec_f32_device_scale_into(
         *state.qkv.weight_values, *state.qkv.row_scales, state.qkv.rows,
         *state.attn_gate.weight_values, *state.attn_gate.row_scales, state.attn_gate.rows,
         *state.ssm_alpha.weight_values, *state.ssm_alpha.row_scales, state.ssm_alpha.rows,
@@ -2140,17 +2140,17 @@ void execute_qwen35_hybrid_fast_layer(Qwen35HybridLayerRuntimeState& state,
         *state.qkv_output_buffer, *state.attn_gate_output_buffer, *state.ssm_alpha_output_buffer,
         *state.ssm_beta_output_buffer);
   } else if (state.qkv.cols == state.attn_gate.cols && state.qkv.rows >= state.attn_gate.rows) {
-    (void)nexa::cuda::int8_rowwise_prefix_dual_matvec_f32_device_scale_into(
+    (void)cubulate::cuda::int8_rowwise_prefix_dual_matvec_f32_device_scale_into(
         *state.qkv.weight_values, *state.qkv.row_scales, state.qkv.rows,
         *state.attn_gate.weight_values, *state.attn_gate.row_scales, state.attn_gate.rows,
         state.qkv.cols, *state.input_quant_buffer, *state.input_quant_scale_buffer,
         *state.qkv_output_buffer, *state.attn_gate_output_buffer);
   } else {
-    (void)nexa::cuda::int8_rowwise_matvec_f32_device_scale_into(
+    (void)cubulate::cuda::int8_rowwise_matvec_f32_device_scale_into(
         *state.qkv.weight_values, *state.qkv.row_scales, state.qkv.rows, state.qkv.cols,
         *state.input_quant_buffer, *state.input_quant_scale_buffer, *state.qkv_output_buffer,
         to_size(state.qkv.rows, "CUDA session qwen35 hybrid QKV rows"));
-    (void)nexa::cuda::int8_rowwise_matvec_f32_device_scale_into(
+    (void)cubulate::cuda::int8_rowwise_matvec_f32_device_scale_into(
         *state.attn_gate.weight_values, *state.attn_gate.row_scales, state.attn_gate.rows,
         state.attn_gate.cols, *state.input_quant_buffer, *state.input_quant_scale_buffer,
         *state.attn_gate_output_buffer,
@@ -2164,25 +2164,25 @@ void execute_qwen35_hybrid_fast_layer(Qwen35HybridLayerRuntimeState& state,
         state.ssm_alpha.effective_weight_bits == 8 && state.ssm_beta.effective_weight_bits == 8 &&
         state.ssm_alpha.cols >= 256 && (state.ssm_alpha.cols & 3U) == 0U;
     if (use_alpha_beta_warp) {
-      (void)nexa::cuda::int8_rowwise_dual_matvec_f32_device_scale_warp_per_row_into(
+      (void)cubulate::cuda::int8_rowwise_dual_matvec_f32_device_scale_warp_per_row_into(
           *state.ssm_alpha.weight_values, *state.ssm_alpha.row_scales,
           *state.ssm_beta.weight_values, *state.ssm_beta.row_scales, state.ssm_alpha.rows,
           state.ssm_alpha.cols, *state.input_quant_buffer, *state.input_quant_scale_buffer,
           *state.ssm_alpha_output_buffer, *state.ssm_beta_output_buffer, alpha_beta_rows);
     } else {
-      (void)nexa::cuda::int8_rowwise_dual_matvec_f32_device_scale_into(
+      (void)cubulate::cuda::int8_rowwise_dual_matvec_f32_device_scale_into(
           *state.ssm_alpha.weight_values, *state.ssm_alpha.row_scales, *state.ssm_beta.weight_values,
           *state.ssm_beta.row_scales, state.ssm_alpha.rows, state.ssm_alpha.cols,
           *state.input_quant_buffer, *state.input_quant_scale_buffer, *state.ssm_alpha_output_buffer,
           *state.ssm_beta_output_buffer, alpha_beta_rows);
     }
   } else if (!use_quad_projection) {
-    (void)nexa::cuda::int8_rowwise_matvec_f32_device_scale_into(
+    (void)cubulate::cuda::int8_rowwise_matvec_f32_device_scale_into(
         *state.ssm_alpha.weight_values, *state.ssm_alpha.row_scales, state.ssm_alpha.rows,
         state.ssm_alpha.cols, *state.input_quant_buffer, *state.input_quant_scale_buffer,
         *state.ssm_alpha_output_buffer,
         to_size(state.ssm_alpha.rows, "CUDA session qwen35 hybrid alpha rows"));
-    (void)nexa::cuda::int8_rowwise_matvec_f32_device_scale_into(
+    (void)cubulate::cuda::int8_rowwise_matvec_f32_device_scale_into(
         *state.ssm_beta.weight_values, *state.ssm_beta.row_scales, state.ssm_beta.rows,
         state.ssm_beta.cols, *state.input_quant_buffer, *state.input_quant_scale_buffer,
         *state.ssm_beta_output_buffer,
@@ -2193,7 +2193,7 @@ void execute_qwen35_hybrid_fast_layer(Qwen35HybridLayerRuntimeState& state,
   // does not fail merely because their SSM shape is different.
   if (options.fuse_qwen35_hybrid_conv_prepare && state.state_size == 128 && state.group_count != 0 &&
       state.time_step_rank == state.group_count * 2) {
-    (void)nexa::cuda::qwen35_conv_prepare_f32_device_into(
+    (void)cubulate::cuda::qwen35_conv_prepare_f32_device_into(
         *state.qkv_output_buffer, *state.ssm_conv1d_buffer, *state.conv_state_buffer,
         state.conv_kernel, *state.ssm_alpha_output_buffer, *state.ssm_beta_output_buffer,
         *state.ssm_dt_bias_buffer, *state.ssm_a_buffer, *state.q_values_buffer,
@@ -2201,10 +2201,10 @@ void execute_qwen35_hybrid_fast_layer(Qwen35HybridLayerRuntimeState& state,
         *state.beta_values_buffer, state.state_size, state.group_count, state.time_step_rank,
         options.epsilon);
   } else {
-    (void)nexa::cuda::qwen35_conv_step_f32_device_into(
+    (void)cubulate::cuda::qwen35_conv_step_f32_device_into(
         *state.qkv_output_buffer, *state.ssm_conv1d_buffer, *state.conv_state_buffer,
         *state.conv_output_buffer, state.conv_kernel, state.conv_channel_count);
-    (void)nexa::cuda::qwen35_prepare_f32_device_into(
+    (void)cubulate::cuda::qwen35_prepare_f32_device_into(
         *state.conv_output_buffer, *state.ssm_alpha_output_buffer, *state.ssm_beta_output_buffer,
         *state.ssm_dt_bias_buffer, *state.ssm_a_buffer, *state.q_values_buffer,
         *state.k_values_buffer, *state.v_values_buffer, *state.g_values_buffer,
@@ -2212,24 +2212,24 @@ void execute_qwen35_hybrid_fast_layer(Qwen35HybridLayerRuntimeState& state,
         options.epsilon);
   }
   if (state.state_size == 128) {
-    (void)nexa::cuda::qwen35_gated_delta_net_state128_headwise_rms_f32_device_into(
+    (void)cubulate::cuda::qwen35_gated_delta_net_state128_headwise_rms_f32_device_into(
         *state.q_values_buffer, *state.k_values_buffer, *state.v_values_buffer,
         *state.g_values_buffer, *state.beta_values_buffer, *state.ssm_norm_buffer,
         *state.ssm_state_buffer, *state.ssm_out_input_buffer, state.time_step_rank,
         options.epsilon);
   } else {
-    (void)nexa::cuda::qwen35_gated_delta_net_f32_device_into(
+    (void)cubulate::cuda::qwen35_gated_delta_net_f32_device_into(
         *state.q_values_buffer, *state.k_values_buffer, *state.v_values_buffer,
         *state.g_values_buffer, *state.beta_values_buffer, *state.ssm_state_buffer,
         *state.delta_output_buffer, state.state_size, state.time_step_rank);
-    (void)nexa::cuda::qwen35_headwise_rms_norm_f32_device_into(
+    (void)cubulate::cuda::qwen35_headwise_rms_norm_f32_device_into(
         *state.delta_output_buffer, *state.ssm_norm_buffer, *state.ssm_out_input_buffer,
         state.state_size, state.time_step_rank, options.epsilon);
   }
-  (void)nexa::cuda::silu_gate_quantize_f32_to_int8_symmetric_device_scale_into(
+  (void)cubulate::cuda::silu_gate_quantize_f32_to_int8_symmetric_device_scale_into(
       *state.attn_gate_output_buffer, *state.ssm_out_input_buffer, *state.ssm_out_quant_buffer,
       *state.ssm_out_quant_partials_buffer, *state.ssm_out_quant_scale_buffer, state.inner_size);
-  (void)nexa::cuda::int8_rowwise_matvec_f32_device_scale_into(
+  (void)cubulate::cuda::int8_rowwise_matvec_f32_device_scale_into(
       *state.ssm_out.weight_values, *state.ssm_out.row_scales, state.ssm_out.rows,
       state.ssm_out.cols, *state.ssm_out_quant_buffer, *state.ssm_out_quant_scale_buffer,
       *state.ssm_out_output_buffer,
@@ -2243,7 +2243,7 @@ void execute_qwen35_hybrid_fast_layer(Qwen35HybridLayerRuntimeState& state,
     state.ffn_executor->run_fused_residual_rmsnorm_quantized_fast(
         residual_input, *state.ssm_out_output_buffer, attention_residual, *state.ffn_norm_weight,
         options.epsilon, *state.ffn_output_buffer, options.fuse_int8_ffn_gate_up_silu);
-    (void)nexa::cuda::add_f32_device_into(attention_residual, *state.ffn_output_buffer,
+    (void)cubulate::cuda::add_f32_device_into(attention_residual, *state.ffn_output_buffer,
                                           residual_output, state.hidden_size);
   }
 }
@@ -2374,15 +2374,15 @@ void update_prefill_visible_context_lengths(PreparedCudaSession& session,
           "CUDA session prefill graph standard attention state is not initialized");
     }
     auto& state = state_it->second;
-    nexa::cuda::write_u64_device_async(*state.visible_context_length_buffer,
+    cubulate::cuda::write_u64_device_async(*state.visible_context_length_buffer,
                                        visible_context_length);
   }
 }
 
 void execute_prefill_layer_sequence_graph_body(
     PreparedCudaSession& session, const CudaSessionGreedyDecodeOptions& options,
-    std::uint64_t layer_count, const nexa::cuda::DeviceBuffer& residual_input,
-    nexa::cuda::DeviceBuffer& residual_a, nexa::cuda::DeviceBuffer& residual_b) {
+    std::uint64_t layer_count, const cubulate::cuda::DeviceBuffer& residual_input,
+    cubulate::cuda::DeviceBuffer& residual_a, cubulate::cuda::DeviceBuffer& residual_b) {
   if (session.kv_cache.plan.bytes_per_element != sizeof(std::uint16_t)) {
     throw std::runtime_error(
         "CUDA session prefill graph currently supports only FP16 KV cache");
@@ -2390,8 +2390,8 @@ void execute_prefill_layer_sequence_graph_body(
   const auto layer_end_exclusive =
       checked_add_u64(options.layer_start, layer_count,
                       "CUDA session prefill graph layer range");
-  const nexa::cuda::DeviceBuffer* current = &residual_input;
-  nexa::cuda::DeviceBuffer* next = &residual_a;
+  const cubulate::cuda::DeviceBuffer* current = &residual_input;
+  cubulate::cuda::DeviceBuffer* next = &residual_a;
   auto& attention_residual = *session.decode_attention_residual_buffer;
   for (std::uint64_t layer_index = options.layer_start; layer_index < layer_end_exclusive;
        ++layer_index) {
@@ -2560,9 +2560,9 @@ std::shared_ptr<void> make_cuda_graph_exec_owner(cudaGraphExec_t graph_exec) {
 }
 
 bool qwen35_hybrid_graph_matches(const Qwen35HybridLayerRuntimeState& state,
-                                 const nexa::cuda::DeviceBuffer& residual_input,
-                                 nexa::cuda::DeviceBuffer& attention_residual,
-                                 nexa::cuda::DeviceBuffer& residual_output, float epsilon,
+                                 const cubulate::cuda::DeviceBuffer& residual_input,
+                                 cubulate::cuda::DeviceBuffer& attention_residual,
+                                 cubulate::cuda::DeviceBuffer& residual_output, float epsilon,
                                  bool fused_output_residual_add, bool fused_conv_prepare,
                                  bool fused_alpha_beta_warp, bool fused_projection_quad,
                                  bool fused_ffn_gate_up_silu) {
@@ -2580,8 +2580,8 @@ bool qwen35_hybrid_graph_matches(const Qwen35HybridLayerRuntimeState& state,
 CudaSessionGreedyDecodeLayerStep run_qwen35_hybrid_layer_attention_int8_ffn(
     const CudaSessionExecutionView& view, const CudaSessionGreedyDecodeOptions& options,
     std::uint64_t layer_index, std::uint64_t token_index,
-    const nexa::cuda::DeviceBuffer& residual_input, nexa::cuda::DeviceBuffer& attention_residual,
-    nexa::cuda::DeviceBuffer& residual_output) {
+    const cubulate::cuda::DeviceBuffer& residual_input, cubulate::cuda::DeviceBuffer& attention_residual,
+    cubulate::cuda::DeviceBuffer& residual_output) {
   constexpr const char* kContext = "CUDA session qwen35 hybrid";
   view.validate();
   auto& session = view.shared();
@@ -2594,7 +2594,7 @@ CudaSessionGreedyDecodeLayerStep run_qwen35_hybrid_layer_attention_int8_ffn(
                                            ? state.attention_norm_tensor_name
                                            : options.attention_norm_tensor_name;
   attention_norm_options.epsilon = options.epsilon;
-  const auto use_device_scales = !nexa::cuda::kernel_timing_enabled();
+  const auto use_device_scales = !cubulate::cuda::kernel_timing_enabled();
   float input_quant_scale = 0.0F;
   double input_quant_reduction_elapsed_ms = 0.0;
   double input_quant_kernel_elapsed_ms = 0.0;
@@ -2646,7 +2646,7 @@ CudaSessionGreedyDecodeLayerStep run_qwen35_hybrid_layer_attention_int8_ffn(
                                               token_index + 1);
   }
   if (use_device_scales) {
-    const auto input_quant = nexa::cuda::rms_norm_f32_quantize_int8_symmetric_device_scale_into(
+    const auto input_quant = cubulate::cuda::rms_norm_f32_quantize_int8_symmetric_device_scale_into(
         residual_input, *state.attention_norm_weight, *state.input_quant_buffer,
         *state.input_quant_scale_buffer, state.hidden_size, options.epsilon);
     input_quant_reduction_elapsed_ms = input_quant.reduction_elapsed_ms;
@@ -2656,7 +2656,7 @@ CudaSessionGreedyDecodeLayerStep run_qwen35_hybrid_layer_attention_int8_ffn(
         compute_cuda_layer_rmsnorm(session.model, attention_norm_options, residual_input);
     const auto& norm_output =
         find_workspace_buffer_or_throw(attention_norm.workspace, "norm_output", kContext);
-    const auto input_quant = nexa::cuda::quantize_f32_to_int8_symmetric_device_into(
+    const auto input_quant = cubulate::cuda::quantize_f32_to_int8_symmetric_device_into(
         *norm_output.buffer, *state.input_quant_buffer, state.hidden_size);
     input_quant_scale = input_quant.scale;
     input_quant_reduction_elapsed_ms = input_quant.reduction_elapsed_ms;
@@ -2664,21 +2664,21 @@ CudaSessionGreedyDecodeLayerStep run_qwen35_hybrid_layer_attention_int8_ffn(
   }
   const auto qkv_projection =
       use_device_scales
-          ? nexa::cuda::int8_rowwise_matvec_f32_device_scale_into(
+          ? cubulate::cuda::int8_rowwise_matvec_f32_device_scale_into(
                 *state.qkv.weight_values, *state.qkv.row_scales, state.qkv.rows, state.qkv.cols,
                 *state.input_quant_buffer, *state.input_quant_scale_buffer,
                 *state.qkv_output_buffer, to_size(state.qkv.rows, kContext))
-          : nexa::cuda::int8_rowwise_matvec_f32_device_into(
+          : cubulate::cuda::int8_rowwise_matvec_f32_device_into(
                 *state.qkv.weight_values, *state.qkv.row_scales, state.qkv.rows, state.qkv.cols,
                 *state.input_quant_buffer, input_quant_scale, *state.qkv_output_buffer,
                 to_size(state.qkv.rows, kContext));
   const auto attn_gate_projection =
       use_device_scales
-          ? nexa::cuda::int8_rowwise_matvec_f32_device_scale_into(
+          ? cubulate::cuda::int8_rowwise_matvec_f32_device_scale_into(
                 *state.attn_gate.weight_values, *state.attn_gate.row_scales, state.attn_gate.rows,
                 state.attn_gate.cols, *state.input_quant_buffer, *state.input_quant_scale_buffer,
                 *state.attn_gate_output_buffer, to_size(state.attn_gate.rows, kContext))
-          : nexa::cuda::int8_rowwise_matvec_f32_device_into(
+          : cubulate::cuda::int8_rowwise_matvec_f32_device_into(
                 *state.attn_gate.weight_values, *state.attn_gate.row_scales, state.attn_gate.rows,
                 state.attn_gate.cols, *state.input_quant_buffer, input_quant_scale,
                 *state.attn_gate_output_buffer, to_size(state.attn_gate.rows, kContext));
@@ -2687,13 +2687,13 @@ CudaSessionGreedyDecodeLayerStep run_qwen35_hybrid_layer_attention_int8_ffn(
   if (state.ssm_alpha.rows == state.ssm_beta.rows && state.ssm_alpha.cols == state.ssm_beta.cols) {
     const auto ssm_alpha_beta_projection =
         use_device_scales
-            ? nexa::cuda::int8_rowwise_dual_matvec_f32_device_scale_into(
+            ? cubulate::cuda::int8_rowwise_dual_matvec_f32_device_scale_into(
                   *state.ssm_alpha.weight_values, *state.ssm_alpha.row_scales,
                   *state.ssm_beta.weight_values, *state.ssm_beta.row_scales, state.ssm_alpha.rows,
                   state.ssm_alpha.cols, *state.input_quant_buffer, *state.input_quant_scale_buffer,
                   *state.ssm_alpha_output_buffer, *state.ssm_beta_output_buffer,
                   to_size(state.ssm_alpha.rows, kContext))
-            : nexa::cuda::int8_rowwise_dual_matvec_f32_device_into(
+            : cubulate::cuda::int8_rowwise_dual_matvec_f32_device_into(
                   *state.ssm_alpha.weight_values, *state.ssm_alpha.row_scales,
                   *state.ssm_beta.weight_values, *state.ssm_beta.row_scales, state.ssm_alpha.rows,
                   state.ssm_alpha.cols, *state.input_quant_buffer, input_quant_scale,
@@ -2705,21 +2705,21 @@ CudaSessionGreedyDecodeLayerStep run_qwen35_hybrid_layer_attention_int8_ffn(
   } else {
     const auto ssm_alpha_projection =
         use_device_scales
-            ? nexa::cuda::int8_rowwise_matvec_f32_device_scale_into(
+            ? cubulate::cuda::int8_rowwise_matvec_f32_device_scale_into(
                   *state.ssm_alpha.weight_values, *state.ssm_alpha.row_scales, state.ssm_alpha.rows,
                   state.ssm_alpha.cols, *state.input_quant_buffer, *state.input_quant_scale_buffer,
                   *state.ssm_alpha_output_buffer, to_size(state.ssm_alpha.rows, kContext))
-            : nexa::cuda::int8_rowwise_matvec_f32_device_into(
+            : cubulate::cuda::int8_rowwise_matvec_f32_device_into(
                   *state.ssm_alpha.weight_values, *state.ssm_alpha.row_scales, state.ssm_alpha.rows,
                   state.ssm_alpha.cols, *state.input_quant_buffer, input_quant_scale,
                   *state.ssm_alpha_output_buffer, to_size(state.ssm_alpha.rows, kContext));
     const auto ssm_beta_projection =
         use_device_scales
-            ? nexa::cuda::int8_rowwise_matvec_f32_device_scale_into(
+            ? cubulate::cuda::int8_rowwise_matvec_f32_device_scale_into(
                   *state.ssm_beta.weight_values, *state.ssm_beta.row_scales, state.ssm_beta.rows,
                   state.ssm_beta.cols, *state.input_quant_buffer, *state.input_quant_scale_buffer,
                   *state.ssm_beta_output_buffer, to_size(state.ssm_beta.rows, kContext))
-            : nexa::cuda::int8_rowwise_matvec_f32_device_into(
+            : cubulate::cuda::int8_rowwise_matvec_f32_device_into(
                   *state.ssm_beta.weight_values, *state.ssm_beta.row_scales, state.ssm_beta.rows,
                   state.ssm_beta.cols, *state.input_quant_buffer, input_quant_scale,
                   *state.ssm_beta_output_buffer, to_size(state.ssm_beta.rows, kContext));
@@ -2727,37 +2727,37 @@ CudaSessionGreedyDecodeLayerStep run_qwen35_hybrid_layer_attention_int8_ffn(
     ssm_beta_projection_kernel_elapsed_ms = ssm_beta_projection.kernel_elapsed_ms;
   }
 
-  const auto conv_step = nexa::cuda::qwen35_conv_step_f32_device_into(
+  const auto conv_step = cubulate::cuda::qwen35_conv_step_f32_device_into(
       *state.qkv_output_buffer, *state.ssm_conv1d_buffer, *state.conv_state_buffer,
       *state.conv_output_buffer, state.conv_kernel, state.conv_channel_count);
-  const auto prepare = nexa::cuda::qwen35_prepare_f32_device_into(
+  const auto prepare = cubulate::cuda::qwen35_prepare_f32_device_into(
       *state.conv_output_buffer, *state.ssm_alpha_output_buffer, *state.ssm_beta_output_buffer,
       *state.ssm_dt_bias_buffer, *state.ssm_a_buffer, *state.q_values_buffer,
       *state.k_values_buffer, *state.v_values_buffer, *state.g_values_buffer,
       *state.beta_values_buffer, state.state_size, state.group_count, state.time_step_rank,
       options.epsilon);
-  const auto delta_net = nexa::cuda::qwen35_gated_delta_net_f32_device_into(
+  const auto delta_net = cubulate::cuda::qwen35_gated_delta_net_f32_device_into(
       *state.q_values_buffer, *state.k_values_buffer, *state.v_values_buffer,
       *state.g_values_buffer, *state.beta_values_buffer, *state.ssm_state_buffer,
       *state.delta_output_buffer, state.state_size, state.time_step_rank);
-  const auto headwise_rms = nexa::cuda::qwen35_headwise_rms_norm_f32_device_into(
+  const auto headwise_rms = cubulate::cuda::qwen35_headwise_rms_norm_f32_device_into(
       *state.delta_output_buffer, *state.ssm_norm_buffer, *state.ssm_out_input_buffer,
       state.state_size, state.time_step_rank, options.epsilon);
   const auto ssm_out_gate_quant =
-      use_device_scales ? nexa::cuda::silu_gate_quantize_f32_to_int8_symmetric_device_scale_into(
+      use_device_scales ? cubulate::cuda::silu_gate_quantize_f32_to_int8_symmetric_device_scale_into(
                               *state.attn_gate_output_buffer, *state.ssm_out_input_buffer,
                               *state.ssm_out_quant_buffer, *state.ssm_out_quant_partials_buffer,
                               *state.ssm_out_quant_scale_buffer, state.inner_size)
-                        : nexa::cuda::silu_gate_quantize_f32_to_int8_symmetric_device_into(
+                        : cubulate::cuda::silu_gate_quantize_f32_to_int8_symmetric_device_into(
                               *state.attn_gate_output_buffer, *state.ssm_out_input_buffer,
                               *state.ssm_out_quant_buffer, state.inner_size);
   const auto ssm_out_projection =
       use_device_scales
-          ? nexa::cuda::int8_rowwise_matvec_f32_device_scale_into(
+          ? cubulate::cuda::int8_rowwise_matvec_f32_device_scale_into(
                 *state.ssm_out.weight_values, *state.ssm_out.row_scales, state.ssm_out.rows,
                 state.ssm_out.cols, *state.ssm_out_quant_buffer, *state.ssm_out_quant_scale_buffer,
                 *state.ssm_out_output_buffer, to_size(state.ssm_out.rows, kContext))
-          : nexa::cuda::int8_rowwise_matvec_f32_device_into(
+          : cubulate::cuda::int8_rowwise_matvec_f32_device_into(
                 *state.ssm_out.weight_values, *state.ssm_out.row_scales, state.ssm_out.rows,
                 state.ssm_out.cols, *state.ssm_out_quant_buffer, ssm_out_gate_quant.scale,
                 *state.ssm_out_output_buffer, to_size(state.ssm_out.rows, kContext));
@@ -2799,7 +2799,7 @@ CudaSessionGreedyDecodeLayerStep run_qwen35_hybrid_layer_attention_int8_ffn(
     state.ffn_executor->run_fused_residual_rmsnorm_quantized_fast(
         residual_input, *state.ssm_out_output_buffer, attention_residual, *state.ffn_norm_weight,
         options.epsilon, *state.ffn_output_buffer, options.fuse_int8_ffn_gate_up_silu);
-    (void)nexa::cuda::add_f32_device_into(attention_residual, *state.ffn_output_buffer,
+    (void)cubulate::cuda::add_f32_device_into(attention_residual, *state.ffn_output_buffer,
                                           residual_output, state.hidden_size);
   } else {
     CudaLayerResidualAddOptions residual_options;
@@ -2844,8 +2844,8 @@ CudaSessionGreedyDecodeLayerStep run_qwen35_hybrid_layer_attention_int8_ffn(
 CudaSessionGreedyDecodeLayerStep run_qwen35_hybrid_layer_attention_int8_ffn(
     PreparedCudaSession& session, const CudaSessionGreedyDecodeOptions& options,
     std::uint64_t layer_index, std::uint64_t token_index,
-    const nexa::cuda::DeviceBuffer& residual_input, nexa::cuda::DeviceBuffer& attention_residual,
-    nexa::cuda::DeviceBuffer& residual_output) {
+    const cubulate::cuda::DeviceBuffer& residual_input, cubulate::cuda::DeviceBuffer& attention_residual,
+    cubulate::cuda::DeviceBuffer& residual_output) {
   return run_qwen35_hybrid_layer_attention_int8_ffn(
       make_cuda_session_execution_view(session, session.request_context()), options, layer_index,
       token_index, residual_input, attention_residual, residual_output);
@@ -2868,29 +2868,29 @@ void ensure_qwen35_prefill_workspace(Qwen35HybridLayerRuntimeState& state, std::
     return to_size(count, "CUDA Qwen3.5 prefill INT8 workspace");
   };
   state.prefill_batch_capacity = batch;
-  state.prefill_input_quant_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(i8(batch * hidden), device_index);
-  state.prefill_input_scale_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(f32(batch), device_index);
-  state.prefill_qkv_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(f32(batch * qkv), device_index);
-  state.prefill_gate_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(f32(batch * inner), device_index);
-  state.prefill_alpha_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(f32(batch * heads), device_index);
-  state.prefill_beta_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(f32(batch * heads), device_index);
-  state.prefill_token_input_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(f32(batch * qkv), device_index);
-  state.prefill_token_output_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(f32(batch * qkv), device_index);
-  state.prefill_q_values_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(f32(batch * values), device_index);
-  state.prefill_k_values_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(f32(batch * values), device_index);
-  state.prefill_v_values_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(f32(batch * values), device_index);
-  state.prefill_g_values_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(f32(batch * heads), device_index);
-  state.prefill_beta_values_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(f32(batch * heads), device_index);
-  state.prefill_delta_output_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(f32(batch * inner), device_index);
-  state.prefill_delta_net_workspace_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(
+  state.prefill_input_quant_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(i8(batch * hidden), device_index);
+  state.prefill_input_scale_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(f32(batch), device_index);
+  state.prefill_qkv_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(f32(batch * qkv), device_index);
+  state.prefill_gate_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(f32(batch * inner), device_index);
+  state.prefill_alpha_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(f32(batch * heads), device_index);
+  state.prefill_beta_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(f32(batch * heads), device_index);
+  state.prefill_token_input_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(f32(batch * qkv), device_index);
+  state.prefill_token_output_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(f32(batch * qkv), device_index);
+  state.prefill_q_values_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(f32(batch * values), device_index);
+  state.prefill_k_values_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(f32(batch * values), device_index);
+  state.prefill_v_values_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(f32(batch * values), device_index);
+  state.prefill_g_values_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(f32(batch * heads), device_index);
+  state.prefill_beta_values_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(f32(batch * heads), device_index);
+  state.prefill_delta_output_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(f32(batch * inner), device_index);
+  state.prefill_delta_net_workspace_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(
       f32(((batch + 1) / 2) * heads * 6), device_index);
-  state.prefill_ssm_out_input_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(f32(batch * inner), device_index);
-  state.prefill_ssm_out_quant_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(i8(batch * inner), device_index);
-  state.prefill_ssm_out_scale_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(f32(batch), device_index);
-  state.prefill_ssm_out_output_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(f32(batch * hidden), device_index);
-  state.prefill_attention_residual_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(
+  state.prefill_ssm_out_input_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(f32(batch * inner), device_index);
+  state.prefill_ssm_out_quant_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(i8(batch * inner), device_index);
+  state.prefill_ssm_out_scale_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(f32(batch), device_index);
+  state.prefill_ssm_out_output_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(f32(batch * hidden), device_index);
+  state.prefill_attention_residual_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(
       f32(batch * hidden), device_index);
-  state.prefill_ffn_output_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(f32(batch * hidden), device_index);
+  state.prefill_ffn_output_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(f32(batch * hidden), device_index);
 }
 
 // Hybrid layers run serially during a prompt replay.  Keeping a complete
@@ -2992,8 +2992,8 @@ void ensure_qwen35_prefill_projection_pack(Qwen35HybridLayerRuntimeState& state,
   const auto scale_bytes = to_size(checked_multiply_u64(rows, sizeof(float),
                                                           "CUDA Qwen3.5 packed projection scales"),
                                    "CUDA Qwen3.5 packed projection scales");
-  auto packed_weight = std::make_unique<nexa::cuda::DeviceBuffer>(weight_bytes, device_index);
-  auto packed_scales = std::make_unique<nexa::cuda::DeviceBuffer>(scale_bytes, device_index);
+  auto packed_weight = std::make_unique<cubulate::cuda::DeviceBuffer>(weight_bytes, device_index);
+  auto packed_scales = std::make_unique<cubulate::cuda::DeviceBuffer>(scale_bytes, device_index);
   std::uint64_t row_offset = 0;
   for (const auto* weight : weights) {
     const auto values_bytes = to_size(checked_multiply_u64(weight->rows, cols,
@@ -3045,8 +3045,8 @@ void ensure_qwen35_prefill_ffn_gate_up_pack(Qwen35HybridLayerRuntimeState& state
   const auto scale_bytes = to_size(checked_multiply_u64(rows, sizeof(float),
                                                           "CUDA Qwen3.5 packed FFN scales"),
                                    "CUDA Qwen3.5 packed FFN scales");
-  auto packed_weight = std::make_unique<nexa::cuda::DeviceBuffer>(weight_bytes, device_index);
-  auto packed_scales = std::make_unique<nexa::cuda::DeviceBuffer>(scale_bytes, device_index);
+  auto packed_weight = std::make_unique<cubulate::cuda::DeviceBuffer>(weight_bytes, device_index);
+  auto packed_scales = std::make_unique<cubulate::cuda::DeviceBuffer>(scale_bytes, device_index);
   std::uint64_t row_offset = 0;
   for (const auto* weight : weights) {
     const auto values_bytes = to_size(checked_multiply_u64(weight->rows, cols,
@@ -3072,21 +3072,21 @@ void ensure_qwen35_prefill_ffn_gate_up_pack(Qwen35HybridLayerRuntimeState& state
   state.prefill_ffn_gate_up_scale_buffer = std::move(packed_scales);
 }
 
-void copy_batch_rows(const nexa::cuda::DeviceBuffer& source, nexa::cuda::DeviceBuffer& destination,
+void copy_batch_rows(const cubulate::cuda::DeviceBuffer& source, cubulate::cuda::DeviceBuffer& destination,
                      std::uint64_t rows, std::uint64_t width, const char* context) {
   const auto row_bytes = to_size(checked_multiply_u64(width, sizeof(float), context), context);
   check_cuda(cudaMemcpy2DAsync(destination.data(), row_bytes, source.data(), row_bytes, row_bytes,
                                rows, cudaMemcpyDeviceToDevice, cudaStreamPerThread), context);
 }
 
-nexa::cuda::DeviceBuffer& ensure_prefill_gemm_accumulator_workspace(
+cubulate::cuda::DeviceBuffer& ensure_prefill_gemm_accumulator_workspace(
     PreparedCudaSession& session, std::uint64_t batch, std::uint64_t rows) {
   const auto bytes = to_size(checked_multiply_u64(
       checked_multiply_u64(batch, rows, "CUDA prefill GEMM accumulator elements"), sizeof(std::int32_t),
       "CUDA prefill GEMM accumulator bytes"), "CUDA prefill GEMM accumulator bytes");
   if (session.prefill_gemm_accumulator_buffer == nullptr ||
       session.prefill_gemm_accumulator_buffer->size_bytes() < bytes) {
-    session.prefill_gemm_accumulator_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(
+    session.prefill_gemm_accumulator_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(
         bytes, session.model.options.device_index);
   }
   return *session.prefill_gemm_accumulator_buffer;
@@ -3108,9 +3108,9 @@ void ensure_prefill_mma_attention_workspace(PreparedCudaSession& session, std::u
                                                                "CUDA prefill MMA accumulator"),
                                           "CUDA prefill MMA accumulator");
   const auto device_index = session.model.options.device_index;
-  auto ensure = [&](std::unique_ptr<nexa::cuda::DeviceBuffer>& buffer, std::size_t bytes) {
+  auto ensure = [&](std::unique_ptr<cubulate::cuda::DeviceBuffer>& buffer, std::size_t bytes) {
     if (buffer == nullptr || buffer->size_bytes() < bytes)
-      buffer = std::make_unique<nexa::cuda::DeviceBuffer>(bytes, device_index);
+      buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(bytes, device_index);
   };
   ensure(session.prefill_attention_query_gather_buffer, q_bytes);
   ensure(session.prefill_attention_query_scale_buffer, q_scale_bytes);
@@ -3181,8 +3181,8 @@ class OptionalCudaPhaseTimer {
 
 void execute_qwen35_hybrid_prefill_batch(
     PreparedCudaSession& session, const CudaSessionGreedyDecodeOptions& options,
-    std::uint64_t layer_index, const nexa::cuda::DeviceBuffer& residual_input,
-    nexa::cuda::DeviceBuffer& residual_output, std::uint64_t batch,
+    std::uint64_t layer_index, const cubulate::cuda::DeviceBuffer& residual_input,
+    cubulate::cuda::DeviceBuffer& residual_output, std::uint64_t batch,
     BatchPrefillHybridPhaseTiming* phase_timing = nullptr) {
   auto& state = resolve_qwen35_hybrid_layer_state(session, layer_index);
   ensure_qwen35_prefill_workspace(state, batch, session.model.options.device_index);
@@ -3211,18 +3211,18 @@ void execute_qwen35_hybrid_prefill_batch(
   }
   OptionalCudaPhaseTimer projection_timer(
       phase_timing == nullptr ? nullptr : &phase_timing->projection_device_elapsed_ms);
-  (void)nexa::cuda::rms_norm_f32_quantize_int8_symmetric_batched_device_scale_into(
+  (void)cubulate::cuda::rms_norm_f32_quantize_int8_symmetric_batched_device_scale_into(
       residual_input, *state.attention_norm_weight, *state.prefill_input_quant_buffer,
       *state.prefill_input_scale_buffer, batch, state.hidden_size, options.epsilon);
   const auto project = [&](const CudaInt8RowwiseWeightDeviceState& weight,
-                           nexa::cuda::DeviceBuffer& out) {
-    (void)nexa::cuda::int8_rowwise_batched_matmul_f32_device_scale_into(
+                           cubulate::cuda::DeviceBuffer& out) {
+    (void)cubulate::cuda::int8_rowwise_batched_matmul_f32_device_scale_into(
         *weight.weight_values, *weight.row_scales, weight.rows, weight.cols,
         *state.prefill_input_quant_buffer, *state.prefill_input_scale_buffer, batch, out,
         &ensure_prefill_gemm_accumulator_workspace(session, batch, weight.rows));
   };
   if (options.use_qwen35_prefill_projection_pack) {
-    (void)nexa::cuda::int8_rowwise_batched_matmul_f32_device_scale_scatter4_into(
+    (void)cubulate::cuda::int8_rowwise_batched_matmul_f32_device_scale_scatter4_into(
         *state.prefill_projection_weight_buffer, *state.prefill_projection_scale_buffer,
         state.prefill_projection_rows, state.hidden_size, *state.prefill_input_quant_buffer,
         *state.prefill_input_scale_buffer, batch, state.qkv.rows, state.attn_gate.rows,
@@ -3238,10 +3238,10 @@ void execute_qwen35_hybrid_prefill_batch(
   projection_timer.finish();
   OptionalCudaPhaseTimer conv_prepare_timer(
       phase_timing == nullptr ? nullptr : &phase_timing->conv_prepare_device_elapsed_ms);
-  (void)nexa::cuda::qwen35_conv_step_f32_batched_device_into(
+  (void)cubulate::cuda::qwen35_conv_step_f32_batched_device_into(
       *state.prefill_qkv_buffer, *state.ssm_conv1d_buffer, *state.conv_state_buffer,
       *state.prefill_token_output_buffer, batch, state.conv_kernel, state.conv_channel_count);
-  (void)nexa::cuda::qwen35_prepare_f32_batched_device_into(
+  (void)cubulate::cuda::qwen35_prepare_f32_batched_device_into(
       *state.prefill_token_output_buffer, *state.prefill_alpha_buffer, *state.prefill_beta_buffer,
       *state.ssm_dt_bias_buffer, *state.ssm_a_buffer, *state.prefill_q_values_buffer,
       *state.prefill_k_values_buffer, *state.prefill_v_values_buffer,
@@ -3251,7 +3251,7 @@ void execute_qwen35_hybrid_prefill_batch(
   OptionalCudaPhaseTimer delta_timer(
       phase_timing == nullptr ? nullptr : &phase_timing->delta_net_device_elapsed_ms);
   if (options.use_qwen35_deltanet_chunk2_prefill) {
-    (void)nexa::cuda::qwen35_gated_delta_net_state128_chunk2_f32_batched_device_into(
+    (void)cubulate::cuda::qwen35_gated_delta_net_state128_chunk2_f32_batched_device_into(
         *state.prefill_q_values_buffer, *state.prefill_k_values_buffer,
         *state.prefill_v_values_buffer, *state.prefill_g_values_buffer,
         *state.prefill_beta_values_buffer, *state.ssm_state_buffer,
@@ -3259,17 +3259,17 @@ void execute_qwen35_hybrid_prefill_batch(
         state.time_step_rank);
     // Fuse headwise RMSNorm with the gated SiLU and INT8 activation bridge so
     // the normalized SSM tensor never makes a separate global-memory round trip.
-    (void)nexa::cuda::qwen35_headwise_rms_silu_quantize_f32_batched_device_into(
+    (void)cubulate::cuda::qwen35_headwise_rms_silu_quantize_f32_batched_device_into(
         *state.prefill_delta_output_buffer, *state.prefill_gate_buffer, *state.ssm_norm_buffer,
         *state.prefill_ssm_out_quant_buffer, *state.prefill_ssm_out_scale_buffer, batch,
         state.state_size, state.time_step_rank, options.epsilon);
   } else {
-    (void)nexa::cuda::qwen35_gated_delta_net_state128_headwise_rms_f32_batched_device_into(
+    (void)cubulate::cuda::qwen35_gated_delta_net_state128_headwise_rms_f32_batched_device_into(
         *state.prefill_q_values_buffer, *state.prefill_k_values_buffer,
         *state.prefill_v_values_buffer, *state.prefill_g_values_buffer,
         *state.prefill_beta_values_buffer, *state.ssm_norm_buffer, *state.ssm_state_buffer,
         *state.prefill_ssm_out_input_buffer, batch, state.time_step_rank, options.epsilon);
-    (void)nexa::cuda::silu_gate_quantize_f32_to_int8_symmetric_batched_device_scale_into(
+    (void)cubulate::cuda::silu_gate_quantize_f32_to_int8_symmetric_batched_device_scale_into(
         *state.prefill_gate_buffer, *state.prefill_ssm_out_input_buffer,
         *state.prefill_ssm_out_quant_buffer, *state.prefill_ssm_out_scale_buffer, batch,
         state.inner_size);
@@ -3281,7 +3281,7 @@ void execute_qwen35_hybrid_prefill_batch(
   // that F32 residual materialized here: the previous path only wrote a
   // normalized INT8 input buffer and accidentally fed the original residual
   // into the FFN, dropping the entire SSM branch for batched prefill.
-  (void)nexa::cuda::int8_rowwise_batched_matmul_f32_device_scale_add_into(
+  (void)cubulate::cuda::int8_rowwise_batched_matmul_f32_device_scale_add_into(
       *state.ssm_out.weight_values, *state.ssm_out.row_scales, state.ssm_out.rows,
       state.ssm_out.cols, *state.prefill_ssm_out_quant_buffer, *state.prefill_ssm_out_scale_buffer,
       batch, residual_input, *state.prefill_attention_residual_buffer,
@@ -3317,10 +3317,10 @@ void ensure_standard_prefill_qkv_pack(StandardInt8AttentionLayerRuntimeState& st
       throw std::runtime_error("CUDA standard prefill QKV pack requires compatible W8 rows");
     rows = checked_add_u64(rows, part->rows, "CUDA standard packed QKV rows");
   }
-  auto packed_weight = std::make_unique<nexa::cuda::DeviceBuffer>(
+  auto packed_weight = std::make_unique<cubulate::cuda::DeviceBuffer>(
       to_size(checked_multiply_u64(rows, cols, "CUDA standard packed QKV elements"),
               "CUDA standard packed QKV bytes"), device_index);
-  auto packed_scale = std::make_unique<nexa::cuda::DeviceBuffer>(
+  auto packed_scale = std::make_unique<cubulate::cuda::DeviceBuffer>(
       to_size(checked_multiply_u64(rows, sizeof(float), "CUDA standard packed QKV scales"),
               "CUDA standard packed QKV scale bytes"), device_index);
   std::uint64_t offset = 0;
@@ -3358,10 +3358,10 @@ void ensure_standard_prefill_gate_up_pack(StandardInt8FfnLayerRuntimeState& stat
       up.row_scales == nullptr)
     throw std::runtime_error("CUDA standard prefill gate/up pack requires compatible W8 rows");
   const auto rows = checked_add_u64(gate.rows, up.rows, "CUDA standard packed gate/up rows");
-  auto packed_weight = std::make_unique<nexa::cuda::DeviceBuffer>(
+  auto packed_weight = std::make_unique<cubulate::cuda::DeviceBuffer>(
       to_size(checked_multiply_u64(rows, gate.cols, "CUDA standard packed gate/up elements"),
               "CUDA standard packed gate/up bytes"), device_index);
-  auto packed_scale = std::make_unique<nexa::cuda::DeviceBuffer>(
+  auto packed_scale = std::make_unique<cubulate::cuda::DeviceBuffer>(
       to_size(checked_multiply_u64(rows, sizeof(float), "CUDA standard packed gate/up scales"),
               "CUDA standard packed gate/up scale bytes"), device_index);
   const auto gate_value_bytes = to_size(checked_multiply_u64(gate.rows, gate.cols,
@@ -3403,20 +3403,20 @@ void ensure_standard_prefill_workspace(StandardInt8AttentionLayerRuntimeState& s
   const auto i8 = [&](std::uint64_t count) { return to_size(count, "CUDA standard prefill INT8 workspace"); };
   const auto qproj = state.attention_q_size * (state.q_projection_packed_gate ? 2U : 1U);
   state.prefill_batch_capacity = batch;
-  state.prefill_input_quant_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(i8(batch * state.hidden_size), device_index);
-  state.prefill_input_scale_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(f32(batch), device_index);
-  state.prefill_q_projection_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(f32(batch * qproj), device_index);
-  state.prefill_q_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(f32(batch * state.attention_q_size), device_index);
-  state.prefill_q_scale_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(
+  state.prefill_input_quant_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(i8(batch * state.hidden_size), device_index);
+  state.prefill_input_scale_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(f32(batch), device_index);
+  state.prefill_q_projection_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(f32(batch * qproj), device_index);
+  state.prefill_q_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(f32(batch * state.attention_q_size), device_index);
+  state.prefill_q_scale_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(
       f32(batch * state.head_count), device_index);
-  if (state.q_projection_packed_gate) state.prefill_q_gate_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(f32(batch * state.attention_q_size), device_index);
-  state.prefill_k_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(f32(batch * state.attention_kv_size), device_index);
-  state.prefill_v_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(f32(batch * state.attention_kv_size), device_index);
-  state.prefill_context_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(f32(batch * state.attention_q_size), device_index);
-  state.prefill_context_quant_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(i8(batch * state.attention_q_size), device_index);
-  state.prefill_context_scale_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(f32(batch), device_index);
-  state.prefill_attention_residual_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(f32(batch * state.hidden_size), device_index);
-  state.prefill_output_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(f32(batch * state.hidden_size), device_index);
+  if (state.q_projection_packed_gate) state.prefill_q_gate_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(f32(batch * state.attention_q_size), device_index);
+  state.prefill_k_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(f32(batch * state.attention_kv_size), device_index);
+  state.prefill_v_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(f32(batch * state.attention_kv_size), device_index);
+  state.prefill_context_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(f32(batch * state.attention_q_size), device_index);
+  state.prefill_context_quant_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(i8(batch * state.attention_q_size), device_index);
+  state.prefill_context_scale_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(f32(batch), device_index);
+  state.prefill_attention_residual_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(f32(batch * state.hidden_size), device_index);
+  state.prefill_output_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(f32(batch * state.hidden_size), device_index);
 }
 
 void release_standard_prefill_workspace(StandardInt8AttentionLayerRuntimeState& state) {
@@ -3473,8 +3473,8 @@ void move_standard_prefill_workspace(StandardInt8AttentionLayerRuntimeState& sou
 
 void execute_standard_prefill_batch(
     PreparedCudaSession& session, const CudaSessionGreedyDecodeOptions& options,
-    std::uint64_t layer_index, const nexa::cuda::DeviceBuffer& residual_input,
-    nexa::cuda::DeviceBuffer& residual_output, std::uint64_t batch,
+    std::uint64_t layer_index, const cubulate::cuda::DeviceBuffer& residual_input,
+    cubulate::cuda::DeviceBuffer& residual_output, std::uint64_t batch,
     BatchPrefillStandardPhaseTiming* phase_timing = nullptr,
     std::uint64_t token_start = 0, std::uint64_t prefix_length = 0) {
   auto attention_it = session.standard_int8_attention_layers.find(layer_index);
@@ -3502,26 +3502,26 @@ void execute_standard_prefill_batch(
   }
   OptionalCudaPhaseTimer projection_timer(
       phase_timing == nullptr ? nullptr : &phase_timing->projection_device_elapsed_ms);
-  (void)nexa::cuda::rms_norm_f32_quantize_int8_symmetric_batched_device_scale_into(
+  (void)cubulate::cuda::rms_norm_f32_quantize_int8_symmetric_batched_device_scale_into(
       residual_input, *state.norm_weight, *state.prefill_input_quant_buffer,
       *state.prefill_input_scale_buffer, batch, state.hidden_size, options.epsilon);
   if (use_packed_qkv) {
-    (void)nexa::cuda::int8_rowwise_batched_matmul_f32_device_scale_scatter3_into(
+    (void)cubulate::cuda::int8_rowwise_batched_matmul_f32_device_scale_scatter3_into(
         *state.prefill_qkv_weight_buffer, *state.prefill_qkv_scale_buffer, state.prefill_qkv_rows,
         state.hidden_size, *state.prefill_input_quant_buffer, *state.prefill_input_scale_buffer,
         batch, qw.rows, kw.rows, vw.rows, *state.prefill_q_projection_buffer, *state.prefill_k_buffer,
         *state.prefill_v_buffer,
         ensure_prefill_gemm_accumulator_workspace(session, batch, state.prefill_qkv_rows));
   } else {
-    (void)nexa::cuda::int8_rowwise_batched_matmul_f32_device_scale_into(
+    (void)cubulate::cuda::int8_rowwise_batched_matmul_f32_device_scale_into(
         *qw.weight_values, *qw.row_scales, qw.rows, qw.cols, *state.prefill_input_quant_buffer,
         *state.prefill_input_scale_buffer, batch, *state.prefill_q_projection_buffer,
         &ensure_prefill_gemm_accumulator_workspace(session, batch, qw.rows));
-    (void)nexa::cuda::int8_rowwise_batched_matmul_f32_device_scale_into(
+    (void)cubulate::cuda::int8_rowwise_batched_matmul_f32_device_scale_into(
         *kw.weight_values, *kw.row_scales, kw.rows, kw.cols, *state.prefill_input_quant_buffer,
         *state.prefill_input_scale_buffer, batch, *state.prefill_k_buffer,
         &ensure_prefill_gemm_accumulator_workspace(session, batch, kw.rows));
-    (void)nexa::cuda::int8_rowwise_batched_matmul_f32_device_scale_into(
+    (void)cubulate::cuda::int8_rowwise_batched_matmul_f32_device_scale_into(
         *vw.weight_values, *vw.row_scales, vw.rows, vw.cols, *state.prefill_input_quant_buffer,
         *state.prefill_input_scale_buffer, batch, *state.prefill_v_buffer,
         &ensure_prefill_gemm_accumulator_workspace(session, batch, vw.rows));
@@ -3534,7 +3534,7 @@ void execute_standard_prefill_batch(
         state, *state.prefill_q_projection_buffer, *state.prefill_q_buffer,
         state.prefill_q_gate_buffer.get(), batch);
   }
-  nexa::cuda::DeviceBuffer* query = state.q_projection_packed_gate
+  cubulate::cuda::DeviceBuffer* query = state.q_projection_packed_gate
                                         ? state.prefill_q_buffer.get()
                                         : state.prefill_q_projection_buffer.get();
   apply_standard_attention_qk_postprocessing(
@@ -3547,10 +3547,10 @@ void execute_standard_prefill_batch(
   if (session.kv_cache.plan.bytes_per_element == sizeof(std::int8_t)) {
     OptionalCudaPhaseTimer kv_write_timer(
         phase_timing == nullptr ? nullptr : &phase_timing->kv_write_device_elapsed_ms);
-    (void)nexa::cuda::quantize_f32_to_int8_per_head_device_into(
+    (void)cubulate::cuda::quantize_f32_to_int8_per_head_device_into(
         *query, *state.prefill_context_quant_buffer, *state.prefill_q_scale_buffer,
         batch * state.head_count, state.head_dim);
-    (void)nexa::cuda::write_f32_to_int8_kv_cache_batched_device_into(
+    (void)cubulate::cuda::write_f32_to_int8_kv_cache_batched_device_into(
         *state.prefill_k_buffer, *state.prefill_v_buffer, *cache.key_buffer, *cache.value_buffer,
         *cache.key_scale_buffer, *cache.value_scale_buffer, token_start, batch, state.kv_head_count,
         state.head_dim, session.kv_cache.plan.context_length,
@@ -3564,7 +3564,7 @@ void execute_standard_prefill_batch(
     const bool use_flash_mma =
         options.use_int8_kv_mma_attention && session.execution_route != nullptr &&
         session.execution_route->flash_mma_available();
-    (void)nexa::cuda::attention_causal_f32_int8kv_batched_device_into(
+    (void)cubulate::cuda::attention_causal_f32_int8kv_batched_device_into(
         *query, *cache.key_buffer, *cache.value_buffer, *cache.key_scale_buffer,
         *cache.value_scale_buffer, *state.prefill_context_buffer, batch, state.head_dim,
         state.head_count, state.kv_head_count, session.kv_cache.plan.context_length,
@@ -3575,21 +3575,21 @@ void execute_standard_prefill_batch(
   } else {
     OptionalCudaPhaseTimer kv_write_timer(
         phase_timing == nullptr ? nullptr : &phase_timing->kv_write_device_elapsed_ms);
-    (void)nexa::cuda::write_f32_to_f16_kv_cache_batched_device_into(
+    (void)cubulate::cuda::write_f32_to_f16_kv_cache_batched_device_into(
       *state.prefill_k_buffer, *state.prefill_v_buffer, *cache.key_buffer, *cache.value_buffer,
       token_start, batch, state.attention_kv_size, session.kv_cache.plan.context_length);
     kv_write_timer.finish();
     OptionalCudaPhaseTimer attention_timer(
         phase_timing == nullptr ? nullptr : &phase_timing->attention_device_elapsed_ms);
   if (prefix_length != 0 || token_start != 0) {
-    (void)nexa::cuda::attention_causal_f32_f16kv_continuation_batched_device_into(
+    (void)cubulate::cuda::attention_causal_f32_f16kv_continuation_batched_device_into(
         *query, *state.prefill_k_buffer, *state.prefill_v_buffer, *cache.key_buffer,
         *cache.value_buffer, *state.prefill_context_buffer, batch, state.head_dim,
         state.head_count, state.kv_head_count, prefix_length,
         session.kv_cache.plan.context_length,
         resolve_standard_attention_score_scale(options.score_scale, state.head_dim));
   } else {
-    (void)nexa::cuda::attention_causal_f32_f16kv_batched_device_into(
+    (void)cubulate::cuda::attention_causal_f32_f16kv_batched_device_into(
         *query, *cache.key_buffer, *cache.value_buffer, *state.prefill_context_buffer, batch,
         state.head_dim, state.head_count, state.kv_head_count,
         session.kv_cache.plan.context_length,
@@ -3600,15 +3600,15 @@ void execute_standard_prefill_batch(
   OptionalCudaPhaseTimer output_ffn_timer(
       phase_timing == nullptr ? nullptr : &phase_timing->output_ffn_device_elapsed_ms);
   if (state.q_projection_packed_gate) {
-    (void)nexa::cuda::sigmoid_multiply_f32_batched_device_into(
+    (void)cubulate::cuda::sigmoid_multiply_f32_batched_device_into(
         *state.prefill_q_gate_buffer, *state.prefill_context_buffer,
         *state.prefill_context_buffer, batch, state.attention_q_size);
   }
   const auto& ow = state.output_executor->output_weight_state();
-  (void)nexa::cuda::quantize_f32_to_int8_symmetric_batched_device_scale_into(
+  (void)cubulate::cuda::quantize_f32_to_int8_symmetric_batched_device_scale_into(
       *state.prefill_context_buffer, *state.prefill_context_quant_buffer,
       *state.prefill_context_scale_buffer, batch, state.attention_q_size);
-  (void)nexa::cuda::int8_rowwise_batched_matmul_f32_device_scale_add_into(
+  (void)cubulate::cuda::int8_rowwise_batched_matmul_f32_device_scale_add_into(
       *ow.weight_values, *ow.row_scales, ow.rows, ow.cols, *state.prefill_context_quant_buffer,
       *state.prefill_context_scale_buffer, batch, residual_input,
       *state.prefill_attention_residual_buffer,
@@ -3629,10 +3629,10 @@ void ensure_session_prefill_workspace(PreparedCudaSession& session, std::uint64_
                                                   "CUDA session batch prefill workspace"),
                              "CUDA session batch prefill workspace");
   session.prefill_batch_capacity = batch;
-  session.prefill_hidden_input_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(bytes, session.model.options.device_index);
-  session.prefill_residual_a_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(bytes, session.model.options.device_index);
-  session.prefill_residual_b_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(bytes, session.model.options.device_index);
-  session.prefill_final_hidden_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(bytes, session.model.options.device_index);
+  session.prefill_hidden_input_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(bytes, session.model.options.device_index);
+  session.prefill_residual_a_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(bytes, session.model.options.device_index);
+  session.prefill_residual_b_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(bytes, session.model.options.device_index);
+  session.prefill_final_hidden_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(bytes, session.model.options.device_index);
 }
 
 void build_batch_embeddings(PreparedCudaSession& session,
@@ -3657,7 +3657,7 @@ void build_batch_embeddings(PreparedCudaSession& session,
   const auto& weight = executor.output_weight_state();
   if (weight.effective_weight_bits != 8 || weight.weight_values == nullptr || weight.row_scales == nullptr)
     throw std::runtime_error("CUDA batch prefill requires a W8 embedding execution weight");
-  nexa::cuda::DeviceBuffer indices(batch * sizeof(std::uint64_t), session.model.options.device_index);
+  cubulate::cuda::DeviceBuffer indices(batch * sizeof(std::uint64_t), session.model.options.device_index);
   std::vector<std::uint64_t> ids(batch);
   for (std::uint64_t i = 0; i < batch; ++i) {
     if (prompt_token_ids[to_size(i, "CUDA batch embedding index")] < 0 ||
@@ -3666,7 +3666,7 @@ void build_batch_embeddings(PreparedCudaSession& session,
     ids[i] = static_cast<std::uint64_t>(prompt_token_ids[to_size(i, "CUDA batch embedding index")]);
   }
   indices.copy_from_host(ids.data(), indices.size_bytes());
-  (void)nexa::cuda::int8_rowwise_extract_rows_f32_device_into(
+  (void)cubulate::cuda::int8_rowwise_extract_rows_f32_device_into(
       *weight.weight_values, *weight.row_scales, weight.rows, weight.cols, indices, batch,
       *session.prefill_hidden_input_buffer);
 }
@@ -3725,8 +3725,8 @@ void execute_batch_prefill_layer_sequence(
     PreparedCudaSession& session, const CudaSessionGreedyDecodeOptions& options,
     std::uint64_t batch, std::uint64_t layer_count, BatchPrefillPhaseTiming* phase_timing,
     std::uint64_t token_start = 0, std::uint64_t prefix_length = 0) {
-  const nexa::cuda::DeviceBuffer* current = session.prefill_hidden_input_buffer.get();
-  nexa::cuda::DeviceBuffer* next = session.prefill_residual_a_buffer.get();
+  const cubulate::cuda::DeviceBuffer* current = session.prefill_hidden_input_buffer.get();
+  cubulate::cuda::DeviceBuffer* next = session.prefill_residual_a_buffer.get();
   const auto layer_end = checked_add_u64(options.layer_start, layer_count,
                                          "CUDA batch prefill graph layer end");
   Qwen35HybridLayerRuntimeState* shared_hybrid_workspace_owner = nullptr;
@@ -3980,8 +3980,8 @@ void run_batch_prefill(PreparedCudaSession& session,
                                     prompt_token_ids.begin() + end);
     ensure_session_prefill_workspace(session, chunk_batch, hidden_size);
     build_batch_embeddings(session, options, chunk, chunk_batch, hidden_size);
-    const nexa::cuda::DeviceBuffer* current = session.prefill_hidden_input_buffer.get();
-    nexa::cuda::DeviceBuffer* next = session.prefill_residual_a_buffer.get();
+    const cubulate::cuda::DeviceBuffer* current = session.prefill_hidden_input_buffer.get();
+    cubulate::cuda::DeviceBuffer* next = session.prefill_residual_a_buffer.get();
     for (std::uint64_t layer = options.layer_start; layer < layer_end; ++layer) {
       const auto hybrid = is_model_hybrid_layer(session.model, layer);
       cudaEvent_t start_event{};
@@ -4138,7 +4138,7 @@ void release_session_prefill_workspace_for_mtp(PreparedCudaSession& session) {
 struct StandardSequenceRun {
   CudaEmbeddingHiddenResult hidden;
   std::vector<CudaSessionGreedyDecodeLayerStep> layers;
-  const nexa::cuda::DeviceBuffer* final_hidden_output{};
+  const cubulate::cuda::DeviceBuffer* final_hidden_output{};
 };
 
 using SequenceRunner = StandardSequenceRun (*)(PreparedCudaSession&,
@@ -4147,15 +4147,15 @@ using SequenceRunner = StandardSequenceRun (*)(PreparedCudaSession&,
 
 struct HybridVerifySnapshot {
   std::uint64_t layer_index{};
-  std::unique_ptr<nexa::cuda::DeviceBuffer> conv_state;
-  std::unique_ptr<nexa::cuda::DeviceBuffer> ssm_state;
+  std::unique_ptr<cubulate::cuda::DeviceBuffer> conv_state;
+  std::unique_ptr<cubulate::cuda::DeviceBuffer> ssm_state;
 };
 
 struct TargetVerifyBatchRun {
-  const nexa::cuda::DeviceBuffer* final_hidden_output{};
+  const cubulate::cuda::DeviceBuffer* final_hidden_output{};
   std::uint64_t hidden_size{};
   std::vector<std::int64_t> next_token_ids;
-  std::vector<std::unique_ptr<nexa::cuda::DeviceBuffer>> row_hidden;
+  std::vector<std::unique_ptr<cubulate::cuda::DeviceBuffer>> row_hidden;
   std::vector<HybridVerifySnapshot> hybrid_snapshot;
 };
 
@@ -4167,7 +4167,7 @@ std::vector<HybridVerifySnapshot> snapshot_hybrid_states(
     HybridVerifySnapshot item;
     item.layer_index = layer_index;
     if (state.conv_state_buffer != nullptr) {
-      item.conv_state = std::make_unique<nexa::cuda::DeviceBuffer>(
+      item.conv_state = std::make_unique<cubulate::cuda::DeviceBuffer>(
           state.conv_state_buffer->size_bytes(), device_index);
       check_cuda(cudaMemcpyAsync(item.conv_state->data(), state.conv_state_buffer->data(),
                                  state.conv_state_buffer->size_bytes(), cudaMemcpyDeviceToDevice,
@@ -4175,7 +4175,7 @@ std::vector<HybridVerifySnapshot> snapshot_hybrid_states(
                  "CUDA MTP verify snapshot convolution state");
     }
     if (state.ssm_state_buffer != nullptr) {
-      item.ssm_state = std::make_unique<nexa::cuda::DeviceBuffer>(
+      item.ssm_state = std::make_unique<cubulate::cuda::DeviceBuffer>(
           state.ssm_state_buffer->size_bytes(), device_index);
       check_cuda(cudaMemcpyAsync(item.ssm_state->data(), state.ssm_state_buffer->data(),
                                  state.ssm_state_buffer->size_bytes(), cudaMemcpyDeviceToDevice,
@@ -4242,8 +4242,8 @@ TargetVerifyBatchRun run_target_verify_batch(
   TargetVerifyBatchRun run;
   run.hidden_size = hidden_size;
   run.hybrid_snapshot = snapshot_hybrid_states(session, session.model.options.device_index);
-  const nexa::cuda::DeviceBuffer* current = session.prefill_hidden_input_buffer.get();
-  nexa::cuda::DeviceBuffer* next = session.prefill_residual_a_buffer.get();
+  const cubulate::cuda::DeviceBuffer* current = session.prefill_hidden_input_buffer.get();
+  cubulate::cuda::DeviceBuffer* next = session.prefill_residual_a_buffer.get();
   const auto layer_end = checked_add_u64(options.layer_start, layer_count,
                                          "CUDA MTP verify layer end");
   for (std::uint64_t layer = options.layer_start; layer < layer_end; ++layer) {
@@ -4296,13 +4296,13 @@ TargetVerifyBatchRun run_target_verify_batch(
   // executor and synchronizing once per draft row. W4/W6 output profiles use
   // the scalar executor below because their packed layouts have no batched
   // rowwise GEMM contract yet.
-  auto row_hidden = std::make_unique<nexa::cuda::DeviceBuffer>(
+  auto row_hidden = std::make_unique<cubulate::cuda::DeviceBuffer>(
       static_cast<std::size_t>(hidden_size) * sizeof(float), session.model.options.device_index);
   const auto row_bytes = static_cast<std::size_t>(hidden_size) * sizeof(float);
   run.next_token_ids.reserve(input_token_ids.size());
 
   bool used_batched_logits = false;
-  if (!nexa::cuda::kernel_timing_enabled() && session.layer_block_runner != nullptr) {
+  if (!cubulate::cuda::kernel_timing_enabled() && session.layer_block_runner != nullptr) {
     CudaInt8AttentionOutputOptions output_options;
     output_options.model_path = !session.model.plan.path.empty()
                                     ? session.model.plan.path
@@ -4333,33 +4333,33 @@ TargetVerifyBatchRun run_target_verify_batch(
       const auto logits_elements = to_size(
           checked_multiply_u64(batch, output_rows, "CUDA MTP batched logits output elements"),
           "CUDA MTP batched logits output elements");
-      nexa::cuda::DeviceBuffer normalized_hidden(hidden_elements * sizeof(float),
+      cubulate::cuda::DeviceBuffer normalized_hidden(hidden_elements * sizeof(float),
                                                  session.model.options.device_index);
-      nexa::cuda::DeviceBuffer quantized_hidden(hidden_elements,
+      cubulate::cuda::DeviceBuffer quantized_hidden(hidden_elements,
                                                 session.model.options.device_index);
-      nexa::cuda::DeviceBuffer input_scales(batch * sizeof(float),
+      cubulate::cuda::DeviceBuffer input_scales(batch * sizeof(float),
                                             session.model.options.device_index);
-      nexa::cuda::DeviceBuffer logits(logits_elements * sizeof(float),
+      cubulate::cuda::DeviceBuffer logits(logits_elements * sizeof(float),
                                       session.model.options.device_index);
-      nexa::cuda::DeviceBuffer accum(logits_elements * sizeof(std::int32_t),
+      cubulate::cuda::DeviceBuffer accum(logits_elements * sizeof(std::int32_t),
                                      session.model.options.device_index);
       normalize_cuda_output_hidden_batched(session.model, options.output_tensor_name,
                                            *run.final_hidden_output, batch, normalized_hidden);
-      (void)nexa::cuda::quantize_f32_to_int8_symmetric_batched_device_scale_into(
+      (void)cubulate::cuda::quantize_f32_to_int8_symmetric_batched_device_scale_into(
           normalized_hidden, quantized_hidden, input_scales, batch, hidden_size);
-      (void)nexa::cuda::int8_rowwise_batched_matmul_f32_device_scale_into(
+      (void)cubulate::cuda::int8_rowwise_batched_matmul_f32_device_scale_into(
           *output_weight.weight_values, *output_weight.row_scales, output_rows, output_cols,
           quantized_hidden, input_scales, batch, logits, &accum);
-      const auto row_workspace_bytes = nexa::cuda::argmax_f32_workspace_bytes(output_rows);
-      nexa::cuda::DeviceBuffer argmax_workspace(
+      const auto row_workspace_bytes = cubulate::cuda::argmax_f32_workspace_bytes(output_rows);
+      cubulate::cuda::DeviceBuffer argmax_workspace(
           static_cast<std::size_t>(batch) * row_workspace_bytes,
           session.model.options.device_index);
-      nexa::cuda::DeviceBuffer argmax_output(
-          static_cast<std::size_t>(batch) * sizeof(nexa::cuda::CudaArgmaxF32Value),
+      cubulate::cuda::DeviceBuffer argmax_output(
+          static_cast<std::size_t>(batch) * sizeof(cubulate::cuda::CudaArgmaxF32Value),
           session.model.options.device_index);
-      (void)nexa::cuda::argmax_f32_batched_device_into(
+      (void)cubulate::cuda::argmax_f32_batched_device_into(
           logits, argmax_workspace, argmax_output, batch, output_rows);
-      std::vector<nexa::cuda::CudaArgmaxF32Value> host_argmax(input_token_ids.size());
+      std::vector<cubulate::cuda::CudaArgmaxF32Value> host_argmax(input_token_ids.size());
       argmax_output.copy_to_host(host_argmax.data(), host_argmax.size() * sizeof(host_argmax[0]));
       for (std::size_t row = 0; row < input_token_ids.size(); ++row) {
         run.next_token_ids.push_back(static_cast<std::int64_t>(host_argmax[row].index));
@@ -4393,15 +4393,15 @@ TargetVerifyBatchRun run_target_verify_batch(
                              ? logits.borrowed_logits_output
                              : logits.logits.output.get();
     if (output == nullptr) throw std::runtime_error("CUDA MTP verify logits output is missing");
-    const auto workspace_bytes = nexa::cuda::argmax_f32_workspace_bytes(logits.logits.output_count);
+    const auto workspace_bytes = cubulate::cuda::argmax_f32_workspace_bytes(logits.logits.output_count);
     if (session.greedy_argmax_workspace == nullptr ||
         session.greedy_argmax_workspace->size_bytes() < workspace_bytes) {
-      session.greedy_argmax_workspace = std::make_unique<nexa::cuda::DeviceBuffer>(
+      session.greedy_argmax_workspace = std::make_unique<cubulate::cuda::DeviceBuffer>(
           workspace_bytes, session.model.options.device_index);
     }
-    (void)nexa::cuda::argmax_f32_device_into(*output, *session.greedy_argmax_workspace,
+    (void)cubulate::cuda::argmax_f32_device_into(*output, *session.greedy_argmax_workspace,
                                              logits.logits.output_count);
-    nexa::cuda::CudaArgmaxF32Value value{};
+    cubulate::cuda::CudaArgmaxF32Value value{};
     session.greedy_argmax_workspace->copy_to_host(&value, sizeof(value));
     run.next_token_ids.push_back(static_cast<std::int64_t>(value.index));
   }
@@ -4446,7 +4446,7 @@ TargetVerifyBatchRun run_target_verify_scalar(
       throw std::runtime_error("CUDA MTP scalar target verify produced no hidden output");
     }
     const auto row_bytes = static_cast<std::size_t>(target.hidden.hidden_size) * sizeof(float);
-    auto saved_hidden = std::make_unique<nexa::cuda::DeviceBuffer>(
+    auto saved_hidden = std::make_unique<cubulate::cuda::DeviceBuffer>(
         row_bytes, session.model.options.device_index);
     check_cuda(cudaMemcpyAsync(saved_hidden->data(), target.final_hidden_output->data(), row_bytes,
                                cudaMemcpyDeviceToDevice, cudaStreamPerThread),
@@ -4465,15 +4465,15 @@ TargetVerifyBatchRun run_target_verify_scalar(
     if (output == nullptr || logits.logits.output_count == 0) {
       throw std::runtime_error("CUDA MTP scalar target verify logits output is missing");
     }
-    const auto workspace_bytes = nexa::cuda::argmax_f32_workspace_bytes(logits.logits.output_count);
+    const auto workspace_bytes = cubulate::cuda::argmax_f32_workspace_bytes(logits.logits.output_count);
     if (session.greedy_argmax_workspace == nullptr ||
         session.greedy_argmax_workspace->size_bytes() < workspace_bytes) {
-      session.greedy_argmax_workspace = std::make_unique<nexa::cuda::DeviceBuffer>(
+      session.greedy_argmax_workspace = std::make_unique<cubulate::cuda::DeviceBuffer>(
           workspace_bytes, session.model.options.device_index);
     }
-    (void)nexa::cuda::argmax_f32_device_into(
+    (void)cubulate::cuda::argmax_f32_device_into(
         *output, *session.greedy_argmax_workspace, logits.logits.output_count);
-    nexa::cuda::CudaArgmaxF32Value value{};
+    cubulate::cuda::CudaArgmaxF32Value value{};
     session.greedy_argmax_workspace->copy_to_host(&value, sizeof(value));
     if (value.index >= logits.logits.output_count) {
       throw std::runtime_error("CUDA MTP scalar target verify argmax is outside logits range");
@@ -4608,8 +4608,8 @@ StandardSequenceRun run_standard_layer_sequence(PreparedCudaSession& session,
   auto& attention_residual = *session.decode_attention_residual_buffer;
   auto& residual_a = *session.decode_residual_a_buffer;
   auto& residual_b = *session.decode_residual_b_buffer;
-  const nexa::cuda::DeviceBuffer* current = session.decode_hidden_input_buffer.get();
-  nexa::cuda::DeviceBuffer* next = &residual_a;
+  const cubulate::cuda::DeviceBuffer* current = session.decode_hidden_input_buffer.get();
+  cubulate::cuda::DeviceBuffer* next = &residual_a;
 
   StandardSequenceRun run;
   run.layers.reserve(to_size(layer_count, "CUDA session greedy decode layer count"));
@@ -4710,8 +4710,8 @@ StandardSequenceRun run_standard_layer_sequence_attention_qkv_int8_ffn(
   auto& attention_residual = *request.decode_attention_residual_buffer;
   auto& residual_a = *request.decode_residual_a_buffer;
   auto& residual_b = *request.decode_residual_b_buffer;
-  const nexa::cuda::DeviceBuffer* current = request.decode_hidden_input_buffer.get();
-  nexa::cuda::DeviceBuffer* next = &residual_a;
+  const cubulate::cuda::DeviceBuffer* current = request.decode_hidden_input_buffer.get();
+  cubulate::cuda::DeviceBuffer* next = &residual_a;
 
   StandardSequenceRun run;
   run.layers.reserve(to_size(layer_count, "CUDA session greedy decode INT8 FFN layer count"));
@@ -4743,7 +4743,7 @@ StandardSequenceRun run_standard_layer_sequence_attention_qkv_int8_ffn(
 
       auto attention_state = request.standard_int8_attention_layers.find(layer_index);
       const auto run_fast_attention =
-          !nexa::cuda::kernel_timing_enabled() &&
+          !cubulate::cuda::kernel_timing_enabled() &&
           attention_state != request.standard_int8_attention_layers.end() &&
           attention_state->second.initialized && attention_state->second.qkv_executor != nullptr &&
           attention_state->second.output_executor != nullptr;
@@ -4770,7 +4770,7 @@ StandardSequenceRun run_standard_layer_sequence_attention_qkv_int8_ffn(
               "CUDA session greedy decode INT8 FFN attention hidden size must match embedding");
         }
 
-        if (!nexa::cuda::kernel_timing_enabled()) {
+        if (!cubulate::cuda::kernel_timing_enabled()) {
           (void)initialize_standard_int8_attention_layer_state(view, attention_block);
         }
 
@@ -4781,7 +4781,7 @@ StandardSequenceRun run_standard_layer_sequence_attention_qkv_int8_ffn(
         int8_ffn_options.norm_tensor_name =
             resolve_layer_ffn_norm_tensor_name(ffn_plan, options.ffn_norm_tensor_name);
         int8_ffn_options.epsilon = options.epsilon;
-        if (!nexa::cuda::kernel_timing_enabled()) {
+        if (!cubulate::cuda::kernel_timing_enabled()) {
           auto& ffn_state = resolve_standard_int8_ffn_layer_state(
               view, layer_index, attention_block.hidden_size, int8_ffn_options.norm_tensor_name,
               options.epsilon);
@@ -4792,7 +4792,7 @@ StandardSequenceRun run_standard_layer_sequence_attention_qkv_int8_ffn(
           ffn_state.ffn_executor->run_fused_rmsnorm_quantized_fast(
               attention_residual, *ffn_state.norm_weight, options.epsilon,
               *ffn_state.output_buffer, options.fuse_int8_ffn_gate_up_silu);
-          (void)nexa::cuda::add_f32_device_into(attention_residual, *ffn_state.output_buffer, *next,
+          (void)cubulate::cuda::add_f32_device_into(attention_residual, *ffn_state.output_buffer, *next,
                                                 attention_block.hidden_size);
           if (ffn_state.ffn_executor->hidden_size() != attention_block.hidden_size ||
               attention_block.hidden_size != hidden.hidden_size) {
@@ -5092,14 +5092,14 @@ CudaSessionContinuationStepResult compute_cuda_session_continuation_step_legacy(
   }
   if (request.greedy_argmax_workspace == nullptr ||
       request.greedy_argmax_workspace->size_bytes() <
-          nexa::cuda::argmax_f32_workspace_bytes(logits.logits.output_count)) {
-    request.greedy_argmax_workspace = std::make_unique<nexa::cuda::DeviceBuffer>(
-        nexa::cuda::argmax_f32_workspace_bytes(logits.logits.output_count),
+          cubulate::cuda::argmax_f32_workspace_bytes(logits.logits.output_count)) {
+    request.greedy_argmax_workspace = std::make_unique<cubulate::cuda::DeviceBuffer>(
+        cubulate::cuda::argmax_f32_workspace_bytes(logits.logits.output_count),
         logits_output->device_index());
   }
-  (void)nexa::cuda::argmax_f32_device_into(
+  (void)cubulate::cuda::argmax_f32_device_into(
       *logits_output, *request.greedy_argmax_workspace, logits.logits.output_count);
-  nexa::cuda::CudaArgmaxF32Value argmax_value;
+  cubulate::cuda::CudaArgmaxF32Value argmax_value;
   request.greedy_argmax_workspace->copy_to_host(&argmax_value, sizeof(argmax_value));
   if (argmax_value.index >= logits.logits.output_count) {
     throw std::runtime_error("CUDA session continuation argmax is outside logits range");
@@ -5297,7 +5297,7 @@ CudaSessionGreedyDecodeResult compute_cuda_session_greedy_decode_impl(
   const bool fast_decode_timing_active =
       cuda_kernel_timing_includes_fast_decode_timing(options.cuda_kernel_timing);
   const bool kernel_timing_active = cuda_kernel_timing_mode_active(options.cuda_kernel_timing);
-  nexa::cuda::ScopedKernelTiming timing_scope(hybrid_kernel_timing_active);
+  cubulate::cuda::ScopedKernelTiming timing_scope(hybrid_kernel_timing_active);
   if (prompt_token_ids.empty()) {
     throw std::runtime_error(
         "CUDA session greedy decode requires at least one encoded prompt token");
@@ -5671,7 +5671,7 @@ CudaSessionGreedyDecodeResult compute_cuda_session_greedy_decode_impl(
         session.mtp_head.target_hidden_buffer->size_bytes() < mtp_hidden_bytes ||
         session.mtp_head.target_hidden_buffer->device_index() != mtp_device) {
       session.mtp_head.target_hidden_buffer =
-          std::make_unique<nexa::cuda::DeviceBuffer>(mtp_hidden_bytes, mtp_device);
+          std::make_unique<cubulate::cuda::DeviceBuffer>(mtp_hidden_bytes, mtp_device);
     }
     session.mtp_head.target_hidden_buffer->fill_zero();
     // Batch prefill leaves the complete target hidden matrix in the same
@@ -5701,13 +5701,13 @@ CudaSessionGreedyDecodeResult compute_cuda_session_greedy_decode_impl(
           session.mtp_head.prefix_embeddings->size_bytes() < prefix_bytes ||
           session.mtp_head.prefix_embeddings->device_index() != mtp_device) {
         session.mtp_head.prefix_embeddings =
-            std::make_unique<nexa::cuda::DeviceBuffer>(prefix_bytes, mtp_device);
+            std::make_unique<cubulate::cuda::DeviceBuffer>(prefix_bytes, mtp_device);
       }
       if (session.mtp_head.prefix_target_hidden == nullptr ||
           session.mtp_head.prefix_target_hidden->size_bytes() < prefix_bytes ||
           session.mtp_head.prefix_target_hidden->device_index() != mtp_device) {
         session.mtp_head.prefix_target_hidden =
-            std::make_unique<nexa::cuda::DeviceBuffer>(prefix_bytes, mtp_device);
+            std::make_unique<cubulate::cuda::DeviceBuffer>(prefix_bytes, mtp_device);
       }
       // Rebuild the shifted embedding rows from token[1..p].  The target
       // prefill workspace contains token[0..p-1], so copying it directly
@@ -5854,7 +5854,7 @@ CudaSessionGreedyDecodeResult compute_cuda_session_greedy_decode_impl(
   // can be emitted without replaying the target one token at a time.
   std::vector<std::int64_t> verified_mtp_tokens;
 
-  const auto predict_mtp_token = [&](const nexa::cuda::DeviceBuffer& hidden) -> std::int64_t {
+  const auto predict_mtp_token = [&](const cubulate::cuda::DeviceBuffer& hidden) -> std::int64_t {
     CudaHiddenLogitsOptions mtp_logits_options;
     mtp_logits_options.output_tensor_name = options.output_tensor_name;
     mtp_logits_options.logits_limit = full_logits_limit;
@@ -5870,15 +5870,15 @@ CudaSessionGreedyDecodeResult compute_cuda_session_greedy_decode_impl(
                                  ? mtp_logits.borrowed_logits_output
                                  : mtp_logits.logits.output.get();
     if (mtp_output == nullptr) throw std::runtime_error("MTP logits output is missing");
-    const auto workspace_bytes = nexa::cuda::argmax_f32_workspace_bytes(full_logits_limit);
+    const auto workspace_bytes = cubulate::cuda::argmax_f32_workspace_bytes(full_logits_limit);
     if (session.mtp_head.argmax_workspace == nullptr ||
         session.mtp_head.argmax_workspace->size_bytes() < workspace_bytes) {
-      session.mtp_head.argmax_workspace = std::make_unique<nexa::cuda::DeviceBuffer>(
+      session.mtp_head.argmax_workspace = std::make_unique<cubulate::cuda::DeviceBuffer>(
           workspace_bytes, session.model.options.device_index);
     }
-    (void)nexa::cuda::argmax_f32_device_into(
+    (void)cubulate::cuda::argmax_f32_device_into(
         *mtp_output, *session.mtp_head.argmax_workspace, full_logits_limit);
-    nexa::cuda::CudaArgmaxF32Value value{};
+    cubulate::cuda::CudaArgmaxF32Value value{};
     session.mtp_head.argmax_workspace->copy_to_host(&value, sizeof(value));
     return static_cast<std::int64_t>(value.index);
   };
@@ -6057,7 +6057,7 @@ CudaSessionGreedyDecodeResult compute_cuda_session_greedy_decode_impl(
 
     StandardSequenceRun standard_sequence;
     CudaHiddenLogitsResult logits;
-    const nexa::cuda::DeviceBuffer* logits_output = nullptr;
+    const cubulate::cuda::DeviceBuffer* logits_output = nullptr;
     SampledTokenSelection sampled_token;
     std::size_t top_logit_index = 0;
     float top_logit = 0.0F;
@@ -6114,16 +6114,16 @@ CudaSessionGreedyDecodeResult compute_cuda_session_greedy_decode_impl(
         top_logit = host_logits[top_logit_index];
       } else {
         const auto workspace_bytes =
-            nexa::cuda::argmax_f32_workspace_bytes(logits.logits.output_count);
+            cubulate::cuda::argmax_f32_workspace_bytes(logits.logits.output_count);
         if (session.greedy_argmax_workspace == nullptr ||
             session.greedy_argmax_workspace->size_bytes() < workspace_bytes) {
-          session.greedy_argmax_workspace = std::make_unique<nexa::cuda::DeviceBuffer>(
+          session.greedy_argmax_workspace = std::make_unique<cubulate::cuda::DeviceBuffer>(
               workspace_bytes, logits_output->device_index());
         }
-        (void)nexa::cuda::argmax_f32_device_into(
+        (void)cubulate::cuda::argmax_f32_device_into(
             *logits_output, *session.greedy_argmax_workspace, logits.logits.output_count);
         fast_decode_timing.end_token_selection();
-        nexa::cuda::CudaArgmaxF32Value argmax_value;
+        cubulate::cuda::CudaArgmaxF32Value argmax_value;
         session.greedy_argmax_workspace->copy_to_host(&argmax_value, sizeof(argmax_value));
         if (argmax_value.index >= logits.logits.output_count) {
           throw std::runtime_error(
@@ -6157,7 +6157,7 @@ CudaSessionGreedyDecodeResult compute_cuda_session_greedy_decode_impl(
             session.mtp_head.target_hidden_buffer->size_bytes() < hidden_bytes ||
             session.mtp_head.target_hidden_buffer->device_index() != mtp_device) {
           session.mtp_head.target_hidden_buffer =
-              std::make_unique<nexa::cuda::DeviceBuffer>(hidden_bytes, mtp_device);
+              std::make_unique<cubulate::cuda::DeviceBuffer>(hidden_bytes, mtp_device);
         }
         check_cuda(cudaMemcpyAsync(
                        session.mtp_head.target_hidden_buffer->data(),
@@ -6211,7 +6211,7 @@ CudaSessionGreedyDecodeResult compute_cuda_session_greedy_decode_impl(
                               *session.mtp_head.target_hidden_buffer, token_index, mtp_device);
           }
           const auto draft_length = std::max<std::size_t>(1, options.mtp_draft_length);
-          const nexa::cuda::DeviceBuffer* chain_hidden =
+          const cubulate::cuda::DeviceBuffer* chain_hidden =
               session.mtp_head.hidden_buffer.get();
           const auto seed_prediction = predict_mtp_token(*chain_hidden);
           const bool mtp_debug = std::getenv("NEXA_MTP_DEBUG") != nullptr;
@@ -6432,4 +6432,4 @@ CudaSessionGreedyDecodeResult compute_cuda_session_greedy_decode_attention_f32_i
       session, options, session.encoded_prompt.token_ids);
 }
 
-}  // namespace nexa::runtime
+}  // namespace cubulate::runtime

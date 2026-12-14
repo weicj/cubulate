@@ -1,5 +1,5 @@
-#include "nexa/runtime/cuda_session_native_launcher.hpp"
-#include "nexa/runtime/cuda_session_request_checkpoint.hpp"
+#include "cubulate/runtime/cuda_session_native_launcher.hpp"
+#include "cubulate/runtime/cuda_session_request_checkpoint.hpp"
 
 #include <cuda_runtime.h>
 
@@ -9,7 +9,7 @@
 
 namespace {
 
-using namespace nexa::runtime;
+using namespace cubulate::runtime;
 
 void expect(bool condition, const char* message) {
   if (!condition) {
@@ -309,7 +309,7 @@ void test_registry_launcher_execution_requires_prepared_model() {
       auto* context = registry.find(sequence_id);
       CudaKvCacheLayer layer;
       layer.plan.layer_index = 0;
-      layer.key_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(initial_key.size(), 0);
+      layer.key_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(initial_key.size(), 0);
       layer.key_buffer->copy_from_host(initial_key.data(), initial_key.size());
       context->kv_cache.layers.push_back(std::move(layer));
     }
@@ -328,9 +328,9 @@ void test_registry_launcher_execution_requires_prepared_model() {
           Qwen35HybridLayerRuntimeState new_layer;
           if (device_available) {
             new_layer.conv_state_buffer =
-                std::make_unique<nexa::cuda::DeviceBuffer>(16, 0);
+                std::make_unique<cubulate::cuda::DeviceBuffer>(16, 0);
             new_layer.ssm_state_buffer =
-                std::make_unique<nexa::cuda::DeviceBuffer>(16, 0);
+                std::make_unique<cubulate::cuda::DeviceBuffer>(16, 0);
           }
           context.qwen35_hybrid_layers.emplace(99, std::move(new_layer));
         }

@@ -1,10 +1,10 @@
-#include "nexa/runtime/execution_continuation.hpp"
+#include "cubulate/runtime/execution_continuation.hpp"
 
 #include <limits>
 #include <stdexcept>
 #include <string_view>
 
-namespace nexa::runtime {
+namespace cubulate::runtime {
 namespace {
 
 void require(bool condition, const std::string& message) {
@@ -145,4 +145,4 @@ ExecutionContinuationState ExecutionContinuationState::from_sequence(
   return state;
 }
 
-}  // namespace nexa::runtime
+}  // namespace cubulate::runtime

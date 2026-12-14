@@ -1,7 +1,7 @@
-#include "nexa/model/qwen35_adapter.hpp"
-#include "nexa/model/gguf_source_adapter.hpp"
-#include "nexa/gguf/types.hpp"
-#include "nexa/runtime/kv_cache_plan.hpp"
+#include "cubulate/model/qwen35_adapter.hpp"
+#include "cubulate/model/gguf_source_adapter.hpp"
+#include "cubulate/gguf/types.hpp"
+#include "cubulate/runtime/kv_cache_plan.hpp"
 
 #include <cstdint>
 #include <iostream>
@@ -12,14 +12,14 @@
 
 namespace {
 
-using nexa::model::BlockKind;
-using nexa::model::DataType;
-using nexa::model::Qwen35ArchitectureAdapter;
-using nexa::model::SourceMetadataView;
-using nexa::model::SourceModelView;
-using nexa::model::SourceTensorView;
-using nexa::model::StateSlotKind;
-using nexa::model::TensorRole;
+using cubulate::model::BlockKind;
+using cubulate::model::DataType;
+using cubulate::model::Qwen35ArchitectureAdapter;
+using cubulate::model::SourceMetadataView;
+using cubulate::model::SourceModelView;
+using cubulate::model::SourceTensorView;
+using cubulate::model::StateSlotKind;
+using cubulate::model::TensorRole;
 
 void expect(bool condition, const char* message) {
   if (!condition) {
@@ -149,10 +149,10 @@ void test_model_spec_drives_kv_plan() {
   const auto source = make_source();
   Qwen35ArchitectureAdapter adapter;
   const auto spec = adapter.build_model_spec(source);
-  nexa::runtime::KvCachePlanOptions options;
+  cubulate::runtime::KvCachePlanOptions options;
   options.context_length_override = 128;
   options.bytes_per_element = 2;
-  const auto plan = nexa::runtime::build_kv_cache_plan(spec, options, source.identifier);
+  const auto plan = cubulate::runtime::build_kv_cache_plan(spec, options, source.identifier);
   expect(plan.plan_ready, "ModelSpec KV plan should be ready");
   expect(plan.architecture == "qwen35", "ModelSpec KV plan lost architecture");
   expect(plan.layers.size() == 2, "ModelSpec KV plan has wrong layer count");
@@ -164,7 +164,7 @@ void test_model_spec_drives_kv_plan() {
 
   auto int8_spec = spec;
   int8_spec.quantization->kv_cache_bits = 8;
-  const auto int8_plan = nexa::runtime::build_kv_cache_plan(int8_spec, options, source.identifier);
+  const auto int8_plan = cubulate::runtime::build_kv_cache_plan(int8_spec, options, source.identifier);
   expect(int8_plan.bytes_per_element == 1,
          "ModelSpec KV precision was not lowered into the cache plan");
   expect(int8_plan.layers[1].key_bytes == 1024 && int8_plan.layers[1].value_bytes == 1024,
@@ -172,7 +172,7 @@ void test_model_spec_drives_kv_plan() {
 
   auto compatibility_options = options;
   compatibility_options.use_model_quantization = false;
-  const auto compatibility_plan = nexa::runtime::build_kv_cache_plan(
+  const auto compatibility_plan = cubulate::runtime::build_kv_cache_plan(
       int8_spec, compatibility_options, source.identifier);
   expect(compatibility_plan.bytes_per_element == 2,
          "explicit legacy KV planner override was ignored");
@@ -198,19 +198,19 @@ void test_non_qwen_source_is_not_claimed() {
 }
 
 void test_gguf_source_view_preserves_typed_headers() {
-  nexa::gguf::ModelInfo info;
+  cubulate::gguf::ModelInfo info;
   info.path = "fixture.gguf";
-  nexa::gguf::MetadataEntry metadata;
+  cubulate::gguf::MetadataEntry metadata;
   metadata.key = "qwen35.attention.head_count_kv";
   metadata.value_int_array = {0, 2};
   info.metadata.push_back(metadata);
-  nexa::gguf::TensorInfo tensor;
+  cubulate::gguf::TensorInfo tensor;
   tensor.name = "blk.0.attn_qkv.weight";
   tensor.dimensions = {24, 8};
   tensor.ggml_type = 8;
   info.tensors.push_back(tensor);
 
-  const auto source = nexa::model::make_source_model_view(info);
+  const auto source = cubulate::model::make_source_model_view(info);
   expect(source.format == "gguf", "GGUF source view lost its format");
   expect(source.identifier == "fixture.gguf", "GGUF source view lost its identifier");
   expect(source.metadata.size() == 1 && source.metadata[0].integer_values.size() == 2,

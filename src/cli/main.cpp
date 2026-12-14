@@ -32,52 +32,52 @@
 #include <unistd.h>
 #endif
 
-#include "nexa/gguf/quantization.hpp"
-#include "nexa/gguf/reader.hpp"
-#include "nexa/model/model_compatibility_view.hpp"
-#include "nexa/model/gguf_source_adapter.hpp"
-#include "nexa/model/model_lowering.hpp"
-#include "nexa/runtime/int8_execution.hpp"
-#include "nexa/runtime/kv_cache_plan.hpp"
-#include "nexa/runtime/model_plan.hpp"
-#include "nexa/runtime/tensor_catalog.hpp"
-#include "nexa/server/http_server.hpp"
-#include "nexa/tokenizer/encoder.hpp"
-#include "nexa/version.hpp"
+#include "cubulate/gguf/quantization.hpp"
+#include "cubulate/gguf/reader.hpp"
+#include "cubulate/model/model_compatibility_view.hpp"
+#include "cubulate/model/gguf_source_adapter.hpp"
+#include "cubulate/model/model_lowering.hpp"
+#include "cubulate/runtime/int8_execution.hpp"
+#include "cubulate/runtime/kv_cache_plan.hpp"
+#include "cubulate/runtime/model_plan.hpp"
+#include "cubulate/runtime/tensor_catalog.hpp"
+#include "cubulate/server/http_server.hpp"
+#include "cubulate/tokenizer/encoder.hpp"
+#include "cubulate/version.hpp"
 
 #if defined(CUBULATE_ENABLE_CUDA)
-#include "nexa/cuda/activation.hpp"
-#include "nexa/cuda/attention.hpp"
-#include "nexa/cuda/buffer.hpp"
-#include "nexa/cuda/dequant.hpp"
-#include "nexa/cuda/device.hpp"
-#include "nexa/cuda/linear.hpp"
-#include "nexa/cuda/norm.hpp"
-#include "nexa/cuda/shortconv.hpp"
-#include "nexa/cuda/softmax.hpp"
-#include "nexa/cuda/timing.hpp"
-#include "nexa/runtime/cuda_int8_attention.hpp"
-#include "nexa/runtime/cuda_int8_ffn.hpp"
-#include "nexa/runtime/cuda_kv_cache.hpp"
-#include "nexa/runtime/cuda_layer_attention.hpp"
-#include "nexa/runtime/cuda_layer_attention_block.hpp"
-#include "nexa/runtime/cuda_layer_block_runner.hpp"
-#include "nexa/runtime/cuda_layer_ffn.hpp"
-#include "nexa/runtime/cuda_layer_ffn_block.hpp"
-#include "nexa/runtime/cuda_layer_norm.hpp"
-#include "nexa/runtime/cuda_layer_residual.hpp"
-#include "nexa/runtime/cuda_layer_shortconv.hpp"
-#include "nexa/runtime/cuda_layer_standard_block.hpp"
-#include "nexa/runtime/cuda_logits.hpp"
-#include "nexa/runtime/cuda_model_loader.hpp"
-#include "nexa/runtime/cuda_sequence_preflight.hpp"
-#include "nexa/runtime/cuda_session.hpp"
-#include "nexa/runtime/cuda_session_decode.hpp"
-#include "nexa/runtime/cuda_session_layer_block.hpp"
-#include "nexa/runtime/layer_execution_plan.hpp"
-#include "nexa/runtime/layer_shape_contract.hpp"
-#include "nexa/runtime/layer_workspace.hpp"
-#include "nexa/runtime/weight_binding.hpp"
+#include "cubulate/cuda/activation.hpp"
+#include "cubulate/cuda/attention.hpp"
+#include "cubulate/cuda/buffer.hpp"
+#include "cubulate/cuda/dequant.hpp"
+#include "cubulate/cuda/device.hpp"
+#include "cubulate/cuda/linear.hpp"
+#include "cubulate/cuda/norm.hpp"
+#include "cubulate/cuda/shortconv.hpp"
+#include "cubulate/cuda/softmax.hpp"
+#include "cubulate/cuda/timing.hpp"
+#include "cubulate/runtime/cuda_int8_attention.hpp"
+#include "cubulate/runtime/cuda_int8_ffn.hpp"
+#include "cubulate/runtime/cuda_kv_cache.hpp"
+#include "cubulate/runtime/cuda_layer_attention.hpp"
+#include "cubulate/runtime/cuda_layer_attention_block.hpp"
+#include "cubulate/runtime/cuda_layer_block_runner.hpp"
+#include "cubulate/runtime/cuda_layer_ffn.hpp"
+#include "cubulate/runtime/cuda_layer_ffn_block.hpp"
+#include "cubulate/runtime/cuda_layer_norm.hpp"
+#include "cubulate/runtime/cuda_layer_residual.hpp"
+#include "cubulate/runtime/cuda_layer_shortconv.hpp"
+#include "cubulate/runtime/cuda_layer_standard_block.hpp"
+#include "cubulate/runtime/cuda_logits.hpp"
+#include "cubulate/runtime/cuda_model_loader.hpp"
+#include "cubulate/runtime/cuda_sequence_preflight.hpp"
+#include "cubulate/runtime/cuda_session.hpp"
+#include "cubulate/runtime/cuda_session_decode.hpp"
+#include "cubulate/runtime/cuda_session_layer_block.hpp"
+#include "cubulate/runtime/layer_execution_plan.hpp"
+#include "cubulate/runtime/layer_shape_contract.hpp"
+#include "cubulate/runtime/layer_workspace.hpp"
+#include "cubulate/runtime/weight_binding.hpp"
 #endif
 
 namespace {
@@ -89,7 +89,7 @@ std::string strip_summary_quotes(const std::string& summary) {
   return summary;
 }
 
-std::string metadata_summary_value(const nexa::gguf::ModelInfo& info, const std::string& key) {
+std::string metadata_summary_value(const cubulate::gguf::ModelInfo& info, const std::string& key) {
   for (const auto& entry : info.metadata) {
     if (entry.key == key) {
       return strip_summary_quotes(entry.summary);
@@ -98,7 +98,7 @@ std::string metadata_summary_value(const nexa::gguf::ModelInfo& info, const std:
   return {};
 }
 
-std::uint64_t metadata_uint_value(const nexa::gguf::ModelInfo& info, const std::string& key,
+std::uint64_t metadata_uint_value(const cubulate::gguf::ModelInfo& info, const std::string& key,
                                   std::uint64_t fallback = 0) {
   for (const auto& entry : info.metadata) {
     if (entry.key != key) {
@@ -114,9 +114,9 @@ std::uint64_t metadata_uint_value(const nexa::gguf::ModelInfo& info, const std::
   return fallback;
 }
 
-std::optional<nexa::model::ModelSpec> lower_cli_model_spec(
-    const nexa::gguf::ModelInfo& info) {
-  return nexa::model::lower_source_model(nexa::model::make_source_model_view(info));
+std::optional<cubulate::model::ModelSpec> lower_cli_model_spec(
+    const cubulate::gguf::ModelInfo& info) {
+  return cubulate::model::lower_source_model(cubulate::model::make_source_model_view(info));
 }
 
 constexpr std::uint64_t kFnv1a64OffsetBasis = 14695981039346656037ull;
@@ -195,7 +195,7 @@ void update_optional_int64_hash(Fnv1a64Hasher& hasher, const std::optional<std::
 }
 
 void update_optional_metadata_type_hash(Fnv1a64Hasher& hasher,
-                                        const std::optional<nexa::gguf::MetadataType>& value) {
+                                        const std::optional<cubulate::gguf::MetadataType>& value) {
   hasher.update_bool(value.has_value());
   if (value.has_value()) {
     const auto encoded = static_cast<std::uint32_t>(*value);
@@ -209,7 +209,7 @@ std::string format_fnv1a64_digest(std::uint64_t digest) {
   return out.str();
 }
 
-std::string build_int8_repack_cache_model_contract_fingerprint(const nexa::gguf::ModelInfo& info) {
+std::string build_int8_repack_cache_model_contract_fingerprint(const cubulate::gguf::ModelInfo& info) {
   Fnv1a64Hasher hasher;
   hasher.update_string("nexallm_int8_repack_cache_model_contract_v1");
   hasher.update_pod(info.version);
@@ -262,7 +262,7 @@ std::string build_int8_repack_cache_model_contract_fingerprint(const nexa::gguf:
 }
 
 void print_usage(std::ostream& out) {
-  out << nexa::kVersionLabel << "\n\n"
+  out << cubulate::kVersionLabel << "\n\n"
       << "Usage:\n"
       << "  cubulate inspect <model.gguf> [--metadata-limit N] [--tensor-limit N] [--json]\n"
       << "  cubulate validate <model.gguf> [--json]\n"
@@ -824,7 +824,7 @@ struct RunCommandOptions {
   std::optional<std::string> prompt;
   bool json = false;
   std::string chat_template = "auto";
-  nexa::tokenizer::EncodeOptions encode_options;
+  cubulate::tokenizer::EncodeOptions encode_options;
 };
 
 struct CudaSessionGreedyDecodeJsonOptions {
@@ -5681,7 +5681,7 @@ void print_public_200_receipt_artifact_json(
 
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout
       << "  \"schema\": \"local_agent_public_openai_200_receipt_artifact_local_boundary_v1\",\n";
   std::cout << "  \"boundary\": \"local_cli_only\",\n";
@@ -8260,11 +8260,11 @@ std::string optional_count_to_text(const std::optional<std::uint64_t>& value) {
   return std::to_string(*value);
 }
 
-void print_inspect_json(const nexa::gguf::ModelInfo& info, std::size_t metadata_limit,
+void print_inspect_json(const cubulate::gguf::ModelInfo& info, std::size_t metadata_limit,
                         std::size_t tensor_limit) {
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"file\": \"" << json_escape(info.path.string()) << "\",\n";
   std::cout << "  \"file_size_bytes\": " << info.file_size << ",\n";
   std::cout << "  \"gguf_version\": " << info.version << ",\n";
@@ -8295,7 +8295,7 @@ void print_inspect_json(const nexa::gguf::ModelInfo& info, std::size_t metadata_
       }
       std::cout << tensor.dimensions[j];
     }
-    std::cout << "], \"type\": \"" << nexa::gguf::ggml_type_name(tensor.ggml_type)
+    std::cout << "], \"type\": \"" << cubulate::gguf::ggml_type_name(tensor.ggml_type)
               << "\", \"relative_offset\": " << tensor.offset
               << ", \"absolute_offset\": " << tensor.absolute_offset
               << ", \"physical_size\": " << tensor.physical_size << ", \"logical_size\": ";
@@ -8328,7 +8328,7 @@ int inspect_command(int argc, char** argv) {
   const auto tensor_limit = parse_size_option(argc, argv, "--tensor-limit", 40);
   const auto json = has_flag(argc, argv, "--json");
 
-  nexa::gguf::Reader reader;
+  cubulate::gguf::Reader reader;
   const auto info = reader.read(argv[2]);
 
   if (json) {
@@ -8361,7 +8361,7 @@ int inspect_command(int argc, char** argv) {
   for (std::size_t i = 0; i < tensors_to_print; ++i) {
     const auto& tensor = info.tensors[i];
     std::cout << "  - " << tensor.name << " dims=" << dimensions_to_string(tensor.dimensions)
-              << " type=" << nexa::gguf::ggml_type_name(tensor.ggml_type)
+              << " type=" << cubulate::gguf::ggml_type_name(tensor.ggml_type)
               << " relative_offset=" << tensor.offset
               << " absolute_offset=" << tensor.absolute_offset
               << " physical_size=" << tensor.physical_size
@@ -8386,14 +8386,14 @@ int plan_command(int argc, char** argv) {
   const auto tensor_limit = parse_size_option(argc, argv, "--tensor-limit", 20);
   const auto json = has_flag(argc, argv, "--json");
 
-  nexa::gguf::Reader reader;
+  cubulate::gguf::Reader reader;
   const auto info = reader.read(argv[2]);
-  const auto plan = nexa::runtime::build_model_plan(info, gpu_budget);
+  const auto plan = cubulate::runtime::build_model_plan(info, gpu_budget);
 
   if (json) {
     std::cout << "{\n";
     std::cout << "  \"engine\": \"Cubulate\",\n";
-    std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+    std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
     std::cout << "  \"file\": \"" << json_escape(plan.path) << "\",\n";
     std::cout << "  \"architecture\": \"" << json_escape(plan.architecture) << "\",\n";
     std::cout << "  \"model_name\": \"" << json_escape(plan.model_name) << "\",\n";
@@ -8467,7 +8467,7 @@ int plan_command(int argc, char** argv) {
   return 0;
 }
 
-void print_tensor_catalog_entry_json(const nexa::runtime::TensorCatalogEntry& tensor) {
+void print_tensor_catalog_entry_json(const cubulate::runtime::TensorCatalogEntry& tensor) {
   std::cout << "{\"index\": " << tensor.index << ", \"name\": \"" << json_escape(tensor.name)
             << "\", \"type\": \"" << json_escape(tensor.type_name) << "\", \"dimensions\": ";
   print_dimensions_json(tensor.dimensions);
@@ -8483,13 +8483,13 @@ void print_tensor_catalog_entry_json(const nexa::runtime::TensorCatalogEntry& te
   std::cout << ", \"role\": \"" << json_escape(tensor.role) << "\"}";
 }
 
-void print_tensor_catalog_json(const nexa::runtime::TensorCatalog& catalog,
+void print_tensor_catalog_json(const cubulate::runtime::TensorCatalog& catalog,
                                std::size_t tensor_limit,
                                const std::optional<std::uint64_t>& layer_filter,
                                const std::string& tensor_name) {
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"file\": \"" << json_escape(catalog.path) << "\",\n";
   std::cout << "  \"architecture\": \"" << json_escape(catalog.architecture) << "\",\n";
   std::cout << "  \"catalog_ready\": true,\n";
@@ -8518,9 +8518,9 @@ void print_tensor_catalog_json(const nexa::runtime::TensorCatalog& catalog,
   }
   std::cout << "  ],\n";
 
-  std::vector<const nexa::runtime::TensorCatalogEntry*> selected;
+  std::vector<const cubulate::runtime::TensorCatalogEntry*> selected;
   if (!tensor_name.empty()) {
-    if (const auto* tensor = nexa::runtime::find_tensor(catalog, tensor_name)) {
+    if (const auto* tensor = cubulate::runtime::find_tensor(catalog, tensor_name)) {
       selected.push_back(tensor);
     }
   } else {
@@ -8548,7 +8548,7 @@ void print_tensor_catalog_json(const nexa::runtime::TensorCatalog& catalog,
   std::cout << "}\n";
 }
 
-void print_tensor_catalog_text(const nexa::runtime::TensorCatalog& catalog,
+void print_tensor_catalog_text(const cubulate::runtime::TensorCatalog& catalog,
                                std::size_t tensor_limit,
                                const std::optional<std::uint64_t>& layer_filter,
                                const std::string& tensor_name) {
@@ -8577,7 +8577,7 @@ void print_tensor_catalog_text(const nexa::runtime::TensorCatalog& catalog,
   std::size_t emitted = 0;
   std::cout << "tensors:\n";
   if (!tensor_name.empty()) {
-    if (const auto* tensor = nexa::runtime::find_tensor(catalog, tensor_name)) {
+    if (const auto* tensor = cubulate::runtime::find_tensor(catalog, tensor_name)) {
       std::cout << "  - " << tensor->name << " index=" << tensor->index
                 << " layer_index=" << optional_count_to_text(tensor->layer_index)
                 << " role=" << tensor->role << " type=" << tensor->type_name
@@ -8621,9 +8621,9 @@ int tensor_catalog_command(int argc, char** argv) {
   }
   const auto json = has_flag(argc, argv, "--json");
 
-  nexa::gguf::Reader reader;
+  cubulate::gguf::Reader reader;
   const auto info = reader.read(argv[2]);
-  const auto catalog = nexa::runtime::build_tensor_catalog(info);
+  const auto catalog = cubulate::runtime::build_tensor_catalog(info);
 
   if (json) {
     print_tensor_catalog_json(catalog, tensor_limit, layer_filter, tensor_name);
@@ -8633,11 +8633,11 @@ int tensor_catalog_command(int argc, char** argv) {
   return 0;
 }
 
-std::string quant_operation_to_text(nexa::gguf::QuantOperation operation) {
+std::string quant_operation_to_text(cubulate::gguf::QuantOperation operation) {
   switch (operation) {
-    case nexa::gguf::QuantOperation::Dequantize:
+    case cubulate::gguf::QuantOperation::Dequantize:
       return "dequantize";
-    case nexa::gguf::QuantOperation::Quantize:
+    case cubulate::gguf::QuantOperation::Quantize:
       return "quantize";
   }
   return "unknown";
@@ -8654,7 +8654,7 @@ void print_float_vector_json(const std::vector<float>& values) {
   std::cout << "]";
 }
 
-void print_quant_layout_json(const std::optional<nexa::gguf::GgmlTypeLayout>& layout) {
+void print_quant_layout_json(const std::optional<cubulate::gguf::GgmlTypeLayout>& layout) {
   if (!layout.has_value()) {
     std::cout << "null";
     return;
@@ -8668,8 +8668,8 @@ void print_quant_layout_json(const std::optional<nexa::gguf::GgmlTypeLayout>& la
             << "}";
 }
 
-std::vector<char> read_tensor_encoded_bytes(const nexa::gguf::ModelInfo& info,
-                                            const nexa::gguf::TensorInfo& tensor,
+std::vector<char> read_tensor_encoded_bytes(const cubulate::gguf::ModelInfo& info,
+                                            const cubulate::gguf::TensorInfo& tensor,
                                             std::uint64_t bytes) {
   if (bytes > static_cast<std::uint64_t>(std::numeric_limits<std::size_t>::max())) {
     throw std::runtime_error("tensor sample is too large for this platform: " + tensor.name);
@@ -8819,7 +8819,7 @@ struct Int8RowwiseWeightReference {
   std::uint64_t element_count{};
   std::uint64_t required_encoded_bytes{};
   std::vector<float> f32_values;
-  nexa::runtime::Int8WeightMatrix packed;
+  cubulate::runtime::Int8WeightMatrix packed;
 };
 
 struct CpuF32TensorReferenceInt8 {
@@ -8869,7 +8869,7 @@ struct Int8ModelTensorCacheStats {
 class Int8ModelTensorCache {
  public:
   explicit Int8ModelTensorCache(std::string model_path) : model_path_(std::move(model_path)) {
-    nexa::gguf::Reader reader;
+    cubulate::gguf::Reader reader;
     info_ = reader.read(model_path_);
     stats_.model_read_count = 1;
     tensor_lookup_.reserve(info_.tensors.size());
@@ -8883,7 +8883,7 @@ class Int8ModelTensorCache {
     forbid_execution_weight_gguf_reads_ = value;
   }
 
-  const nexa::gguf::ModelInfo& info() const { return info_; }
+  const cubulate::gguf::ModelInfo& info() const { return info_; }
 
   const Int8RowwiseWeightReference& int8_weight(const std::string& tensor_name,
                                                 const std::string& context) {
@@ -8955,17 +8955,17 @@ class Int8ModelTensorCache {
     CpuF32TensorReferenceInt8 reference;
     reference.ggml_type = tensor.ggml_type;
     reference.dimensions = tensor.dimensions;
-    reference.element_count = nexa::gguf::tensor_element_count(tensor.dimensions, tensor.name);
+    reference.element_count = cubulate::gguf::tensor_element_count(tensor.dimensions, tensor.name);
     if (reference.element_count != expected_count) {
       throw std::runtime_error(context + " CPU tensor element count mismatch");
     }
 
-    nexa::gguf::QuantContractRequest request;
+    cubulate::gguf::QuantContractRequest request;
     request.tensor_name = tensor.name;
     request.ggml_type = tensor.ggml_type;
     request.element_count = reference.element_count;
     request.encoded_span_bytes = tensor.logical_size.value_or(tensor.physical_size);
-    const auto contract = nexa::gguf::validate_quant_contract(request);
+    const auto contract = cubulate::gguf::validate_quant_contract(request);
     if (!contract.ok) {
       throw std::runtime_error(context + " quant contract failed: " + contract.error);
     }
@@ -8973,7 +8973,7 @@ class Int8ModelTensorCache {
     const auto data = read_tensor_data(tensor, contract.required_encoded_bytes,
                                        Int8ModelTensorReadKind::kF32Tensor);
     const auto* bytes = reinterpret_cast<const std::uint8_t*>(data.data());
-    const auto cpu_weight = nexa::gguf::dequantize_to_f32(
+    const auto cpu_weight = cubulate::gguf::dequantize_to_f32(
         tensor.ggml_type, std::span<const std::uint8_t>(bytes, data.size()),
         reference.element_count, reference.element_count);
     if (!cpu_weight.ok) {
@@ -8988,17 +8988,17 @@ class Int8ModelTensorCache {
     return f32_tensor_cache_.emplace(tensor_name, std::move(reference)).first->second;
   }
 
-  const nexa::runtime::KvCachePlan& kv_plan(std::uint64_t context_length) {
+  const cubulate::runtime::KvCachePlan& kv_plan(std::uint64_t context_length) {
     if (const auto found = kv_plan_cache_.find(context_length); found != kv_plan_cache_.end()) {
       ++stats_.kv_plan_cache_hit_count;
       return found->second;
     }
 
     ++stats_.kv_plan_cache_miss_count;
-    nexa::runtime::KvCachePlanOptions options;
+    cubulate::runtime::KvCachePlanOptions options;
     options.context_length_override = context_length;
     options.bytes_per_element = sizeof(float);
-    auto plan = nexa::runtime::build_kv_cache_plan(info_, options);
+    auto plan = cubulate::runtime::build_kv_cache_plan(info_, options);
     return kv_plan_cache_.emplace(context_length, std::move(plan)).first->second;
   }
 
@@ -9086,7 +9086,7 @@ class Int8ModelTensorCache {
     return sorted;
   }
 
-  const nexa::gguf::TensorInfo& require_tensor_info(const std::string& tensor_name,
+  const cubulate::gguf::TensorInfo& require_tensor_info(const std::string& tensor_name,
                                                     const std::string& context) const {
     if (const auto found = tensor_lookup_.find(tensor_name); found != tensor_lookup_.end()) {
       return *found->second;
@@ -9115,21 +9115,21 @@ class Int8ModelTensorCache {
     reference.dimensions = tensor.dimensions;
     reference.cols = tensor.dimensions[0];
     reference.rows = tensor.dimensions[1];
-    reference.element_count = nexa::gguf::tensor_element_count(tensor.dimensions, tensor.name);
+    reference.element_count = cubulate::gguf::tensor_element_count(tensor.dimensions, tensor.name);
 
-    nexa::gguf::QuantContractRequest request;
+    cubulate::gguf::QuantContractRequest request;
     request.tensor_name = tensor.name;
     request.ggml_type = tensor.ggml_type;
     request.element_count = reference.element_count;
     request.encoded_span_bytes = tensor.logical_size.value_or(tensor.physical_size);
-    const auto contract = nexa::gguf::validate_quant_contract(request);
+    const auto contract = cubulate::gguf::validate_quant_contract(request);
     if (!contract.ok) {
       throw std::runtime_error(context + " quant contract failed: " + contract.error);
     }
 
     const auto data = read_tensor_data(tensor, contract.required_encoded_bytes, read_kind);
     const auto* bytes = reinterpret_cast<const std::uint8_t*>(data.data());
-    const auto cpu_values = nexa::gguf::dequantize_to_f32(
+    const auto cpu_values = cubulate::gguf::dequantize_to_f32(
         tensor.ggml_type, std::span<const std::uint8_t>(bytes, data.size()),
         reference.element_count, checked_size_from_u64(reference.element_count, context));
     if (!cpu_values.ok) {
@@ -9141,7 +9141,7 @@ class Int8ModelTensorCache {
 
     reference.required_encoded_bytes = contract.required_encoded_bytes;
     reference.f32_values = cpu_values.values;
-    reference.packed = nexa::runtime::repack_weights_to_int8_rowwise(
+    reference.packed = cubulate::runtime::repack_weights_to_int8_rowwise(
         reference.f32_values, reference.rows, reference.cols);
     if (read_kind == Int8ModelTensorReadKind::kExecutionInt8Weight) {
       execution_gguf_fallback_tensor_names_.insert(tensor_name);
@@ -9149,7 +9149,7 @@ class Int8ModelTensorCache {
     return reference;
   }
 
-  std::vector<char> read_tensor_data(const nexa::gguf::TensorInfo& tensor,
+  std::vector<char> read_tensor_data(const cubulate::gguf::TensorInfo& tensor,
                                      std::uint64_t required_encoded_bytes,
                                      Int8ModelTensorReadKind read_kind) {
     ++stats_.encoded_tensor_read_count;
@@ -9172,13 +9172,13 @@ class Int8ModelTensorCache {
   }
 
   std::string model_path_;
-  nexa::gguf::ModelInfo info_;
+  cubulate::gguf::ModelInfo info_;
   Int8ModelTensorCacheStats stats_;
   bool forbid_execution_weight_gguf_reads_{false};
   bool persisted_int8_repack_cache_loaded_{false};
   std::string persisted_int8_repack_cache_path_;
   PersistedInt8RepackCacheAttachmentMetadata persisted_int8_repack_cache_metadata_;
-  std::unordered_map<std::string, const nexa::gguf::TensorInfo*> tensor_lookup_;
+  std::unordered_map<std::string, const cubulate::gguf::TensorInfo*> tensor_lookup_;
   std::unordered_set<std::string> persisted_int8_repack_cache_tensor_names_;
   std::unordered_set<std::string> execution_weight_tensor_names_;
   std::unordered_set<std::string> execution_cache_backed_tensor_names_;
@@ -9186,7 +9186,7 @@ class Int8ModelTensorCache {
   std::unordered_map<std::string, Int8RowwiseWeightReference> int8_weight_cache_;
   std::unordered_map<std::string, Int8RowwiseWeightReference> reference_int8_weight_cache_;
   std::unordered_map<std::string, CpuF32TensorReferenceInt8> f32_tensor_cache_;
-  std::unordered_map<std::uint64_t, nexa::runtime::KvCachePlan> kv_plan_cache_;
+  std::unordered_map<std::uint64_t, cubulate::runtime::KvCachePlan> kv_plan_cache_;
 };
 
 void print_int8_model_tensor_cache_json_fields(std::ostream& out,
@@ -9411,7 +9411,7 @@ struct CpuInt8PreviewExecutionTensorSelection {
   std::uint64_t layer_count{};
   std::uint64_t layer_end_exclusive{};
   std::vector<std::string> tensor_names;
-  std::vector<const nexa::gguf::TensorInfo*> tensors;
+  std::vector<const cubulate::gguf::TensorInfo*> tensors;
 };
 
 struct CpuInt8PreviewExecutionTensorSelectionOptions {
@@ -9426,7 +9426,7 @@ struct CudaSessionExecutionTensorSelection {
   std::uint64_t layer_count{};
   std::uint64_t layer_end_exclusive{};
   std::vector<std::string> tensor_names;
-  std::vector<const nexa::gguf::TensorInfo*> tensors;
+  std::vector<const cubulate::gguf::TensorInfo*> tensors;
 };
 
 struct CudaSessionExecutionTensorSelectionOptions {
@@ -9443,14 +9443,14 @@ constexpr std::string_view kPostAttentionNormTensorRole = "post_attention_norm.w
 constexpr std::string_view kPostFfwNormTensorRole = "post_ffw_norm.weight";
 constexpr std::string_view kPostNormTensorRole = "post_norm.weight";
 
-const nexa::gguf::TensorInfo* find_gguf_tensor_if_present(const nexa::gguf::ModelInfo& info,
+const cubulate::gguf::TensorInfo* find_gguf_tensor_if_present(const cubulate::gguf::ModelInfo& info,
                                                           std::string_view tensor_name) {
   const auto found = std::find_if(info.tensors.begin(), info.tensors.end(),
                                   [&](const auto& tensor) { return tensor.name == tensor_name; });
   return found == info.tensors.end() ? nullptr : &*found;
 }
 
-std::string resolve_cpu_output_tensor_name(const nexa::gguf::ModelInfo& info,
+std::string resolve_cpu_output_tensor_name(const cubulate::gguf::ModelInfo& info,
                                            const std::string& requested_output_tensor_name,
                                            const std::string& context) {
   if (requested_output_tensor_name.empty()) {
@@ -9469,8 +9469,8 @@ std::string resolve_cpu_output_tensor_name(const nexa::gguf::ModelInfo& info,
   throw std::runtime_error(context + " missing tensor: " + requested_output_tensor_name);
 }
 
-const nexa::gguf::TensorInfo* find_cpu_output_norm_tensor_info_if_compatible(
-    const nexa::gguf::ModelInfo& info, const Int8RowwiseWeightReference& output) {
+const cubulate::gguf::TensorInfo* find_cpu_output_norm_tensor_info_if_compatible(
+    const cubulate::gguf::ModelInfo& info, const Int8RowwiseWeightReference& output) {
   if (output.tensor_name != kEmbeddingTensorFallbackName) {
     return nullptr;
   }
@@ -9510,7 +9510,7 @@ std::string replace_suffix_or_throw(std::string_view value, std::string_view suf
   return updated;
 }
 
-std::string resolve_cpu_ffn_norm_tensor_name(const nexa::gguf::ModelInfo& info,
+std::string resolve_cpu_ffn_norm_tensor_name(const cubulate::gguf::ModelInfo& info,
                                              const std::string& requested_tensor_name,
                                              const std::string& context) {
   if (requested_tensor_name.empty()) {
@@ -9533,8 +9533,8 @@ std::string resolve_cpu_ffn_norm_tensor_name(const nexa::gguf::ModelInfo& info,
   throw std::runtime_error(context + " missing tensor: " + requested_tensor_name);
 }
 
-const nexa::gguf::TensorInfo* find_cpu_vector_tensor_info_if_compatible(
-    const nexa::gguf::ModelInfo& info, std::string_view tensor_name, std::uint64_t expected_count) {
+const cubulate::gguf::TensorInfo* find_cpu_vector_tensor_info_if_compatible(
+    const cubulate::gguf::ModelInfo& info, std::string_view tensor_name, std::uint64_t expected_count) {
   const auto* tensor_info = find_gguf_tensor_if_present(info, tensor_name);
   if (tensor_info == nullptr) {
     return nullptr;
@@ -9546,9 +9546,9 @@ const nexa::gguf::TensorInfo* find_cpu_vector_tensor_info_if_compatible(
   return tensor_info;
 }
 
-bool is_cpu_qwen35_hybrid_layer(const nexa::gguf::ModelInfo& info, std::uint64_t layer_index) {
+bool is_cpu_qwen35_hybrid_layer(const cubulate::gguf::ModelInfo& info, std::uint64_t layer_index) {
   if (const auto model_spec = lower_cli_model_spec(info); model_spec.has_value()) {
-    return nexa::model::ModelSpecCompatibilityView(*model_spec).is_hybrid_layer(layer_index);
+    return cubulate::model::ModelSpecCompatibilityView(*model_spec).is_hybrid_layer(layer_index);
   }
   if (metadata_summary_value(info, "general.architecture") != "qwen35") {
     return false;
@@ -9566,10 +9566,10 @@ struct CpuQwen35HybridMetadata {
 };
 
 CpuQwen35HybridMetadata resolve_cpu_qwen35_hybrid_metadata(
-    const nexa::gguf::ModelInfo& info, std::uint64_t layer_index, const std::string& context) {
+    const cubulate::gguf::ModelInfo& info, std::uint64_t layer_index, const std::string& context) {
   CpuQwen35HybridMetadata metadata;
   if (const auto model_spec = lower_cli_model_spec(info); model_spec.has_value()) {
-    const auto layer = nexa::model::ModelSpecCompatibilityView(*model_spec).layer(layer_index);
+    const auto layer = cubulate::model::ModelSpecCompatibilityView(*model_spec).layer(layer_index);
     metadata.conv_kernel = layer.state_dimension("conv", 2);
     metadata.state_size = layer.state_dimension("recurrent", 2);
     metadata.group_count = layer.state_dimension("recurrent", 1);
@@ -9658,10 +9658,10 @@ Int8RepackCacheArtifact build_int8_repack_cache_artifact_from_selected_tensors(
 std::vector<std::string> missing_int8_repack_cache_tensor_names(
     const Int8RepackCacheArtifact& artifact, std::span<const std::string> required_tensor_names);
 CpuInt8PreviewExecutionTensorSelection resolve_cpu_int8_preview_execution_tensor_selection(
-    const nexa::gguf::ModelInfo& info, int argc, char** argv,
+    const cubulate::gguf::ModelInfo& info, int argc, char** argv,
     const CpuInt8PreviewExecutionTensorSelectionOptions& options);
 CudaSessionExecutionTensorSelection resolve_cuda_session_execution_tensor_selection(
-    const nexa::gguf::ModelInfo& info, int argc, char** argv,
+    const cubulate::gguf::ModelInfo& info, int argc, char** argv,
     const CudaSessionExecutionTensorSelectionOptions& options);
 void write_int8_repack_cache_artifact(const std::filesystem::path& path,
                                       const Int8RepackCacheArtifact& artifact);
@@ -9689,15 +9689,15 @@ struct Int8RepackCacheProbeResult {
 };
 
 std::string validate_int8_repack_cache_attach_compatibility(const Int8RepackCacheArtifact& artifact,
-                                                            const nexa::gguf::ModelInfo& info,
+                                                            const cubulate::gguf::ModelInfo& info,
                                                             const std::string& model_path);
 
 Int8RepackCacheProbeResult probe_int8_repack_cache_attach_compatibility(
-    const std::filesystem::path& cache_path, const nexa::gguf::ModelInfo& info,
+    const std::filesystem::path& cache_path, const cubulate::gguf::ModelInfo& info,
     const std::string& model_path);
 
 Int8RepackCacheEnsureResult ensure_int8_repack_cache_exists_for_model(
-    const std::filesystem::path& cache_path, const nexa::gguf::ModelInfo& info,
+    const std::filesystem::path& cache_path, const cubulate::gguf::ModelInfo& info,
     const std::string& model_path, const std::string& context, bool rebuild_if_incompatible,
     const CpuInt8PreviewExecutionTensorSelection* cpu_int8_preview_tensor_selection = nullptr,
     const CudaSessionExecutionTensorSelection* cuda_session_tensor_selection = nullptr);
@@ -9848,11 +9848,11 @@ RunInt8RepackCacheRequest prepare_run_int8_repack_cache_request(
 
 #if defined(CUBULATE_ENABLE_CUDA)
 void populate_cuda_model_load_int8_repack_cache_attachment_metadata(
-    nexa::runtime::CudaModelLoadOptions& options, const std::filesystem::path& cache_path,
-    const nexa::gguf::ModelInfo& info, const std::string& model_path);
+    cubulate::runtime::CudaModelLoadOptions& options, const std::filesystem::path& cache_path,
+    const cubulate::gguf::ModelInfo& info, const std::string& model_path);
 
 void print_cuda_model_load_int8_repack_cache_json_fields(
-    std::ostream& out, const nexa::runtime::CudaModelLoadOptions& options,
+    std::ostream& out, const cubulate::runtime::CudaModelLoadOptions& options,
     std::string_view indent = "  ") {
   const auto& metadata = options.int8_repack_cache_metadata;
   out << indent << "\"require_no_execution_gguf_read\": "
@@ -9935,7 +9935,7 @@ void print_cuda_model_load_int8_repack_cache_json_fields(
 }
 
 void print_cuda_w6_precision_policy_json_fields(
-    std::ostream& out, const nexa::runtime::CudaModelLoadOptions& options,
+    std::ostream& out, const cubulate::runtime::CudaModelLoadOptions& options,
     std::string_view indent = "  ") {
   const bool active = options.int8_weight_bits == 6;
   out << indent << "\"cuda_w6_policy_active\": " << (active ? "true" : "false") << ",\n";
@@ -9977,7 +9977,7 @@ void print_cuda_w6_precision_policy_json_fields(
 }
 
 void print_cuda_model_load_int8_repack_cache_text_fields(
-    std::ostream& out, const nexa::runtime::CudaModelLoadOptions& options) {
+    std::ostream& out, const cubulate::runtime::CudaModelLoadOptions& options) {
   const auto& metadata = options.int8_repack_cache_metadata;
   out << "require_no_execution_gguf_read: "
       << (options.require_no_execution_gguf_read ? "true" : "false") << "\n";
@@ -10088,8 +10088,8 @@ struct Int8GreedyDecodeStepReport {
 };
 
 struct CpuGeneratedDecodePreview {
-  nexa::tokenizer::DecodedText raw_tokens;
-  nexa::tokenizer::DecodedText rendered_text;
+  cubulate::tokenizer::DecodedText raw_tokens;
+  cubulate::tokenizer::DecodedText rendered_text;
   bool ready{};
   std::string error;
 };
@@ -10222,13 +10222,13 @@ std::vector<std::int64_t> trim_stop_token_sequence_suffix(
 }
 
 CpuGeneratedDecodePreview build_cpu_generated_decode_preview(
-    const nexa::gguf::TokenizerInfo& tokenizer,
+    const cubulate::gguf::TokenizerInfo& tokenizer,
     const std::vector<std::int64_t>& generated_token_ids, const std::string& stop_reason,
     const std::vector<std::int64_t>& stop_token_sequence) {
   CpuGeneratedDecodePreview preview;
   try {
-    preview.raw_tokens = nexa::tokenizer::preliminary_decode(tokenizer, generated_token_ids);
-    preview.rendered_text = nexa::tokenizer::preliminary_decode(
+    preview.raw_tokens = cubulate::tokenizer::preliminary_decode(tokenizer, generated_token_ids);
+    preview.rendered_text = cubulate::tokenizer::preliminary_decode(
         tokenizer,
         trim_stop_token_sequence_suffix(generated_token_ids, stop_reason, stop_token_sequence));
     preview.ready = true;
@@ -10303,12 +10303,12 @@ std::vector<float> add_reference_cpu(const std::vector<float>& left,
 
   const auto ffn_norm_hidden_f32 =
       rms_norm_reference_cpu(residual_hidden_f32, ffn_norm.values, epsilon);
-  const auto ffn_norm_i8 = nexa::runtime::quantize_activation_to_int8(ffn_norm_hidden_f32);
-  const auto gate_result = nexa::runtime::matvec_int8_rowwise(gate.packed, ffn_norm_i8, gate.rows);
-  const auto up_result = nexa::runtime::matvec_int8_rowwise(up.packed, ffn_norm_i8, up.rows);
+  const auto ffn_norm_i8 = cubulate::runtime::quantize_activation_to_int8(ffn_norm_hidden_f32);
+  const auto gate_result = cubulate::runtime::matvec_int8_rowwise(gate.packed, ffn_norm_i8, gate.rows);
+  const auto up_result = cubulate::runtime::matvec_int8_rowwise(up.packed, ffn_norm_i8, up.rows);
   const auto fused_f32 = silu_gate_reference_cpu(gate_result.output, up_result.output);
-  const auto fused_i8 = nexa::runtime::quantize_activation_to_int8(fused_f32);
-  const auto down_result = nexa::runtime::matvec_int8_rowwise(down.packed, fused_i8, down.rows);
+  const auto fused_i8 = cubulate::runtime::quantize_activation_to_int8(fused_f32);
+  const auto down_result = cubulate::runtime::matvec_int8_rowwise(down.packed, fused_i8, down.rows);
   return add_reference_cpu(residual_hidden_f32, down_result.output);
 }
 
@@ -10327,8 +10327,8 @@ std::vector<float> add_reference_cpu(const std::vector<float>& left,
     }
     logits_hidden = rms_norm_reference_cpu(logits_hidden, output_norm->values, epsilon);
   }
-  const auto logits_hidden_i8 = nexa::runtime::quantize_activation_to_int8(logits_hidden);
-  return nexa::runtime::matvec_int8_rowwise(output_ref.packed, logits_hidden_i8, logits_limit)
+  const auto logits_hidden_i8 = cubulate::runtime::quantize_activation_to_int8(logits_hidden);
+  return cubulate::runtime::matvec_int8_rowwise(output_ref.packed, logits_hidden_i8, logits_limit)
       .output;
 }
 
@@ -10377,15 +10377,15 @@ Int8StandardBlockSequenceResult run_int8_standard_block_sequence_cpu(
     }
 
     Int8StandardBlockStepSnapshot step;
-    const auto embedding_hidden_f32 = nexa::runtime::extract_row_from_int8_rowwise(
+    const auto embedding_hidden_f32 = cubulate::runtime::extract_row_from_int8_rowwise(
         embedding.packed, static_cast<std::uint64_t>(token_id));
     const auto attention_norm_hidden_f32 =
         rms_norm_reference_cpu(embedding_hidden_f32, attention_norm.values, epsilon);
     const auto attention_norm_i8 =
-        nexa::runtime::quantize_activation_to_int8(attention_norm_hidden_f32);
-    const auto q_result = nexa::runtime::matvec_int8_rowwise(q.packed, attention_norm_i8, q.rows);
-    const auto k_result = nexa::runtime::matvec_int8_rowwise(k.packed, attention_norm_i8, k.rows);
-    const auto v_result = nexa::runtime::matvec_int8_rowwise(v.packed, attention_norm_i8, v.rows);
+        cubulate::runtime::quantize_activation_to_int8(attention_norm_hidden_f32);
+    const auto q_result = cubulate::runtime::matvec_int8_rowwise(q.packed, attention_norm_i8, q.rows);
+    const auto k_result = cubulate::runtime::matvec_int8_rowwise(k.packed, attention_norm_i8, k.rows);
+    const auto v_result = cubulate::runtime::matvec_int8_rowwise(v.packed, attention_norm_i8, v.rows);
 
     result.key_cache.insert(result.key_cache.end(), k_result.output.begin(), k_result.output.end());
     result.value_cache.insert(result.value_cache.end(), v_result.output.begin(),
@@ -10402,20 +10402,20 @@ Int8StandardBlockSequenceResult run_int8_standard_block_sequence_cpu(
     step.attention_context =
         attention_values_reference_cpu(step.attention_weights, result.value_cache, head_dim,
                                        head_count, kv_head_count, visible_context_length);
-    const auto context_i8 = nexa::runtime::quantize_activation_to_int8(step.attention_context);
-    const auto attention_output_result = nexa::runtime::matvec_int8_rowwise(
+    const auto context_i8 = cubulate::runtime::quantize_activation_to_int8(step.attention_context);
+    const auto attention_output_result = cubulate::runtime::matvec_int8_rowwise(
         attention_output.packed, context_i8, attention_output.rows);
     step.attention_output = attention_output_result.output;
     step.attention_residual = add_reference_cpu(embedding_hidden_f32, step.attention_output);
     const auto ffn_norm_hidden_f32 =
         rms_norm_reference_cpu(step.attention_residual, ffn_norm.values, epsilon);
-    const auto ffn_norm_i8 = nexa::runtime::quantize_activation_to_int8(ffn_norm_hidden_f32);
+    const auto ffn_norm_i8 = cubulate::runtime::quantize_activation_to_int8(ffn_norm_hidden_f32);
     const auto gate_result =
-        nexa::runtime::matvec_int8_rowwise(gate.packed, ffn_norm_i8, gate.rows);
-    const auto up_result = nexa::runtime::matvec_int8_rowwise(up.packed, ffn_norm_i8, up.rows);
+        cubulate::runtime::matvec_int8_rowwise(gate.packed, ffn_norm_i8, gate.rows);
+    const auto up_result = cubulate::runtime::matvec_int8_rowwise(up.packed, ffn_norm_i8, up.rows);
     const auto fused_f32 = silu_gate_reference_cpu(gate_result.output, up_result.output);
-    const auto fused_i8 = nexa::runtime::quantize_activation_to_int8(fused_f32);
-    const auto down_result = nexa::runtime::matvec_int8_rowwise(down.packed, fused_i8, down.rows);
+    const auto fused_i8 = cubulate::runtime::quantize_activation_to_int8(fused_f32);
+    const auto down_result = cubulate::runtime::matvec_int8_rowwise(down.packed, fused_i8, down.rows);
     step.final_hidden = add_reference_cpu(step.attention_residual, down_result.output);
     auto logits_hidden = step.final_hidden;
     if (output_norm != nullptr) {
@@ -10424,9 +10424,9 @@ Int8StandardBlockSequenceResult run_int8_standard_block_sequence_cpu(
       }
       logits_hidden = rms_norm_reference_cpu(logits_hidden, output_norm->values, epsilon);
     }
-    const auto final_hidden_i8 = nexa::runtime::quantize_activation_to_int8(logits_hidden);
+    const auto final_hidden_i8 = cubulate::runtime::quantize_activation_to_int8(logits_hidden);
     step.logits =
-        nexa::runtime::matvec_int8_rowwise(output.packed, final_hidden_i8, logits_limit).output;
+        cubulate::runtime::matvec_int8_rowwise(output.packed, final_hidden_i8, logits_limit).output;
     result.steps.push_back(std::move(step));
   }
 
@@ -11066,10 +11066,10 @@ Int8StandardBlockStepSnapshot compute_int8_standard_block_step_from_hidden_cpu(
   const auto attention_norm_hidden_f32 =
       rms_norm_reference_cpu(input_hidden_f32, attention_norm.values, epsilon);
   const auto attention_norm_i8 =
-      nexa::runtime::quantize_activation_to_int8(attention_norm_hidden_f32);
-  const auto q_result = nexa::runtime::matvec_int8_rowwise(q.packed, attention_norm_i8, q.rows);
-  auto k_result = nexa::runtime::matvec_int8_rowwise(k.packed, attention_norm_i8, k.rows);
-  const auto v_result = nexa::runtime::matvec_int8_rowwise(v.packed, attention_norm_i8, v.rows);
+      cubulate::runtime::quantize_activation_to_int8(attention_norm_hidden_f32);
+  const auto q_result = cubulate::runtime::matvec_int8_rowwise(q.packed, attention_norm_i8, q.rows);
+  auto k_result = cubulate::runtime::matvec_int8_rowwise(k.packed, attention_norm_i8, k.rows);
+  const auto v_result = cubulate::runtime::matvec_int8_rowwise(v.packed, attention_norm_i8, v.rows);
   const auto q_effective_size = checked_size_from_u64(
       checked_multiply_u64(head_dim, head_count, context_prefix + " Q effective size"),
       context_prefix + " Q effective size");
@@ -11113,19 +11113,19 @@ Int8StandardBlockStepSnapshot compute_int8_standard_block_step_from_hidden_cpu(
         multiply_reference_cpu(step.attention_context, sigmoid_reference_cpu(q_gate_values),
                                context_prefix + " packed Q gate");
   }
-  const auto context_i8 = nexa::runtime::quantize_activation_to_int8(step.attention_context);
+  const auto context_i8 = cubulate::runtime::quantize_activation_to_int8(step.attention_context);
   step.attention_output =
-      nexa::runtime::matvec_int8_rowwise(attention_output.packed, context_i8, attention_output.rows)
+      cubulate::runtime::matvec_int8_rowwise(attention_output.packed, context_i8, attention_output.rows)
           .output;
   step.attention_residual = add_reference_cpu(input_hidden_f32, step.attention_output);
   const auto ffn_norm_hidden_f32 =
       rms_norm_reference_cpu(step.attention_residual, ffn_norm.values, epsilon);
-  const auto ffn_norm_i8 = nexa::runtime::quantize_activation_to_int8(ffn_norm_hidden_f32);
-  const auto gate_result = nexa::runtime::matvec_int8_rowwise(gate.packed, ffn_norm_i8, gate.rows);
-  const auto up_result = nexa::runtime::matvec_int8_rowwise(up.packed, ffn_norm_i8, up.rows);
+  const auto ffn_norm_i8 = cubulate::runtime::quantize_activation_to_int8(ffn_norm_hidden_f32);
+  const auto gate_result = cubulate::runtime::matvec_int8_rowwise(gate.packed, ffn_norm_i8, gate.rows);
+  const auto up_result = cubulate::runtime::matvec_int8_rowwise(up.packed, ffn_norm_i8, up.rows);
   const auto fused_f32 = silu_gate_reference_cpu(gate_result.output, up_result.output);
-  const auto fused_i8 = nexa::runtime::quantize_activation_to_int8(fused_f32);
-  const auto down_result = nexa::runtime::matvec_int8_rowwise(down.packed, fused_i8, down.rows);
+  const auto fused_i8 = cubulate::runtime::quantize_activation_to_int8(fused_f32);
+  const auto down_result = cubulate::runtime::matvec_int8_rowwise(down.packed, fused_i8, down.rows);
   step.final_hidden = add_reference_cpu(step.attention_residual, down_result.output);
   return step;
 }
@@ -11310,16 +11310,16 @@ Int8StandardBlockStepSnapshot compute_int8_qwen35_hybrid_step_from_hidden_cpu(
   const auto attention_norm_hidden_f32 =
       rms_norm_reference_cpu(input_hidden_f32, attention_norm.values, epsilon);
   const auto attention_norm_i8 =
-      nexa::runtime::quantize_activation_to_int8(attention_norm_hidden_f32);
+      cubulate::runtime::quantize_activation_to_int8(attention_norm_hidden_f32);
   const auto qkv_mixed =
-      nexa::runtime::matvec_int8_rowwise(qkv.packed, attention_norm_i8, qkv.rows).output;
+      cubulate::runtime::matvec_int8_rowwise(qkv.packed, attention_norm_i8, qkv.rows).output;
   const auto z =
-      nexa::runtime::matvec_int8_rowwise(attn_gate.packed, attention_norm_i8, attn_gate.rows)
+      cubulate::runtime::matvec_int8_rowwise(attn_gate.packed, attention_norm_i8, attn_gate.rows)
           .output;
   const auto beta_pre =
-      nexa::runtime::matvec_int8_rowwise(ssm_beta.packed, attention_norm_i8, ssm_beta.rows).output;
+      cubulate::runtime::matvec_int8_rowwise(ssm_beta.packed, attention_norm_i8, ssm_beta.rows).output;
   const auto alpha_pre =
-      nexa::runtime::matvec_int8_rowwise(ssm_alpha.packed, attention_norm_i8, ssm_alpha.rows)
+      cubulate::runtime::matvec_int8_rowwise(ssm_alpha.packed, attention_norm_i8, ssm_alpha.rows)
           .output;
   auto alpha = add_reference_cpu(alpha_pre, ssm_dt_bias.values);
   alpha = softplus_reference_cpu(alpha);
@@ -11358,18 +11358,18 @@ Int8StandardBlockStepSnapshot compute_int8_qwen35_hybrid_step_from_hidden_cpu(
                                       epsilon, context_prefix + " qwen35 hybrid output norm");
   output_n = multiply_reference_cpu(output_n, silu_reference_cpu(z),
                                     context_prefix + " qwen35 hybrid gate");
-  const auto output_i8 = nexa::runtime::quantize_activation_to_int8(output_n);
+  const auto output_i8 = cubulate::runtime::quantize_activation_to_int8(output_n);
   step.attention_output =
-      nexa::runtime::matvec_int8_rowwise(ssm_out.packed, output_i8, ssm_out.rows).output;
+      cubulate::runtime::matvec_int8_rowwise(ssm_out.packed, output_i8, ssm_out.rows).output;
   step.attention_residual = add_reference_cpu(input_hidden_f32, step.attention_output);
   const auto ffn_norm_hidden_f32 =
       rms_norm_reference_cpu(step.attention_residual, ffn_norm.values, epsilon);
-  const auto ffn_norm_i8 = nexa::runtime::quantize_activation_to_int8(ffn_norm_hidden_f32);
-  const auto gate_result = nexa::runtime::matvec_int8_rowwise(gate.packed, ffn_norm_i8, gate.rows);
-  const auto up_result = nexa::runtime::matvec_int8_rowwise(up.packed, ffn_norm_i8, up.rows);
+  const auto ffn_norm_i8 = cubulate::runtime::quantize_activation_to_int8(ffn_norm_hidden_f32);
+  const auto gate_result = cubulate::runtime::matvec_int8_rowwise(gate.packed, ffn_norm_i8, gate.rows);
+  const auto up_result = cubulate::runtime::matvec_int8_rowwise(up.packed, ffn_norm_i8, up.rows);
   const auto fused_f32 = silu_gate_reference_cpu(gate_result.output, up_result.output);
-  const auto fused_i8 = nexa::runtime::quantize_activation_to_int8(fused_f32);
-  const auto down_result = nexa::runtime::matvec_int8_rowwise(down.packed, fused_i8, down.rows);
+  const auto fused_i8 = cubulate::runtime::quantize_activation_to_int8(fused_f32);
+  const auto down_result = cubulate::runtime::matvec_int8_rowwise(down.packed, fused_i8, down.rows);
   step.final_hidden = add_reference_cpu(step.attention_residual, down_result.output);
   return step;
 }
@@ -11629,7 +11629,7 @@ CpuInt8PreviewSequenceResult run_cpu_int8_preview_layer_sequence(
       throw std::runtime_error(context_prefix + " token id is outside embedding rows");
     }
 
-    auto int8_hidden = nexa::runtime::extract_row_from_int8_rowwise(
+    auto int8_hidden = cubulate::runtime::extract_row_from_int8_rowwise(
         embedding.packed, static_cast<std::uint64_t>(token_id));
     std::vector<float> f32_hidden;
     if (reference_parity_enabled) {
@@ -11739,9 +11739,9 @@ CpuInt8PreviewSequenceResult run_cpu_int8_preview_layer_sequence(
       }
       logits_hidden = rms_norm_reference_cpu(logits_hidden, output_norm->values, epsilon);
     }
-    const auto final_hidden_i8 = nexa::runtime::quantize_activation_to_int8(logits_hidden);
+    const auto final_hidden_i8 = cubulate::runtime::quantize_activation_to_int8(logits_hidden);
     step.logits =
-        nexa::runtime::matvec_int8_rowwise(output.packed, final_hidden_i8, logits_limit).output;
+        cubulate::runtime::matvec_int8_rowwise(output.packed, final_hidden_i8, logits_limit).output;
     if (reference_parity_enabled) {
       auto logits_hidden_ref = f32_hidden;
       if (output_norm != nullptr) {
@@ -11799,8 +11799,8 @@ std::uint64_t sum_cpu_int8_preview_cache_value_count(
 }
 
 CpuInt8PreviewLayerBindings build_cpu_int8_preview_layer_bindings(
-    Int8ModelTensorCache& model_cache, const nexa::gguf::ModelInfo& info,
-    const nexa::runtime::KvCachePlan& kv_plan, const Int8RowwiseWeightReference& embedding,
+    Int8ModelTensorCache& model_cache, const cubulate::gguf::ModelInfo& info,
+    const cubulate::runtime::KvCachePlan& kv_plan, const Int8RowwiseWeightReference& embedding,
     std::uint64_t layer_index, bool reference_parity_enabled, bool score_scale_override, int argc,
     char** argv, bool allow_tensor_overrides) {
   const auto tensor_prefix = "blk." + std::to_string(layer_index) + ".";
@@ -12061,12 +12061,12 @@ int int8_embedding_logits_smoke_command(int argc, char** argv) {
     throw std::runtime_error("int8-embedding-logits-smoke hidden size mismatch");
   }
 
-  const auto hidden_f32 = nexa::runtime::extract_row_from_int8_rowwise(embedding.packed, token_id);
+  const auto hidden_f32 = cubulate::runtime::extract_row_from_int8_rowwise(embedding.packed, token_id);
   const auto hidden_ref = extract_row_reference_cpu(embedding_ref.f32_values, embedding_ref.rows,
                                                     embedding_ref.cols, token_id);
-  const auto hidden_i8 = nexa::runtime::quantize_activation_to_int8(hidden_f32);
+  const auto hidden_i8 = cubulate::runtime::quantize_activation_to_int8(hidden_f32);
   const auto int8_logits =
-      nexa::runtime::matvec_int8_rowwise(output.packed, hidden_i8, logits_limit);
+      cubulate::runtime::matvec_int8_rowwise(output.packed, hidden_i8, logits_limit);
   const auto f32_logits = matvec_reference(output_ref.f32_values, output_ref.rows, output_ref.cols,
                                            hidden_ref, logits_limit);
 
@@ -12082,7 +12082,7 @@ int int8_embedding_logits_smoke_command(int argc, char** argv) {
 
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"source\": \"cpu_reference\",\n";
   std::cout << "  \"operation\": \"int8_embedding_logits_smoke\",\n";
   std::cout << "  \"execution_format\": \"" << json_escape(output.packed.format) << "\",\n";
@@ -12090,12 +12090,12 @@ int int8_embedding_logits_smoke_command(int argc, char** argv) {
   std::cout << "  \"file\": \"" << json_escape(std::filesystem::path(argv[2]).string()) << "\",\n";
   std::cout << "  \"embedding_tensor_name\": \"" << json_escape(embedding.tensor_name) << "\",\n";
   std::cout << "  \"embedding_type\": \""
-            << json_escape(nexa::gguf::ggml_type_name(embedding.ggml_type)) << "\",\n";
+            << json_escape(cubulate::gguf::ggml_type_name(embedding.ggml_type)) << "\",\n";
   std::cout << "  \"embedding_dimensions\": ";
   print_dimensions_json(embedding.dimensions);
   std::cout << ",\n";
   std::cout << "  \"output_tensor_name\": \"" << json_escape(output.tensor_name) << "\",\n";
-  std::cout << "  \"output_type\": \"" << json_escape(nexa::gguf::ggml_type_name(output.ggml_type))
+  std::cout << "  \"output_type\": \"" << json_escape(cubulate::gguf::ggml_type_name(output.ggml_type))
             << "\",\n";
   std::cout << "  \"output_dimensions\": ";
   print_dimensions_json(output.dimensions);
@@ -12133,7 +12133,7 @@ int int8_session_token_ffn_logits_smoke_command(int argc, char** argv) {
   if (prompt.empty()) {
     throw std::runtime_error("int8-session-token-ffn-logits-smoke requires --prompt <prompt>");
   }
-  nexa::tokenizer::EncodeOptions encode_options;
+  cubulate::tokenizer::EncodeOptions encode_options;
   encode_options.add_bos = has_flag(argc, argv, "--add-bos");
   encode_options.add_eos = has_flag(argc, argv, "--add-eos");
 
@@ -12186,7 +12186,7 @@ int int8_session_token_ffn_logits_smoke_command(int argc, char** argv) {
   Int8ModelTensorCache model_cache(argv[2]);
   attach_requested_int8_repack_cache(model_cache, argc, argv);
   const auto& info = model_cache.info();
-  const auto encoded = nexa::tokenizer::preliminary_encode(info.tokenizer, prompt, encode_options);
+  const auto encoded = cubulate::tokenizer::preliminary_encode(info.tokenizer, prompt, encode_options);
   if (prompt_token_index >= encoded.token_ids.size()) {
     throw std::runtime_error(
         "int8-session-token-ffn-logits-smoke prompt token index is out of range");
@@ -12240,21 +12240,21 @@ int int8_session_token_ffn_logits_smoke_command(int argc, char** argv) {
   }
 
   std::vector<float> residual_f32;
-  nexa::runtime::Int8ActivationVector residual_i8;
-  nexa::runtime::Int8MatvecResult logits_result;
+  cubulate::runtime::Int8ActivationVector residual_i8;
+  cubulate::runtime::Int8MatvecResult logits_result;
   for (std::size_t iteration = 0; iteration < repeat; ++iteration) {
-    const auto embedding_hidden_f32 = nexa::runtime::extract_row_from_int8_rowwise(
+    const auto embedding_hidden_f32 = cubulate::runtime::extract_row_from_int8_rowwise(
         embedding.packed, static_cast<std::uint64_t>(prompt_token_id));
     const auto norm_hidden_f32 = rms_norm_reference_cpu(embedding_hidden_f32, norm.values, epsilon);
-    const auto norm_i8 = nexa::runtime::quantize_activation_to_int8(norm_hidden_f32);
-    const auto gate_result = nexa::runtime::matvec_int8_rowwise(gate.packed, norm_i8, gate.rows);
-    const auto up_result = nexa::runtime::matvec_int8_rowwise(up.packed, norm_i8, up.rows);
+    const auto norm_i8 = cubulate::runtime::quantize_activation_to_int8(norm_hidden_f32);
+    const auto gate_result = cubulate::runtime::matvec_int8_rowwise(gate.packed, norm_i8, gate.rows);
+    const auto up_result = cubulate::runtime::matvec_int8_rowwise(up.packed, norm_i8, up.rows);
     const auto fused_f32 = silu_gate_reference_cpu(gate_result.output, up_result.output);
-    const auto fused_i8 = nexa::runtime::quantize_activation_to_int8(fused_f32);
-    const auto down_result = nexa::runtime::matvec_int8_rowwise(down.packed, fused_i8, down.rows);
+    const auto fused_i8 = cubulate::runtime::quantize_activation_to_int8(fused_f32);
+    const auto down_result = cubulate::runtime::matvec_int8_rowwise(down.packed, fused_i8, down.rows);
     residual_f32 = add_reference_cpu(embedding_hidden_f32, down_result.output);
-    residual_i8 = nexa::runtime::quantize_activation_to_int8(residual_f32);
-    logits_result = nexa::runtime::matvec_int8_rowwise(output.packed, residual_i8, logits_limit);
+    residual_i8 = cubulate::runtime::quantize_activation_to_int8(residual_f32);
+    logits_result = cubulate::runtime::matvec_int8_rowwise(output.packed, residual_i8, logits_limit);
   }
 
   const auto embedding_hidden_ref =
@@ -12299,7 +12299,7 @@ int int8_session_token_ffn_logits_smoke_command(int argc, char** argv) {
 
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"source\": \"cpu_reference\",\n";
   std::cout << "  \"operation\": \"int8_session_token_ffn_logits_smoke\",\n";
   std::cout << "  \"execution_format\": \"" << json_escape(output.packed.format) << "\",\n";
@@ -12316,7 +12316,7 @@ int int8_session_token_ffn_logits_smoke_command(int argc, char** argv) {
   std::cout << "  \"encoding_preliminary\": " << (encoded.preliminary ? "true" : "false") << ",\n";
   std::cout << "  \"embedding_tensor_name\": \"" << json_escape(embedding.tensor_name) << "\",\n";
   std::cout << "  \"embedding_type\": \""
-            << json_escape(nexa::gguf::ggml_type_name(embedding.ggml_type)) << "\",\n";
+            << json_escape(cubulate::gguf::ggml_type_name(embedding.ggml_type)) << "\",\n";
   std::cout << "  \"embedding_dimensions\": ";
   print_dimensions_json(embedding.dimensions);
   std::cout << ",\n";
@@ -12325,7 +12325,7 @@ int int8_session_token_ffn_logits_smoke_command(int argc, char** argv) {
   std::cout << "  \"up_tensor_name\": \"" << json_escape(up.tensor_name) << "\",\n";
   std::cout << "  \"down_tensor_name\": \"" << json_escape(down.tensor_name) << "\",\n";
   std::cout << "  \"output_tensor_name\": \"" << json_escape(output.tensor_name) << "\",\n";
-  std::cout << "  \"output_type\": \"" << json_escape(nexa::gguf::ggml_type_name(output.ggml_type))
+  std::cout << "  \"output_type\": \"" << json_escape(cubulate::gguf::ggml_type_name(output.ggml_type))
             << "\",\n";
   std::cout << "  \"output_dimensions\": ";
   print_dimensions_json(output.dimensions);
@@ -12372,7 +12372,7 @@ int int8_session_token_standard_block_logits_smoke_command(int argc, char** argv
     throw std::runtime_error(
         "int8-session-token-standard-block-logits-smoke requires --prompt <prompt>");
   }
-  nexa::tokenizer::EncodeOptions encode_options;
+  cubulate::tokenizer::EncodeOptions encode_options;
   encode_options.add_bos = has_flag(argc, argv, "--add-bos");
   encode_options.add_eos = has_flag(argc, argv, "--add-eos");
 
@@ -12435,7 +12435,7 @@ int int8_session_token_standard_block_logits_smoke_command(int argc, char** argv
   Int8ModelTensorCache model_cache(argv[2]);
   attach_requested_int8_repack_cache(model_cache, argc, argv);
   const auto& info = model_cache.info();
-  const auto encoded = nexa::tokenizer::preliminary_encode(info.tokenizer, prompt, encode_options);
+  const auto encoded = cubulate::tokenizer::preliminary_encode(info.tokenizer, prompt, encode_options);
   if (prompt_token_index >= encoded.token_ids.size()) {
     throw std::runtime_error(
         "int8-session-token-standard-block-logits-smoke prompt token index is out of range");
@@ -12561,7 +12561,7 @@ int int8_session_token_standard_block_logits_smoke_command(int argc, char** argv
   std::vector<float> final_hidden_f32;
   std::vector<float> attention_scores_for_report;
   std::vector<float> attention_weights_for_report;
-  nexa::runtime::Int8MatvecResult logits_result;
+  cubulate::runtime::Int8MatvecResult logits_result;
   for (std::size_t iteration = 0; iteration < repeat; ++iteration) {
     std::vector<float> key_cache;
     std::vector<float> value_cache;
@@ -12579,15 +12579,15 @@ int int8_session_token_standard_block_logits_smoke_command(int argc, char** argv
             "rows");
       }
 
-      const auto embedding_hidden_f32 = nexa::runtime::extract_row_from_int8_rowwise(
+      const auto embedding_hidden_f32 = cubulate::runtime::extract_row_from_int8_rowwise(
           embedding.packed, static_cast<std::uint64_t>(token_id));
       const auto attention_norm_hidden_f32 =
           rms_norm_reference_cpu(embedding_hidden_f32, attention_norm.values, epsilon);
       const auto attention_norm_i8 =
-          nexa::runtime::quantize_activation_to_int8(attention_norm_hidden_f32);
-      const auto q_result = nexa::runtime::matvec_int8_rowwise(q.packed, attention_norm_i8, q.rows);
-      const auto k_result = nexa::runtime::matvec_int8_rowwise(k.packed, attention_norm_i8, k.rows);
-      const auto v_result = nexa::runtime::matvec_int8_rowwise(v.packed, attention_norm_i8, v.rows);
+          cubulate::runtime::quantize_activation_to_int8(attention_norm_hidden_f32);
+      const auto q_result = cubulate::runtime::matvec_int8_rowwise(q.packed, attention_norm_i8, q.rows);
+      const auto k_result = cubulate::runtime::matvec_int8_rowwise(k.packed, attention_norm_i8, k.rows);
+      const auto v_result = cubulate::runtime::matvec_int8_rowwise(v.packed, attention_norm_i8, v.rows);
 
       key_cache.insert(key_cache.end(), k_result.output.begin(), k_result.output.end());
       value_cache.insert(value_cache.end(), v_result.output.begin(), v_result.output.end());
@@ -12603,24 +12603,24 @@ int int8_session_token_standard_block_logits_smoke_command(int argc, char** argv
       attention_weights_for_report = weights;
       const auto context = attention_values_reference_cpu(
           weights, value_cache, head_dim, head_count, kv_head_count, visible_context_length);
-      const auto context_i8 = nexa::runtime::quantize_activation_to_int8(context);
-      const auto attention_output_result = nexa::runtime::matvec_int8_rowwise(
+      const auto context_i8 = cubulate::runtime::quantize_activation_to_int8(context);
+      const auto attention_output_result = cubulate::runtime::matvec_int8_rowwise(
           attention_output.packed, context_i8, attention_output.rows);
       const auto attention_residual_f32 =
           add_reference_cpu(embedding_hidden_f32, attention_output_result.output);
       const auto ffn_norm_hidden_f32 =
           rms_norm_reference_cpu(attention_residual_f32, ffn_norm.values, epsilon);
-      const auto ffn_norm_i8 = nexa::runtime::quantize_activation_to_int8(ffn_norm_hidden_f32);
+      const auto ffn_norm_i8 = cubulate::runtime::quantize_activation_to_int8(ffn_norm_hidden_f32);
       const auto gate_result =
-          nexa::runtime::matvec_int8_rowwise(gate.packed, ffn_norm_i8, gate.rows);
-      const auto up_result = nexa::runtime::matvec_int8_rowwise(up.packed, ffn_norm_i8, up.rows);
+          cubulate::runtime::matvec_int8_rowwise(gate.packed, ffn_norm_i8, gate.rows);
+      const auto up_result = cubulate::runtime::matvec_int8_rowwise(up.packed, ffn_norm_i8, up.rows);
       const auto fused_f32 = silu_gate_reference_cpu(gate_result.output, up_result.output);
-      const auto fused_i8 = nexa::runtime::quantize_activation_to_int8(fused_f32);
-      const auto down_result = nexa::runtime::matvec_int8_rowwise(down.packed, fused_i8, down.rows);
+      const auto fused_i8 = cubulate::runtime::quantize_activation_to_int8(fused_f32);
+      const auto down_result = cubulate::runtime::matvec_int8_rowwise(down.packed, fused_i8, down.rows);
       final_hidden_f32 = add_reference_cpu(attention_residual_f32, down_result.output);
-      const auto final_hidden_i8 = nexa::runtime::quantize_activation_to_int8(final_hidden_f32);
+      const auto final_hidden_i8 = cubulate::runtime::quantize_activation_to_int8(final_hidden_f32);
       logits_result =
-          nexa::runtime::matvec_int8_rowwise(output.packed, final_hidden_i8, logits_limit);
+          cubulate::runtime::matvec_int8_rowwise(output.packed, final_hidden_i8, logits_limit);
     }
   }
 
@@ -12763,7 +12763,7 @@ int int8_session_token_standard_block_logits_smoke_command(int argc, char** argv
 
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"source\": \"cpu_reference\",\n";
   std::cout << "  \"operation\": \"int8_session_token_standard_block_logits_smoke\",\n";
   std::cout << "  \"execution_format\": \"" << json_escape(output.packed.format) << "\",\n";
@@ -12863,7 +12863,7 @@ int int8_prefill_standard_block_logits_smoke_command(int argc, char** argv) {
   if (prompt.empty()) {
     throw std::runtime_error("int8-prefill-standard-block-logits-smoke requires --prompt <prompt>");
   }
-  nexa::tokenizer::EncodeOptions encode_options;
+  cubulate::tokenizer::EncodeOptions encode_options;
   encode_options.add_bos = has_flag(argc, argv, "--add-bos");
   encode_options.add_eos = has_flag(argc, argv, "--add-eos");
 
@@ -12921,7 +12921,7 @@ int int8_prefill_standard_block_logits_smoke_command(int argc, char** argv) {
   Int8ModelTensorCache model_cache(argv[2]);
   attach_requested_int8_repack_cache(model_cache, argc, argv);
   const auto& info = model_cache.info();
-  const auto encoded = nexa::tokenizer::preliminary_encode(info.tokenizer, prompt, encode_options);
+  const auto encoded = cubulate::tokenizer::preliminary_encode(info.tokenizer, prompt, encode_options);
   if (encoded.token_ids.empty()) {
     throw std::runtime_error(
         "int8-prefill-standard-block-logits-smoke prompt encoding produced no tokens");
@@ -13040,7 +13040,7 @@ int int8_prefill_standard_block_logits_smoke_command(int argc, char** argv) {
 
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"source\": \"cpu_reference\",\n";
   std::cout << "  \"operation\": \"int8_prefill_standard_block_logits_smoke\",\n";
   std::cout << "  \"execution_format\": \"" << json_escape(output.packed.format) << "\",\n";
@@ -13114,7 +13114,7 @@ int int8_decode_standard_block_logits_smoke_command(int argc, char** argv) {
   if (prompt.empty()) {
     throw std::runtime_error("int8-decode-standard-block-logits-smoke requires --prompt <prompt>");
   }
-  nexa::tokenizer::EncodeOptions encode_options;
+  cubulate::tokenizer::EncodeOptions encode_options;
   encode_options.add_bos = has_flag(argc, argv, "--add-bos");
   encode_options.add_eos = has_flag(argc, argv, "--add-eos");
 
@@ -13178,7 +13178,7 @@ int int8_decode_standard_block_logits_smoke_command(int argc, char** argv) {
   Int8ModelTensorCache model_cache(argv[2]);
   attach_requested_int8_repack_cache(model_cache, argc, argv);
   const auto& info = model_cache.info();
-  const auto encoded = nexa::tokenizer::preliminary_encode(info.tokenizer, prompt, encode_options);
+  const auto encoded = cubulate::tokenizer::preliminary_encode(info.tokenizer, prompt, encode_options);
   if (encoded.token_ids.empty()) {
     throw std::runtime_error(
         "int8-decode-standard-block-logits-smoke prompt encoding produced no tokens");
@@ -13322,7 +13322,7 @@ int int8_decode_standard_block_logits_smoke_command(int argc, char** argv) {
 
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"source\": \"cpu_reference\",\n";
   std::cout << "  \"operation\": \"int8_decode_standard_block_logits_smoke\",\n";
   std::cout << "  \"execution_format\": \"" << json_escape(output.packed.format) << "\",\n";
@@ -13409,7 +13409,7 @@ int int8_session_greedy_decode_smoke_command(int argc, char** argv) {
     throw std::runtime_error("int8-session-greedy-decode-smoke requires --prompt <prompt>");
   }
 
-  nexa::tokenizer::EncodeOptions encode_options;
+  cubulate::tokenizer::EncodeOptions encode_options;
   encode_options.add_bos = has_flag(argc, argv, "--add-bos");
   encode_options.add_eos = has_flag(argc, argv, "--add-eos");
 
@@ -13488,7 +13488,7 @@ int int8_session_greedy_decode_smoke_command(int argc, char** argv) {
     append_unique_int64(stop_token_ids, *info.tokenizer.eos_token_id);
   }
 
-  const auto encoded = nexa::tokenizer::preliminary_encode(info.tokenizer, prompt, encode_options);
+  const auto encoded = cubulate::tokenizer::preliminary_encode(info.tokenizer, prompt, encode_options);
   if (encoded.token_ids.empty()) {
     throw std::runtime_error("int8-session-greedy-decode-smoke prompt encoding produced no tokens");
   }
@@ -13794,7 +13794,7 @@ int int8_session_greedy_decode_smoke_command(int argc, char** argv) {
 
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"source\": \"cpu_reference\",\n";
   std::cout << "  \"operation\": \"int8_session_greedy_decode_smoke\",\n";
   std::cout << "  \"execution_format\": \"" << json_escape(output.packed.format) << "\",\n";
@@ -13950,7 +13950,7 @@ int int8_session_greedy_decode_smoke_command(int argc, char** argv) {
 #if defined(CUBULATE_ENABLE_CUDA)
 
 void print_runner_stats_json_fields(std::ostream& out,
-                                    const nexa::runtime::CudaLayerBlockRunnerStats& stats,
+                                    const cubulate::runtime::CudaLayerBlockRunnerStats& stats,
                                     std::string_view prefix = "runner_",
                                     std::string_view indent = "  ") {
   out << indent << "\"" << prefix << "cached_executor_count\": " << stats.cached_executor_count
@@ -13974,7 +13974,7 @@ void print_runner_stats_json_fields(std::ostream& out,
 }
 
 void print_cuda_session_int8_ffn_prewarm_json_fields(std::ostream& out,
-                                                     const nexa::runtime::CudaSessionStats& stats,
+                                                     const cubulate::runtime::CudaSessionStats& stats,
                                                      std::string_view indent = "  ") {
   out << indent << "\"execution_contract_hash\": " << stats.execution_contract_hash << ",\n";
   out << indent
@@ -14025,7 +14025,7 @@ void print_cuda_session_int8_ffn_prewarm_json_fields(std::ostream& out,
 }
 
 void append_runner_stats_json_fields(std::ostream& out,
-                                     const nexa::runtime::CudaLayerBlockRunnerStats& stats,
+                                     const cubulate::runtime::CudaLayerBlockRunnerStats& stats,
                                      std::string_view prefix = "runner_") {
   out << ",\"" << prefix << "cached_executor_count\":" << stats.cached_executor_count << ",\""
       << prefix << "executor_create_count\":" << stats.executor_create_count << ",\"" << prefix
@@ -14041,7 +14041,7 @@ void append_runner_stats_json_fields(std::ostream& out,
 }
 
 void append_cuda_session_int8_ffn_prewarm_json_fields(
-    std::ostream& out, const nexa::runtime::CudaSessionStats& stats) {
+    std::ostream& out, const cubulate::runtime::CudaSessionStats& stats) {
   out << ",\"execution_contract_hash\":" << stats.execution_contract_hash
       << ",\"int8_ffn_prewarm_enabled\":" << (stats.int8_ffn_prewarm_enabled ? "true" : "false")
       << ",\"int8_ffn_prewarm_layer_start\":" << stats.int8_ffn_prewarm_layer_start
@@ -14178,10 +14178,10 @@ std::size_t cache_element_offset_from_bytes(std::uint64_t offset_bytes,
   return checked_size_from_u64(offset_bytes / bytes_per_element, context + " offset");
 }
 
-std::vector<float> read_cache_f32_values(const nexa::cuda::DeviceBuffer& buffer,
+std::vector<float> read_cache_f32_values(const cubulate::cuda::DeviceBuffer& buffer,
                                          std::uint64_t total_bytes, std::uint64_t bytes_per_element,
                                          const std::string& context,
-                                         const nexa::cuda::DeviceBuffer* int8_scales = nullptr,
+                                         const cubulate::cuda::DeviceBuffer* int8_scales = nullptr,
                                          std::uint64_t int8_head_dim = 0) {
   const auto element_count =
       cache_element_count_from_bytes(total_bytes, bytes_per_element, context);
@@ -14228,8 +14228,8 @@ float cache_value_tolerance(std::uint64_t bytes_per_element, float fp32_toleranc
   return bytes_per_element == 2 ? fp16_tolerance : fp32_tolerance;
 }
 
-float int8_cache_quantization_tolerance(const nexa::cuda::DeviceBuffer& key_scales,
-                                        const nexa::cuda::DeviceBuffer& value_scales,
+float int8_cache_quantization_tolerance(const cubulate::cuda::DeviceBuffer& key_scales,
+                                        const cubulate::cuda::DeviceBuffer& value_scales,
                                         std::uint64_t scale_offset_bytes,
                                         std::uint64_t scale_write_bytes,
                                         const std::string& context) {
@@ -14469,20 +14469,20 @@ std::uint32_t kquant_ggml_type_from_name(const std::string& type_name, const std
 }
 #endif
 
-void print_quant_contract_tensor_json(const nexa::gguf::ModelInfo& info,
-                                      const nexa::gguf::TensorInfo& tensor,
+void print_quant_contract_tensor_json(const cubulate::gguf::ModelInfo& info,
+                                      const cubulate::gguf::TensorInfo& tensor,
                                       std::size_t dequant_sample_limit) {
-  const auto element_count = nexa::gguf::tensor_element_count(tensor.dimensions, tensor.name);
+  const auto element_count = cubulate::gguf::tensor_element_count(tensor.dimensions, tensor.name);
   const auto encoded_span = tensor.logical_size.value_or(tensor.physical_size);
-  nexa::gguf::QuantContractRequest request;
+  cubulate::gguf::QuantContractRequest request;
   request.tensor_name = tensor.name;
   request.ggml_type = tensor.ggml_type;
   request.element_count = element_count;
   request.encoded_span_bytes = encoded_span;
-  const auto contract = nexa::gguf::validate_quant_contract(request);
+  const auto contract = cubulate::gguf::validate_quant_contract(request);
 
   std::cout << "{\"name\": \"" << json_escape(tensor.name) << "\", \"type\": \""
-            << json_escape(nexa::gguf::ggml_type_name(tensor.ggml_type))
+            << json_escape(cubulate::gguf::ggml_type_name(tensor.ggml_type))
             << "\", \"ggml_type\": " << tensor.ggml_type << ", \"dimensions\": ";
   print_dimensions_json(tensor.dimensions);
   std::cout << ", \"element_count\": " << element_count
@@ -14505,7 +14505,7 @@ void print_quant_contract_tensor_json(const nexa::gguf::ModelInfo& info,
   if (dequant_sample_limit > 0 && contract.ok) {
     const auto data = read_tensor_encoded_bytes(info, tensor, contract.required_encoded_bytes);
     const auto* bytes = reinterpret_cast<const std::uint8_t*>(data.data());
-    const auto sample = nexa::gguf::dequantize_to_f32(
+    const auto sample = cubulate::gguf::dequantize_to_f32(
         tensor.ggml_type, std::span<const std::uint8_t>(bytes, data.size()), element_count,
         dequant_sample_limit);
     std::cout << ", \"dequant_sample_ready\": " << (sample.ok ? "true" : "false")
@@ -14528,7 +14528,7 @@ struct Int8RepackPlanTensorReport {
   std::uint64_t physical_size{};
   std::optional<std::uint64_t> logical_size;
   std::uint64_t encoded_span_bytes{};
-  nexa::gguf::QuantContractResult contract;
+  cubulate::gguf::QuantContractResult contract;
   bool rank2{};
   bool repack_attempted{};
   bool repackable{};
@@ -14549,26 +14549,26 @@ struct Int8RepackPlanTensorReport {
 };
 
 Int8RepackPlanTensorReport build_int8_repack_plan_tensor_report(
-    const nexa::gguf::ModelInfo& info, const nexa::gguf::TensorInfo& tensor) {
+    const cubulate::gguf::ModelInfo& info, const cubulate::gguf::TensorInfo& tensor) {
   Int8RepackPlanTensorReport report;
   report.name = tensor.name;
   report.ggml_type = tensor.ggml_type;
   report.dimensions = tensor.dimensions;
   report.physical_size = tensor.physical_size;
   report.logical_size = tensor.logical_size;
-  report.element_count = nexa::gguf::tensor_element_count(tensor.dimensions, tensor.name);
+  report.element_count = cubulate::gguf::tensor_element_count(tensor.dimensions, tensor.name);
   report.encoded_span_bytes = tensor.logical_size.value_or(tensor.physical_size);
   report.rank2 = tensor.dimensions.size() == 2;
   if (report.rank2) {
     report.cols = tensor.dimensions[0];
     report.rows = tensor.dimensions[1];
   }
-  nexa::gguf::QuantContractRequest request;
+  cubulate::gguf::QuantContractRequest request;
   request.tensor_name = tensor.name;
   request.ggml_type = tensor.ggml_type;
   request.element_count = report.element_count;
   request.encoded_span_bytes = report.encoded_span_bytes;
-  report.contract = nexa::gguf::validate_quant_contract(request);
+  report.contract = cubulate::gguf::validate_quant_contract(request);
   report.quantized_layout = report.contract.layout.has_value() && report.contract.layout->quantized;
 
   if (!report.rank2) {
@@ -14585,7 +14585,7 @@ Int8RepackPlanTensorReport build_int8_repack_plan_tensor_report(
     const auto data =
         read_tensor_encoded_bytes(info, tensor, report.contract.required_encoded_bytes);
     const auto* bytes = reinterpret_cast<const std::uint8_t*>(data.data());
-    const auto cpu_values = nexa::gguf::dequantize_to_f32(
+    const auto cpu_values = cubulate::gguf::dequantize_to_f32(
         tensor.ggml_type, std::span<const std::uint8_t>(bytes, data.size()), report.element_count,
         checked_size_from_u64(report.element_count, "int8-repack-plan dequant output count"));
     if (!cpu_values.ok) {
@@ -14599,7 +14599,7 @@ Int8RepackPlanTensorReport build_int8_repack_plan_tensor_report(
     }
 
     const auto repacked =
-        nexa::runtime::repack_weights_to_int8_rowwise(cpu_values.values, report.rows, report.cols);
+        cubulate::runtime::repack_weights_to_int8_rowwise(cpu_values.values, report.rows, report.cols);
     report.repackable = true;
     report.max_abs_weight = repacked.max_abs_weight;
     report.f32_staging_bytes = checked_multiply_u64(report.element_count, sizeof(float),
@@ -14659,7 +14659,7 @@ Int8RepackPlanTensorReport build_int8_repack_plan_tensor_report(
 
 void print_int8_repack_plan_tensor_json(const Int8RepackPlanTensorReport& report) {
   std::cout << "{\"name\": \"" << json_escape(report.name) << "\", \"type\": \""
-            << json_escape(nexa::gguf::ggml_type_name(report.ggml_type))
+            << json_escape(cubulate::gguf::ggml_type_name(report.ggml_type))
             << "\", \"ggml_type\": " << report.ggml_type << ", \"dimensions\": ";
   print_dimensions_json(report.dimensions);
   std::cout << ", \"element_count\": " << report.element_count
@@ -14904,7 +14904,7 @@ void merge_int8_repack_cache_artifact_selection_with_cuda_session_layer_range(
 }
 
 Int8RepackCacheTensorRecord build_int8_repack_cache_tensor_record(
-    const nexa::gguf::TensorInfo& tensor, const Int8RowwiseWeightReference& reference) {
+    const cubulate::gguf::TensorInfo& tensor, const Int8RowwiseWeightReference& reference) {
   if (reference.rows == 0 || reference.cols == 0) {
     throw std::runtime_error("int8-repack-cache-build requires non-empty rank-2 tensor");
   }
@@ -15209,8 +15209,8 @@ Int8RepackCacheArtifact read_int8_repack_cache_artifact(const std::filesystem::p
 
 #if defined(CUBULATE_ENABLE_CUDA)
 void populate_cuda_model_load_int8_repack_cache_attachment_metadata(
-    nexa::runtime::CudaModelLoadOptions& options, const std::filesystem::path& cache_path,
-    const nexa::gguf::ModelInfo& info, const std::string& model_path) {
+    cubulate::runtime::CudaModelLoadOptions& options, const std::filesystem::path& cache_path,
+    const cubulate::gguf::ModelInfo& info, const std::string& model_path) {
   auto& metadata = options.int8_repack_cache_metadata;
   metadata.attached = false;
   metadata.attached_path.clear();
@@ -15254,7 +15254,7 @@ void populate_cuda_model_load_int8_repack_cache_attachment_metadata(
 #endif
 
 std::string validate_int8_repack_cache_attach_compatibility(const Int8RepackCacheArtifact& artifact,
-                                                            const nexa::gguf::ModelInfo& info,
+                                                            const cubulate::gguf::ModelInfo& info,
                                                             const std::string& model_path) {
   if (artifact.execution_format != "ExecW8A8RowwiseSymmetric") {
     return "int8-repack-cache execution format mismatch";
@@ -15276,7 +15276,7 @@ std::string validate_int8_repack_cache_attach_compatibility(const Int8RepackCach
     return "int8-repack-cache source model path mismatch";
   }
 
-  std::unordered_map<std::string, const nexa::gguf::TensorInfo*> tensor_lookup;
+  std::unordered_map<std::string, const cubulate::gguf::TensorInfo*> tensor_lookup;
   tensor_lookup.reserve(info.tensors.size());
   for (const auto& tensor : info.tensors) {
     tensor_lookup.emplace(tensor.name, &tensor);
@@ -15309,7 +15309,7 @@ std::string validate_int8_repack_cache_attach_compatibility(const Int8RepackCach
 }
 
 Int8RepackCacheProbeResult probe_int8_repack_cache_attach_compatibility(
-    const std::filesystem::path& cache_path, const nexa::gguf::ModelInfo& info,
+    const std::filesystem::path& cache_path, const cubulate::gguf::ModelInfo& info,
     const std::string& model_path) {
   Int8RepackCacheProbeResult result;
   if (cache_path.empty() || !std::filesystem::exists(cache_path)) {
@@ -15328,7 +15328,7 @@ Int8RepackCacheProbeResult probe_int8_repack_cache_attach_compatibility(
 }
 
 CpuInt8PreviewExecutionTensorSelection resolve_cpu_int8_preview_execution_tensor_selection(
-    const nexa::gguf::ModelInfo& info, int argc, char** argv,
+    const cubulate::gguf::ModelInfo& info, int argc, char** argv,
     const CpuInt8PreviewExecutionTensorSelectionOptions& options) {
   CpuInt8PreviewExecutionTensorSelection selection;
   selection.active =
@@ -15341,9 +15341,9 @@ CpuInt8PreviewExecutionTensorSelection resolve_cpu_int8_preview_execution_tensor
     throw std::runtime_error(options.context + " does not support --tensor-name or --tensor-limit");
   }
 
-  nexa::runtime::KvCachePlanOptions kv_options;
+  cubulate::runtime::KvCachePlanOptions kv_options;
   kv_options.bytes_per_element = sizeof(float);
-  const auto kv_plan = nexa::runtime::build_kv_cache_plan(info, kv_options);
+  const auto kv_plan = cubulate::runtime::build_kv_cache_plan(info, kv_options);
   if (!kv_plan.plan_ready) {
     throw std::runtime_error(options.context + " could not build KV plan");
   }
@@ -15455,7 +15455,7 @@ CpuInt8PreviewExecutionTensorSelection resolve_cpu_int8_preview_execution_tensor
   }
   add_required_name(resolve_cpu_output_tensor_name(info, output_tensor_name, options.context));
 
-  std::unordered_map<std::string, const nexa::gguf::TensorInfo*> tensor_lookup;
+  std::unordered_map<std::string, const cubulate::gguf::TensorInfo*> tensor_lookup;
   tensor_lookup.reserve(info.tensors.size());
   for (const auto& tensor : info.tensors) {
     tensor_lookup.emplace(tensor.name, &tensor);
@@ -15474,7 +15474,7 @@ CpuInt8PreviewExecutionTensorSelection resolve_cpu_int8_preview_execution_tensor
 }
 
 CudaSessionExecutionTensorSelection resolve_cuda_session_execution_tensor_selection(
-    const nexa::gguf::ModelInfo& info, int argc, char** argv,
+    const cubulate::gguf::ModelInfo& info, int argc, char** argv,
     const CudaSessionExecutionTensorSelectionOptions& options) {
   CudaSessionExecutionTensorSelection selection;
   selection.active =
@@ -15486,9 +15486,9 @@ CudaSessionExecutionTensorSelection resolve_cuda_session_execution_tensor_select
     throw std::runtime_error(options.context + " does not support --tensor-name");
   }
 
-  nexa::runtime::KvCachePlanOptions kv_options;
+  cubulate::runtime::KvCachePlanOptions kv_options;
   kv_options.bytes_per_element = sizeof(float);
-  const auto kv_plan = nexa::runtime::build_kv_cache_plan(info, kv_options);
+  const auto kv_plan = cubulate::runtime::build_kv_cache_plan(info, kv_options);
   if (!kv_plan.plan_ready) {
     throw std::runtime_error(options.context + " could not build KV plan");
   }
@@ -15600,7 +15600,7 @@ CudaSessionExecutionTensorSelection resolve_cuda_session_execution_tensor_select
   }
   add_required_name(resolve_cpu_output_tensor_name(info, output_tensor_name, options.context));
 
-  std::unordered_map<std::string, const nexa::gguf::TensorInfo*> tensor_lookup;
+  std::unordered_map<std::string, const cubulate::gguf::TensorInfo*> tensor_lookup;
   tensor_lookup.reserve(info.tensors.size());
   for (const auto& tensor : info.tensors) {
     tensor_lookup.emplace(tensor.name, &tensor);
@@ -15630,12 +15630,12 @@ Int8RepackCacheArtifact build_int8_repack_cache_artifact_from_model(const std::s
   set_int8_repack_cache_artifact_selection_full_model(artifact);
   artifact.tensors.reserve(info.tensors.size());
   for (const auto& tensor : info.tensors) {
-    nexa::gguf::QuantContractRequest request;
+    cubulate::gguf::QuantContractRequest request;
     request.tensor_name = tensor.name;
     request.ggml_type = tensor.ggml_type;
-    request.element_count = nexa::gguf::tensor_element_count(tensor.dimensions, tensor.name);
+    request.element_count = cubulate::gguf::tensor_element_count(tensor.dimensions, tensor.name);
     request.encoded_span_bytes = tensor.logical_size.value_or(tensor.physical_size);
-    const auto contract = nexa::gguf::validate_quant_contract(request);
+    const auto contract = cubulate::gguf::validate_quant_contract(request);
     if (tensor.dimensions.size() != 2 || !contract.ok) {
       continue;
     }
@@ -15660,7 +15660,7 @@ Int8RepackCacheArtifact build_int8_repack_cache_artifact_from_selected_tensors(
 
   Int8ModelTensorCache model_cache(model_path);
   const auto& info = model_cache.info();
-  std::unordered_map<std::string, const nexa::gguf::TensorInfo*> tensor_lookup;
+  std::unordered_map<std::string, const cubulate::gguf::TensorInfo*> tensor_lookup;
   tensor_lookup.reserve(info.tensors.size());
   for (const auto& tensor : info.tensors) {
     tensor_lookup.emplace(tensor.name, &tensor);
@@ -15682,12 +15682,12 @@ Int8RepackCacheArtifact build_int8_repack_cache_artifact_from_selected_tensors(
       throw std::runtime_error(context + " requires rank-2 tensor: " + tensor_name);
     }
 
-    nexa::gguf::QuantContractRequest request;
+    cubulate::gguf::QuantContractRequest request;
     request.tensor_name = tensor.name;
     request.ggml_type = tensor.ggml_type;
-    request.element_count = nexa::gguf::tensor_element_count(tensor.dimensions, tensor.name);
+    request.element_count = cubulate::gguf::tensor_element_count(tensor.dimensions, tensor.name);
     request.encoded_span_bytes = tensor.logical_size.value_or(tensor.physical_size);
-    const auto contract = nexa::gguf::validate_quant_contract(request);
+    const auto contract = cubulate::gguf::validate_quant_contract(request);
     if (!contract.ok) {
       throw std::runtime_error(context + " quant contract failed for tensor " + tensor_name + ": " +
                                contract.error);
@@ -15731,7 +15731,7 @@ std::uint64_t write_int8_repack_cache_artifact_with_size(const std::filesystem::
 }
 
 Int8RepackCacheEnsureResult ensure_int8_repack_cache_exists_for_model(
-    const std::filesystem::path& cache_path, const nexa::gguf::ModelInfo& info,
+    const std::filesystem::path& cache_path, const cubulate::gguf::ModelInfo& info,
     const std::string& model_path, const std::string& context, bool rebuild_if_incompatible,
     const CpuInt8PreviewExecutionTensorSelection* cpu_int8_preview_tensor_selection,
     const CudaSessionExecutionTensorSelection* cuda_session_tensor_selection) {
@@ -15939,7 +15939,7 @@ void Int8ModelTensorCache::attach_int8_repack_cache(const std::filesystem::path&
 
 void print_int8_repack_cache_tensor_json(const Int8RepackCacheTensorRecord& tensor) {
   std::cout << "{\"name\": \"" << json_escape(tensor.name) << "\", \"type\": \""
-            << json_escape(nexa::gguf::ggml_type_name(tensor.ggml_type))
+            << json_escape(cubulate::gguf::ggml_type_name(tensor.ggml_type))
             << "\", \"ggml_type\": " << tensor.ggml_type << ", \"dimensions\": [" << tensor.cols
             << ", " << tensor.rows << "]" << ", \"element_count\": " << tensor.element_count
             << ", \"rows\": " << tensor.rows << ", \"cols\": " << tensor.cols
@@ -15966,10 +15966,10 @@ int int8_repack_plan_command(int argc, char** argv) {
   const auto tensor_name = parse_string_option(argc, argv, "--tensor-name", "");
   const auto json = has_flag(argc, argv, "--json");
 
-  nexa::gguf::Reader reader;
+  cubulate::gguf::Reader reader;
   const auto info = reader.read(argv[2]);
 
-  std::vector<const nexa::gguf::TensorInfo*> selected;
+  std::vector<const cubulate::gguf::TensorInfo*> selected;
   bool tensor_name_found = tensor_name.empty();
   if (!tensor_name.empty()) {
     const auto found = std::find_if(info.tensors.begin(), info.tensors.end(),
@@ -15991,7 +15991,7 @@ int int8_repack_plan_command(int argc, char** argv) {
     if (json) {
       std::cout << "{\n";
       std::cout << "  \"engine\": \"Cubulate\",\n";
-      std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+      std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
       std::cout << "  \"source\": \"cpu_reference\",\n";
       std::cout << "  \"operation\": \"int8_repack_plan\",\n";
       std::cout << "  \"repack_plan_ready\": false,\n";
@@ -16098,7 +16098,7 @@ int int8_repack_plan_command(int argc, char** argv) {
 
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"source\": \"cpu_reference\",\n";
   std::cout << "  \"operation\": \"int8_repack_plan\",\n";
   std::cout << "  \"execution_format\": \"ExecW8A8RowwiseSymmetric\",\n";
@@ -16179,7 +16179,7 @@ int int8_repack_cache_build_command(int argc, char** argv) {
     if (json) {
       std::cout << "{\n";
       std::cout << "  \"engine\": \"Cubulate\",\n";
-      std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+      std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
       std::cout << "  \"source\": \"cpu_reference\",\n";
       std::cout << "  \"operation\": \"int8_repack_cache_build\",\n";
       std::cout << "  \"cache_ready\": false,\n";
@@ -16197,7 +16197,7 @@ int int8_repack_cache_build_command(int argc, char** argv) {
     return 1;
   }
 
-  std::vector<const nexa::gguf::TensorInfo*> selected;
+  std::vector<const cubulate::gguf::TensorInfo*> selected;
   bool tensor_name_found = tensor_name.empty();
   if (cpu_int8_preview_tensor_selection.active) {
     selected = cpu_int8_preview_tensor_selection.tensors;
@@ -16223,7 +16223,7 @@ int int8_repack_cache_build_command(int argc, char** argv) {
     if (json) {
       std::cout << "{\n";
       std::cout << "  \"engine\": \"Cubulate\",\n";
-      std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+      std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
       std::cout << "  \"source\": \"cpu_reference\",\n";
       std::cout << "  \"operation\": \"int8_repack_cache_build\",\n";
       std::cout << "  \"cache_ready\": false,\n";
@@ -16270,12 +16270,12 @@ int int8_repack_cache_build_command(int argc, char** argv) {
       ++rank2_tensor_count;
     }
 
-    nexa::gguf::QuantContractRequest request;
+    cubulate::gguf::QuantContractRequest request;
     request.tensor_name = tensor->name;
     request.ggml_type = tensor->ggml_type;
-    request.element_count = nexa::gguf::tensor_element_count(tensor->dimensions, tensor->name);
+    request.element_count = cubulate::gguf::tensor_element_count(tensor->dimensions, tensor->name);
     request.encoded_span_bytes = tensor->logical_size.value_or(tensor->physical_size);
-    const auto contract = nexa::gguf::validate_quant_contract(request);
+    const auto contract = cubulate::gguf::validate_quant_contract(request);
     if (tensor->dimensions.size() != 2 || !contract.ok) {
       ++skipped_tensor_count;
       if (first_skip_reason.empty()) {
@@ -16333,7 +16333,7 @@ int int8_repack_cache_build_command(int argc, char** argv) {
   if (json) {
     std::cout << "{\n";
     std::cout << "  \"engine\": \"Cubulate\",\n";
-    std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+    std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
     std::cout << "  \"source\": \"cpu_reference\",\n";
     std::cout << "  \"operation\": \"int8_repack_cache_build\",\n";
     std::cout << "  \"cache_ready\": " << (cache_ready ? "true" : "false") << ",\n";
@@ -16437,7 +16437,7 @@ int int8_repack_cache_inspect_command(int argc, char** argv) {
     if (json) {
       std::cout << "{\n";
       std::cout << "  \"engine\": \"Cubulate\",\n";
-      std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+      std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
       std::cout << "  \"source\": \"cpu_reference\",\n";
       std::cout << "  \"operation\": \"int8_repack_cache_inspect\",\n";
       std::cout << "  \"cache_ready\": false,\n";
@@ -16473,7 +16473,7 @@ int int8_repack_cache_inspect_command(int argc, char** argv) {
     if (json) {
       std::cout << "{\n";
       std::cout << "  \"engine\": \"Cubulate\",\n";
-      std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+      std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
       std::cout << "  \"source\": \"cpu_reference\",\n";
       std::cout << "  \"operation\": \"int8_repack_cache_inspect\",\n";
       std::cout << "  \"cache_ready\": false,\n";
@@ -16521,7 +16521,7 @@ int int8_repack_cache_inspect_command(int argc, char** argv) {
   if (json) {
     std::cout << "{\n";
     std::cout << "  \"engine\": \"Cubulate\",\n";
-    std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+    std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
     std::cout << "  \"source\": \"cpu_reference\",\n";
     std::cout << "  \"operation\": \"int8_repack_cache_inspect\",\n";
     std::cout << "  \"cache_ready\": true,\n";
@@ -16602,10 +16602,10 @@ int quant_contract_command(int argc, char** argv) {
   const auto dequant_sample_limit = parse_size_option(argc, argv, "--dequant-sample", 0);
   const auto json = has_flag(argc, argv, "--json");
 
-  nexa::gguf::Reader reader;
+  cubulate::gguf::Reader reader;
   const auto info = reader.read(argv[2]);
 
-  std::vector<const nexa::gguf::TensorInfo*> selected;
+  std::vector<const cubulate::gguf::TensorInfo*> selected;
   bool tensor_name_found = tensor_name.empty();
   if (!tensor_name.empty()) {
     const auto found = std::find_if(info.tensors.begin(), info.tensors.end(),
@@ -16631,13 +16631,13 @@ int quant_contract_command(int argc, char** argv) {
   std::uint64_t layout_known_bytes_total = 0;
   std::uint64_t dequant_ready_bytes_total = 0;
   for (const auto* tensor : selected) {
-    const auto element_count = nexa::gguf::tensor_element_count(tensor->dimensions, tensor->name);
-    nexa::gguf::QuantContractRequest request;
+    const auto element_count = cubulate::gguf::tensor_element_count(tensor->dimensions, tensor->name);
+    cubulate::gguf::QuantContractRequest request;
     request.tensor_name = tensor->name;
     request.ggml_type = tensor->ggml_type;
     request.element_count = element_count;
     request.encoded_span_bytes = tensor->logical_size.value_or(tensor->physical_size);
-    const auto contract = nexa::gguf::validate_quant_contract(request);
+    const auto contract = cubulate::gguf::validate_quant_contract(request);
     if (contract.supported_type) {
       ++known_type_count;
     }
@@ -16667,7 +16667,7 @@ int quant_contract_command(int argc, char** argv) {
     if (json) {
       std::cout << "{\n";
       std::cout << "  \"engine\": \"Cubulate\",\n";
-      std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+      std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
       std::cout << "  \"file\": \"" << json_escape(info.path.string()) << "\",\n";
       std::cout << "  \"quant_contract_ready\": false,\n";
       std::cout << "  \"tensor_name_found\": false,\n";
@@ -16698,7 +16698,7 @@ int quant_contract_command(int argc, char** argv) {
 
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"file\": \"" << json_escape(info.path.string()) << "\",\n";
   std::cout << "  \"quant_contract_ready\": true,\n";
   std::cout << "  \"tensor_name_found\": " << (tensor_name_found ? "true" : "false") << ",\n";
@@ -16723,22 +16723,22 @@ int quant_contract_command(int argc, char** argv) {
   return 0;
 }
 
-nexa::server::RuntimeQuantContractState runtime_quant_contract_state_from_info(
-    const nexa::gguf::ModelInfo& info, const std::string& backend) {
-  nexa::server::RuntimeQuantContractState state;
+cubulate::server::RuntimeQuantContractState runtime_quant_contract_state_from_info(
+    const cubulate::gguf::ModelInfo& info, const std::string& backend) {
+  cubulate::server::RuntimeQuantContractState state;
   state.requested = true;
   state.ready = true;
   state.backend = backend;
   state.tensor_count = info.tensors.size();
 
   for (const auto& tensor : info.tensors) {
-    const auto element_count = nexa::gguf::tensor_element_count(tensor.dimensions, tensor.name);
-    nexa::gguf::QuantContractRequest request;
+    const auto element_count = cubulate::gguf::tensor_element_count(tensor.dimensions, tensor.name);
+    cubulate::gguf::QuantContractRequest request;
     request.tensor_name = tensor.name;
     request.ggml_type = tensor.ggml_type;
     request.element_count = element_count;
     request.encoded_span_bytes = tensor.logical_size.value_or(tensor.physical_size);
-    const auto contract = nexa::gguf::validate_quant_contract(request);
+    const auto contract = cubulate::gguf::validate_quant_contract(request);
     if (contract.supported_type) {
       ++state.known_type_count;
       state.layout_known_bytes_total =
@@ -16763,10 +16763,10 @@ nexa::server::RuntimeQuantContractState runtime_quant_contract_state_from_info(
   return state;
 }
 
-void print_kv_cache_plan_json(const nexa::runtime::KvCachePlan& plan) {
+void print_kv_cache_plan_json(const cubulate::runtime::KvCachePlan& plan) {
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"file\": \"" << json_escape(plan.path) << "\",\n";
   std::cout << "  \"architecture\": \"" << json_escape(plan.architecture) << "\",\n";
   std::cout << "  \"plan_ready\": " << (plan.plan_ready ? "true" : "false") << ",\n";
@@ -16807,7 +16807,7 @@ void print_kv_cache_plan_json(const nexa::runtime::KvCachePlan& plan) {
   std::cout << "}\n";
 }
 
-void print_kv_cache_plan_text(const nexa::runtime::KvCachePlan& plan) {
+void print_kv_cache_plan_text(const cubulate::runtime::KvCachePlan& plan) {
   std::cout << "Cubulate kv-plan\n";
   std::cout << "file: " << plan.path << "\n";
   std::cout << "architecture: " << plan.architecture << "\n";
@@ -16841,16 +16841,16 @@ int kv_plan_command(int argc, char** argv) {
     return 2;
   }
 
-  nexa::runtime::KvCachePlanOptions options;
+  cubulate::runtime::KvCachePlanOptions options;
   options.context_length_override =
       static_cast<std::uint64_t>(parse_size_option(argc, argv, "--context-length", 0));
   options.bytes_per_element =
       static_cast<std::uint64_t>(parse_size_option(argc, argv, "--bytes-per-element", 2));
   const auto json = has_flag(argc, argv, "--json");
 
-  nexa::gguf::Reader reader;
+  cubulate::gguf::Reader reader;
   const auto info = reader.read(argv[2]);
-  const auto plan = nexa::runtime::build_kv_cache_plan(info, options);
+  const auto plan = cubulate::runtime::build_kv_cache_plan(info, options);
 
   if (json) {
     print_kv_cache_plan_json(plan);
@@ -16867,7 +16867,7 @@ int validate_command(int argc, char** argv) {
   }
 
   const auto json = has_flag(argc, argv, "--json");
-  nexa::gguf::Reader reader;
+  cubulate::gguf::Reader reader;
   const auto info = reader.read(argv[2]);
 
   std::uint64_t tensor_bytes_total = 0;
@@ -16889,7 +16889,7 @@ int validate_command(int argc, char** argv) {
   if (json) {
     std::cout << "{\n";
     std::cout << "  \"engine\": \"Cubulate\",\n";
-    std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+    std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
     std::cout << "  \"file\": \"" << json_escape(info.path.string()) << "\",\n";
     std::cout << "  \"valid\": true,\n";
     std::cout << "  \"gguf_version\": " << info.version << ",\n";
@@ -16928,11 +16928,11 @@ int bench_command(int argc, char** argv) {
   double total_ms = 0.0;
   double min_ms = std::numeric_limits<double>::max();
   double max_ms = 0.0;
-  nexa::gguf::ModelInfo info;
+  cubulate::gguf::ModelInfo info;
 
   for (std::size_t i = 0; i < repeat; ++i) {
     const auto start = std::chrono::steady_clock::now();
-    nexa::gguf::Reader reader;
+    cubulate::gguf::Reader reader;
     info = reader.read(argv[2]);
     const auto end = std::chrono::steady_clock::now();
     const auto parse_ms =
@@ -16945,7 +16945,7 @@ int bench_command(int argc, char** argv) {
 
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"file\": \"" << json_escape(info.path.string()) << "\",\n";
   std::cout << "  \"file_size_bytes\": " << info.file_size << ",\n";
   std::cout << "  \"gguf_version\": " << info.version << ",\n";
@@ -16971,14 +16971,14 @@ int tokenizer_info_command(int argc, char** argv) {
   }
 
   const auto json = has_flag(argc, argv, "--json");
-  nexa::gguf::Reader reader;
+  cubulate::gguf::Reader reader;
   const auto info = reader.read(argv[2]);
   const auto& tokenizer = info.tokenizer;
 
   if (json) {
     std::cout << "{\n";
     std::cout << "  \"engine\": \"Cubulate\",\n";
-    std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+    std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
     std::cout << "  \"file\": \"" << json_escape(info.path.string()) << "\",\n";
     std::cout << "  \"metadata_present\": " << (tokenizer.metadata_present ? "true" : "false")
               << ",\n";
@@ -17033,9 +17033,9 @@ int tokenizer_info_command(int argc, char** argv) {
   return 0;
 }
 
-nexa::server::RuntimeTensorCatalogState runtime_tensor_catalog_state_from_catalog(
-    const nexa::runtime::TensorCatalog& catalog, const std::string& backend) {
-  nexa::server::RuntimeTensorCatalogState state;
+cubulate::server::RuntimeTensorCatalogState runtime_tensor_catalog_state_from_catalog(
+    const cubulate::runtime::TensorCatalog& catalog, const std::string& backend) {
+  cubulate::server::RuntimeTensorCatalogState state;
   state.requested = true;
   state.ready = true;
   state.backend = backend;
@@ -17053,7 +17053,7 @@ nexa::server::RuntimeTensorCatalogState runtime_tensor_catalog_state_from_catalo
 }
 
 #if defined(CUBULATE_ENABLE_CUDA)
-void print_weight_binding_entry_json(const nexa::runtime::WeightBindingEntry& binding) {
+void print_weight_binding_entry_json(const cubulate::runtime::WeightBindingEntry& binding) {
   std::cout << "{\"catalog_index\": " << binding.catalog_index << ", \"name\": \""
             << json_escape(binding.name) << "\", \"type\": \"" << json_escape(binding.type_name)
             << "\", \"dimensions\": ";
@@ -17079,16 +17079,16 @@ void print_weight_binding_entry_json(const nexa::runtime::WeightBindingEntry& bi
             << ", \"uploaded_bytes\": " << binding.uploaded_bytes << "}";
 }
 
-void print_weight_binding_table_json(const nexa::runtime::WeightBindingTable& bindings,
+void print_weight_binding_table_json(const cubulate::runtime::WeightBindingTable& bindings,
                                      std::size_t tensor_limit,
                                      const std::optional<std::uint64_t>& layer_filter,
                                      const std::string& tensor_name) {
   const auto selected =
-      nexa::runtime::select_weight_bindings(bindings, tensor_limit, layer_filter, tensor_name);
+      cubulate::runtime::select_weight_bindings(bindings, tensor_limit, layer_filter, tensor_name);
 
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"cuda_built\": true,\n";
   std::cout << "  \"file\": \"" << json_escape(bindings.path) << "\",\n";
   std::cout << "  \"architecture\": \"" << json_escape(bindings.architecture) << "\",\n";
@@ -17116,9 +17116,9 @@ void print_weight_binding_table_json(const nexa::runtime::WeightBindingTable& bi
   std::cout << "}\n";
 }
 
-nexa::server::RuntimeWeightBindingsState runtime_weight_bindings_state_from_table(
-    const nexa::runtime::WeightBindingTable& bindings, const std::string& backend) {
-  nexa::server::RuntimeWeightBindingsState state;
+cubulate::server::RuntimeWeightBindingsState runtime_weight_bindings_state_from_table(
+    const cubulate::runtime::WeightBindingTable& bindings, const std::string& backend) {
+  cubulate::server::RuntimeWeightBindingsState state;
   state.requested = true;
   state.ready = bindings.ready;
   state.backend = backend;
@@ -17145,7 +17145,7 @@ struct CudaModelLoadParseOptions {
   bool prefer_cuda_session_tensor_selection_on_create_if_missing{};
 };
 
-nexa::runtime::CudaModelLoadOptions parse_cuda_model_load_options(
+cubulate::runtime::CudaModelLoadOptions parse_cuda_model_load_options(
     int argc, char** argv, const std::string& model_path,
     const CudaModelLoadParseOptions& parse_options = {});
 
@@ -17154,10 +17154,10 @@ int cuda_info_command(int argc, char** argv) {
   const auto smoke = has_flag(argc, argv, "--smoke");
   const auto elements = parse_size_option(argc, argv, "--elements", 1 << 20);
 
-  const auto runtime = nexa::cuda::query_runtime();
+  const auto runtime = cubulate::cuda::query_runtime();
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"cuda_built\": true,\n";
   std::cout << "  \"cuda_runtime_version\": " << runtime.cuda_runtime_version << ",\n";
   std::cout << "  \"cuda_driver_version\": " << runtime.cuda_driver_version << ",\n";
@@ -17183,7 +17183,7 @@ int cuda_info_command(int argc, char** argv) {
   std::cout << "  ]";
 
   if (smoke) {
-    const auto result = nexa::cuda::run_smoke_test(device_index, elements);
+    const auto result = cubulate::cuda::run_smoke_test(device_index, elements);
     std::cout << ",\n";
     std::cout << "  \"smoke\": {\"device_index\": " << result.device_index
               << ", \"elements\": " << result.elements
@@ -17204,10 +17204,10 @@ int cuda_bench_command(int argc, char** argv) {
   const auto repeat = parse_size_option(argc, argv, "--repeat", 10);
   const auto pinned = has_flag(argc, argv, "--pinned");
 
-  const auto result = nexa::cuda::run_cuda_bench(device_index, bytes, repeat, pinned);
+  const auto result = cubulate::cuda::run_cuda_bench(device_index, bytes, repeat, pinned);
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"cuda_built\": true,\n";
   std::cout << "  \"device_index\": " << result.device_index << ",\n";
   std::cout << "  \"bytes\": " << result.bytes << ",\n";
@@ -17260,7 +17260,7 @@ int cuda_attention_int8_bench_command(int argc, char** argv) {
   }
   if (attention_context_mode != "separate" &&
       (precision != "int8" || !include_values ||
-       !nexa::cuda::attention_int8_softmax_values_fused_supported(
+       !cubulate::cuda::attention_int8_softmax_values_fused_supported(
            head_size, q_head_count, kv_head_count, context_length))) {
     throw std::runtime_error(
         "cuda-attention-int8-bench fused context mode requires supported INT8 geometry and "
@@ -17295,8 +17295,8 @@ int cuda_attention_int8_bench_command(int argc, char** argv) {
     key_cache[i] = 0.63F * std::sin(0.011F * x + 0.19F) - 0.27F * std::cos(0.005F * x);
     value_cache[i] = 0.57F * std::cos(0.009F * x - 0.11F) + 0.31F * std::sin(0.003F * x);
   }
-  nexa::cuda::DeviceBuffer query_buffer(query.size() * sizeof(float), device_index);
-  nexa::cuda::DeviceBuffer scores_buffer(score_count_size * sizeof(float), device_index);
+  cubulate::cuda::DeviceBuffer query_buffer(query.size() * sizeof(float), device_index);
+  cubulate::cuda::DeviceBuffer scores_buffer(score_count_size * sizeof(float), device_index);
   query_buffer.copy_from_host(query.data(), query.size() * sizeof(float));
 
   const auto attention_scale = 1.0F / std::sqrt(static_cast<float>(head_size));
@@ -17310,51 +17310,51 @@ int cuda_attention_int8_bench_command(int argc, char** argv) {
   bool value_int8 = false;
   bool fused_softmax_values = false;
 
-  nexa::cuda::ScopedKernelTiming timing_scope(true);
+  cubulate::cuda::ScopedKernelTiming timing_scope(true);
   if (precision == "int8") {
-    nexa::cuda::DeviceBuffer key_input_buffer(key_cache.size() * sizeof(float), device_index);
-    nexa::cuda::DeviceBuffer value_input_buffer(value_cache.size() * sizeof(float), device_index);
-    nexa::cuda::DeviceBuffer key_quant_buffer(key_cache.size(), device_index);
-    nexa::cuda::DeviceBuffer value_quant_buffer(value_cache.size(), device_index);
-    nexa::cuda::DeviceBuffer key_scales_buffer(context_length * kv_head_count * sizeof(float),
+    cubulate::cuda::DeviceBuffer key_input_buffer(key_cache.size() * sizeof(float), device_index);
+    cubulate::cuda::DeviceBuffer value_input_buffer(value_cache.size() * sizeof(float), device_index);
+    cubulate::cuda::DeviceBuffer key_quant_buffer(key_cache.size(), device_index);
+    cubulate::cuda::DeviceBuffer value_quant_buffer(value_cache.size(), device_index);
+    cubulate::cuda::DeviceBuffer key_scales_buffer(context_length * kv_head_count * sizeof(float),
                                                device_index);
-    nexa::cuda::DeviceBuffer value_scales_buffer(context_length * kv_head_count * sizeof(float),
+    cubulate::cuda::DeviceBuffer value_scales_buffer(context_length * kv_head_count * sizeof(float),
                                                  device_index);
-    nexa::cuda::DeviceBuffer query_quant_buffer(query.size(), device_index);
-    nexa::cuda::DeviceBuffer query_scales_buffer(q_head_count * sizeof(float), device_index);
+    cubulate::cuda::DeviceBuffer query_quant_buffer(query.size(), device_index);
+    cubulate::cuda::DeviceBuffer query_scales_buffer(q_head_count * sizeof(float), device_index);
     key_input_buffer.copy_from_host(key_cache.data(), key_cache.size() * sizeof(float));
     value_input_buffer.copy_from_host(value_cache.data(), value_cache.size() * sizeof(float));
-    (void)nexa::cuda::quantize_f32_to_int8_per_head_device_into(
+    (void)cubulate::cuda::quantize_f32_to_int8_per_head_device_into(
         key_input_buffer, key_quant_buffer, key_scales_buffer, context_length * kv_head_count,
         head_size);
     if (include_values) {
-      (void)nexa::cuda::quantize_f32_to_int8_per_head_device_into(
+      (void)cubulate::cuda::quantize_f32_to_int8_per_head_device_into(
           value_input_buffer, value_quant_buffer, value_scales_buffer,
           context_length * kv_head_count, head_size);
     }
 
-    std::unique_ptr<nexa::cuda::DeviceBuffer> weights_buffer;
-    std::unique_ptr<nexa::cuda::DeviceBuffer> context_buffer;
+    std::unique_ptr<cubulate::cuda::DeviceBuffer> weights_buffer;
+    std::unique_ptr<cubulate::cuda::DeviceBuffer> context_buffer;
     if (include_values) {
-      context_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(
+      context_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(
           value_output_count_size * sizeof(float), device_index);
       if (attention_context_mode != "fused") {
-        weights_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(
+        weights_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(
             score_count_size * sizeof(float), device_index);
       }
     }
     const auto run_separate_context = [&]() {
-      const auto softmax = nexa::cuda::softmax_rows_f32_device_into(
+      const auto softmax = cubulate::cuda::softmax_rows_f32_device_into(
           scores_buffer, *weights_buffer, q_head_count, context_length);
       softmax_kernel_total_ms += softmax.kernel_elapsed_ms;
-      const auto values = nexa::cuda::attention_values_int8_device_into(
+      const auto values = cubulate::cuda::attention_values_int8_device_into(
           *weights_buffer, value_quant_buffer, value_scales_buffer, *context_buffer, head_size,
           q_head_count, kv_head_count, context_length);
       value_kernel_total_ms += values.kernel_elapsed_ms;
       value_int8 = values.int8_value_cache_path;
     };
     const auto run_fused_context = [&]() {
-      const auto context = nexa::cuda::attention_softmax_values_int8_fused_device_into(
+      const auto context = cubulate::cuda::attention_softmax_values_int8_fused_device_into(
           scores_buffer, value_quant_buffer, value_scales_buffer, *context_buffer, head_size,
           q_head_count, kv_head_count, context_length);
       fused_context_kernel_total_ms += context.kernel_elapsed_ms;
@@ -17365,7 +17365,7 @@ int cuda_attention_int8_bench_command(int argc, char** argv) {
       fused_softmax_values = context.fused_softmax_values_path;
     };
     for (std::uint64_t iteration = 0; iteration < repeat; ++iteration) {
-      const auto score = nexa::cuda::attention_kcache_scores_int8_device_into(
+      const auto score = cubulate::cuda::attention_kcache_scores_int8_device_into(
           query_buffer, key_quant_buffer, key_scales_buffer, query_quant_buffer,
           query_scales_buffer, scores_buffer, head_size, q_head_count, kv_head_count,
           context_length, attention_scale);
@@ -17392,44 +17392,44 @@ int cuda_attention_int8_bench_command(int argc, char** argv) {
   } else {
     const bool use_f16_cache = precision == "f16";
     const auto cache_bytes_per_element = use_f16_cache ? 2U : sizeof(float);
-    nexa::cuda::DeviceBuffer key_buffer(key_cache.size() * cache_bytes_per_element, device_index);
-    std::unique_ptr<nexa::cuda::DeviceBuffer> weights_buffer;
-    std::unique_ptr<nexa::cuda::DeviceBuffer> value_buffer;
-    std::unique_ptr<nexa::cuda::DeviceBuffer> context_buffer;
+    cubulate::cuda::DeviceBuffer key_buffer(key_cache.size() * cache_bytes_per_element, device_index);
+    std::unique_ptr<cubulate::cuda::DeviceBuffer> weights_buffer;
+    std::unique_ptr<cubulate::cuda::DeviceBuffer> value_buffer;
+    std::unique_ptr<cubulate::cuda::DeviceBuffer> context_buffer;
     if (use_f16_cache) {
-      nexa::cuda::DeviceBuffer key_input_buffer(key_cache.size() * sizeof(float), device_index);
+      cubulate::cuda::DeviceBuffer key_input_buffer(key_cache.size() * sizeof(float), device_index);
       key_input_buffer.copy_from_host(key_cache.data(), key_cache.size() * sizeof(float));
-      (void)nexa::cuda::convert_f32_to_f16_device_into(key_input_buffer, key_buffer, cache_count);
+      (void)cubulate::cuda::convert_f32_to_f16_device_into(key_input_buffer, key_buffer, cache_count);
     } else {
       key_buffer.copy_from_host(key_cache.data(), key_cache.size() * sizeof(float));
     }
     if (include_values) {
-      weights_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(
+      weights_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(
           score_count_size * sizeof(float), device_index);
-      value_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(
+      value_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(
           value_cache.size() * cache_bytes_per_element, device_index);
-      context_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(
+      context_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(
           value_output_count_size * sizeof(float), device_index);
       if (use_f16_cache) {
-        nexa::cuda::DeviceBuffer value_input_buffer(value_cache.size() * sizeof(float),
+        cubulate::cuda::DeviceBuffer value_input_buffer(value_cache.size() * sizeof(float),
                                                     device_index);
         value_input_buffer.copy_from_host(value_cache.data(), value_cache.size() * sizeof(float));
-        (void)nexa::cuda::convert_f32_to_f16_device_into(value_input_buffer, *value_buffer,
+        (void)cubulate::cuda::convert_f32_to_f16_device_into(value_input_buffer, *value_buffer,
                                                          cache_count);
       } else {
         value_buffer->copy_from_host(value_cache.data(), value_cache.size() * sizeof(float));
       }
     }
     for (std::uint64_t iteration = 0; iteration < repeat; ++iteration) {
-      const auto score = nexa::cuda::attention_kcache_scores_f32_device_into(
+      const auto score = cubulate::cuda::attention_kcache_scores_f32_device_into(
           query_buffer, key_buffer, scores_buffer, head_size, q_head_count, kv_head_count,
           context_length, attention_scale, cache_bytes_per_element);
       score_kernel_total_ms += score.kernel_elapsed_ms;
       if (include_values) {
-        const auto softmax = nexa::cuda::softmax_rows_f32_device_into(
+        const auto softmax = cubulate::cuda::softmax_rows_f32_device_into(
             scores_buffer, *weights_buffer, q_head_count, context_length);
         softmax_kernel_total_ms += softmax.kernel_elapsed_ms;
-        const auto values = nexa::cuda::attention_values_f32_device_into(
+        const auto values = cubulate::cuda::attention_values_f32_device_into(
             *weights_buffer, *value_buffer, *context_buffer, head_size, q_head_count, kv_head_count,
             context_length, cache_bytes_per_element);
         value_kernel_total_ms += values.kernel_elapsed_ms;
@@ -17453,7 +17453,7 @@ int cuda_attention_int8_bench_command(int argc, char** argv) {
 
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"cuda_built\": true,\n";
   std::cout << "  \"operation\": \"cuda_attention_int8_bench\",\n";
   std::cout << "  \"device_index\": " << device_index << ",\n";
@@ -17504,12 +17504,12 @@ int cuda_rmsnorm_smoke_command(int argc, char** argv) {
   }
   const auto expected = rms_norm_reference(input, weight, epsilon);
 
-  nexa::cuda::DeviceBuffer input_buffer(width * sizeof(float), device_index);
-  nexa::cuda::DeviceBuffer weight_buffer(width * sizeof(float), device_index);
+  cubulate::cuda::DeviceBuffer input_buffer(width * sizeof(float), device_index);
+  cubulate::cuda::DeviceBuffer weight_buffer(width * sizeof(float), device_index);
   input_buffer.copy_from_host(input.data(), width * sizeof(float));
   weight_buffer.copy_from_host(weight.data(), width * sizeof(float));
 
-  const auto result = nexa::cuda::rms_norm_f32_device(input_buffer, weight_buffer,
+  const auto result = cubulate::cuda::rms_norm_f32_device(input_buffer, weight_buffer,
                                                       static_cast<std::uint64_t>(width), epsilon);
   std::vector<float> actual(width);
   result.output->copy_to_host(actual.data(), result.output_bytes);
@@ -17526,7 +17526,7 @@ int cuda_rmsnorm_smoke_command(int argc, char** argv) {
 
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"cuda_built\": true,\n";
   std::cout << "  \"operation\": \"rmsnorm_f32\",\n";
   std::cout << "  \"device_index\": " << result.device_index << ",\n";
@@ -17555,13 +17555,13 @@ int cuda_silu_gate_smoke_command(int argc, char** argv) {
   const auto up = make_silu_up_input(static_cast<std::uint64_t>(width));
   const auto expected = silu_gate_reference(gate, up);
 
-  nexa::cuda::DeviceBuffer gate_buffer(gate.size() * sizeof(float), device_index);
-  nexa::cuda::DeviceBuffer up_buffer(up.size() * sizeof(float), device_index);
+  cubulate::cuda::DeviceBuffer gate_buffer(gate.size() * sizeof(float), device_index);
+  cubulate::cuda::DeviceBuffer up_buffer(up.size() * sizeof(float), device_index);
   gate_buffer.copy_from_host(gate.data(), gate.size() * sizeof(float));
   up_buffer.copy_from_host(up.data(), up.size() * sizeof(float));
 
   const auto result =
-      nexa::cuda::silu_gate_f32_device(gate_buffer, up_buffer, static_cast<std::uint64_t>(width));
+      cubulate::cuda::silu_gate_f32_device(gate_buffer, up_buffer, static_cast<std::uint64_t>(width));
   std::vector<float> actual(width);
   result.output->copy_to_host(actual.data(), result.output_bytes);
 
@@ -17577,7 +17577,7 @@ int cuda_silu_gate_smoke_command(int argc, char** argv) {
 
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"cuda_built\": true,\n";
   std::cout << "  \"operation\": \"silu_gate_f32\",\n";
   std::cout << "  \"device_index\": " << result.device_index << ",\n";
@@ -17610,16 +17610,16 @@ int cuda_add_smoke_command(int argc, char** argv) {
   }
   const auto expected = add_reference(left, right);
 
-  nexa::cuda::DeviceBuffer left_buffer(left.size() * sizeof(float), device_index);
-  nexa::cuda::DeviceBuffer right_buffer(right.size() * sizeof(float), device_index);
-  nexa::cuda::DeviceBuffer output_buffer(expected.size() * sizeof(float), device_index);
+  cubulate::cuda::DeviceBuffer left_buffer(left.size() * sizeof(float), device_index);
+  cubulate::cuda::DeviceBuffer right_buffer(right.size() * sizeof(float), device_index);
+  cubulate::cuda::DeviceBuffer output_buffer(expected.size() * sizeof(float), device_index);
   left_buffer.copy_from_host(left.data(), left.size() * sizeof(float));
   right_buffer.copy_from_host(right.data(), right.size() * sizeof(float));
 
   const auto result =
-      in_place ? nexa::cuda::add_f32_device_into(left_buffer, right_buffer, left_buffer,
+      in_place ? cubulate::cuda::add_f32_device_into(left_buffer, right_buffer, left_buffer,
                                                  static_cast<std::uint64_t>(width))
-               : nexa::cuda::add_f32_device_into(left_buffer, right_buffer, output_buffer,
+               : cubulate::cuda::add_f32_device_into(left_buffer, right_buffer, output_buffer,
                                                  static_cast<std::uint64_t>(width));
   const auto& readback = in_place ? left_buffer : output_buffer;
   std::vector<float> actual(width);
@@ -17637,7 +17637,7 @@ int cuda_add_smoke_command(int argc, char** argv) {
 
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"cuda_built\": true,\n";
   std::cout << "  \"operation\": \"add_f32\",\n";
   std::cout << "  \"device_index\": " << result.device_index << ",\n";
@@ -17655,18 +17655,18 @@ int cuda_add_smoke_command(int argc, char** argv) {
   return mismatch_count == 0 ? 0 : 1;
 }
 
-bool is_resident_f32_norm_binding(const nexa::runtime::WeightBindingEntry& binding) {
+bool is_resident_f32_norm_binding(const cubulate::runtime::WeightBindingEntry& binding) {
   return binding.bound && binding.cuda_resident && binding.loaded_tensor_index.has_value() &&
          binding.type_name == "F32" && binding.dimensions.size() == 1 &&
          !binding.dimensions.empty() && binding.dimensions[0] > 0 &&
          binding.name.find("norm") != std::string::npos;
 }
 
-const nexa::runtime::WeightBindingEntry* select_rmsnorm_binding(
-    const nexa::runtime::LoadedCudaModel& loaded, const std::string& tensor_name,
+const cubulate::runtime::WeightBindingEntry* select_rmsnorm_binding(
+    const cubulate::runtime::LoadedCudaModel& loaded, const std::string& tensor_name,
     const std::optional<std::uint64_t>& layer_filter) {
   if (!tensor_name.empty()) {
-    const auto* binding = nexa::runtime::find_weight_binding(loaded.weight_bindings, tensor_name);
+    const auto* binding = cubulate::runtime::find_weight_binding(loaded.weight_bindings, tensor_name);
     if (binding == nullptr) {
       throw std::runtime_error("cuda-rmsnorm-resident-smoke tensor is not in weight bindings: " +
                                tensor_name);
@@ -17704,7 +17704,7 @@ CpuF32TensorReference read_cpu_f32_tensor_reference(const std::string& model_pat
                                                     const std::string& tensor_name,
                                                     std::uint64_t expected_count,
                                                     const std::string& context) {
-  nexa::gguf::Reader reader;
+  cubulate::gguf::Reader reader;
   const auto info = reader.read(model_path);
   const auto found_tensor =
       std::find_if(info.tensors.begin(), info.tensors.end(),
@@ -17717,25 +17717,25 @@ CpuF32TensorReference read_cpu_f32_tensor_reference(const std::string& model_pat
   reference.ggml_type = found_tensor->ggml_type;
   reference.dimensions = found_tensor->dimensions;
   reference.element_count =
-      nexa::gguf::tensor_element_count(found_tensor->dimensions, found_tensor->name);
+      cubulate::gguf::tensor_element_count(found_tensor->dimensions, found_tensor->name);
   if (reference.element_count != expected_count) {
     throw std::runtime_error(context + " CPU tensor element count mismatch");
   }
 
   const auto encoded_span = found_tensor->logical_size.value_or(found_tensor->physical_size);
-  nexa::gguf::QuantContractRequest request;
+  cubulate::gguf::QuantContractRequest request;
   request.tensor_name = found_tensor->name;
   request.ggml_type = found_tensor->ggml_type;
   request.element_count = reference.element_count;
   request.encoded_span_bytes = encoded_span;
-  const auto contract = nexa::gguf::validate_quant_contract(request);
+  const auto contract = cubulate::gguf::validate_quant_contract(request);
   if (!contract.ok) {
     throw std::runtime_error(context + " quant contract failed: " + contract.error);
   }
 
   const auto data = read_tensor_encoded_bytes(info, *found_tensor, contract.required_encoded_bytes);
   const auto* bytes = reinterpret_cast<const std::uint8_t*>(data.data());
-  const auto cpu_weight = nexa::gguf::dequantize_to_f32(
+  const auto cpu_weight = cubulate::gguf::dequantize_to_f32(
       found_tensor->ggml_type, std::span<const std::uint8_t>(bytes, data.size()),
       reference.element_count, reference.element_count);
   if (!cpu_weight.ok) {
@@ -17764,15 +17764,15 @@ CpuTensorReference read_cpu_tensor_reference(const std::string& model_path,
 
 int int8_session_token_ffn_logits_smoke_command(int argc, char** argv);
 
-nexa::runtime::LayerWorkspaceBuffer* find_layer_workspace_buffer(
-    nexa::runtime::LayerWorkspace& workspace, const std::string& name) {
+cubulate::runtime::LayerWorkspaceBuffer* find_layer_workspace_buffer(
+    cubulate::runtime::LayerWorkspace& workspace, const std::string& name) {
   const auto found = std::find_if(workspace.buffers.begin(), workspace.buffers.end(),
                                   [&](const auto& buffer) { return buffer.name == name; });
   return found == workspace.buffers.end() ? nullptr : &*found;
 }
 
-const nexa::runtime::LayerWorkspaceBuffer* find_layer_workspace_buffer(
-    const nexa::runtime::LayerWorkspace& workspace, const std::string& name) {
+const cubulate::runtime::LayerWorkspaceBuffer* find_layer_workspace_buffer(
+    const cubulate::runtime::LayerWorkspace& workspace, const std::string& name) {
   const auto found = std::find_if(workspace.buffers.begin(), workspace.buffers.end(),
                                   [&](const auto& buffer) { return buffer.name == name; });
   return found == workspace.buffers.end() ? nullptr : &*found;
@@ -17805,7 +17805,7 @@ int cuda_rmsnorm_resident_smoke_command(int argc, char** argv) {
     throw std::runtime_error("cuda-rmsnorm-resident-smoke --epsilon must be greater than zero");
   }
 
-  auto loaded = nexa::runtime::load_model_to_cuda(load_options);
+  auto loaded = cubulate::runtime::load_model_to_cuda(load_options);
   const auto* binding = select_rmsnorm_binding(loaded, tensor_name, layer_filter);
   if (binding->type_name != "F32") {
     throw std::runtime_error("cuda-rmsnorm-resident-smoke currently supports only F32 tensors");
@@ -17835,7 +17835,7 @@ int cuda_rmsnorm_resident_smoke_command(int argc, char** argv) {
     input[i] = static_cast<float>((static_cast<int>(i % 23) - 11)) * 0.0625F;
   }
 
-  nexa::gguf::Reader reader;
+  cubulate::gguf::Reader reader;
   const auto info = reader.read(argv[2]);
   const auto found_tensor =
       std::find_if(info.tensors.begin(), info.tensors.end(),
@@ -17844,21 +17844,21 @@ int cuda_rmsnorm_resident_smoke_command(int argc, char** argv) {
     throw std::runtime_error("cuda-rmsnorm-resident-smoke could not find selected tensor in GGUF");
   }
   const auto element_count =
-      nexa::gguf::tensor_element_count(found_tensor->dimensions, found_tensor->name);
+      cubulate::gguf::tensor_element_count(found_tensor->dimensions, found_tensor->name);
   const auto encoded_span = found_tensor->logical_size.value_or(found_tensor->physical_size);
-  nexa::gguf::QuantContractRequest request;
+  cubulate::gguf::QuantContractRequest request;
   request.tensor_name = found_tensor->name;
   request.ggml_type = found_tensor->ggml_type;
   request.element_count = element_count;
   request.encoded_span_bytes = encoded_span;
-  const auto contract = nexa::gguf::validate_quant_contract(request);
+  const auto contract = cubulate::gguf::validate_quant_contract(request);
   if (!contract.ok) {
     throw std::runtime_error("cuda-rmsnorm-resident-smoke quant contract failed: " +
                              contract.error);
   }
   const auto data = read_tensor_encoded_bytes(info, *found_tensor, contract.required_encoded_bytes);
   const auto* bytes = reinterpret_cast<const std::uint8_t*>(data.data());
-  const auto cpu_weight = nexa::gguf::dequantize_to_f32(
+  const auto cpu_weight = cubulate::gguf::dequantize_to_f32(
       found_tensor->ggml_type, std::span<const std::uint8_t>(bytes, data.size()), element_count,
       element_count);
   if (!cpu_weight.ok) {
@@ -17870,10 +17870,10 @@ int cuda_rmsnorm_resident_smoke_command(int argc, char** argv) {
   }
 
   const auto expected = rms_norm_reference(input, cpu_weight.values, epsilon);
-  nexa::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), load_options.device_index);
+  cubulate::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), load_options.device_index);
   input_buffer.copy_from_host(input.data(), input.size() * sizeof(float));
 
-  const auto result = nexa::cuda::rms_norm_f32_device(
+  const auto result = cubulate::cuda::rms_norm_f32_device(
       input_buffer, *resident.buffer, static_cast<std::uint64_t>(width_size), epsilon);
   std::vector<float> actual(width_size);
   result.output->copy_to_host(actual.data(), result.output_bytes);
@@ -17890,7 +17890,7 @@ int cuda_rmsnorm_resident_smoke_command(int argc, char** argv) {
 
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"cuda_built\": true,\n";
   std::cout << "  \"source\": \"cuda_resident\",\n";
   std::cout << "  \"operation\": \"rmsnorm_f32\",\n";
@@ -17938,7 +17938,7 @@ int cuda_upload_command(int argc, char** argv) {
     throw std::runtime_error("cuda-upload --bytes-limit must be greater than zero");
   }
 
-  nexa::gguf::Reader reader;
+  cubulate::gguf::Reader reader;
   const auto info = reader.read(argv[2]);
 
   std::ifstream input(info.path, std::ios::binary);
@@ -17948,7 +17948,7 @@ int cuda_upload_command(int argc, char** argv) {
 
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"cuda_built\": true,\n";
   std::cout << "  \"device_index\": " << device_index << ",\n";
   std::cout << "  \"file\": \"" << json_escape(info.path.string()) << "\",\n";
@@ -17976,10 +17976,10 @@ int cuda_upload_command(int argc, char** argv) {
     const auto upload_bytes = static_cast<std::size_t>(upload_bytes_u64);
 
     std::vector<char> pageable_buffer;
-    std::unique_ptr<nexa::cuda::PinnedHostBuffer> pinned_buffer;
+    std::unique_ptr<cubulate::cuda::PinnedHostBuffer> pinned_buffer;
     char* data = nullptr;
     if (pinned) {
-      pinned_buffer = std::make_unique<nexa::cuda::PinnedHostBuffer>(upload_bytes);
+      pinned_buffer = std::make_unique<cubulate::cuda::PinnedHostBuffer>(upload_bytes);
       data = static_cast<char*>(pinned_buffer->data());
     } else {
       pageable_buffer.resize(upload_bytes);
@@ -17993,13 +17993,13 @@ int cuda_upload_command(int argc, char** argv) {
       throw std::runtime_error("failed to read tensor bytes for upload: " + tensor.name);
     }
 
-    const auto result = nexa::cuda::measure_host_to_device_copy(device_index, data, upload_bytes);
+    const auto result = cubulate::cuda::measure_host_to_device_copy(device_index, data, upload_bytes);
 
     if (emitted != 0) {
       std::cout << ",\n";
     }
     std::cout << "    {\"name\": \"" << json_escape(tensor.name) << "\", \"type\": \""
-              << nexa::gguf::ggml_type_name(tensor.ggml_type)
+              << cubulate::gguf::ggml_type_name(tensor.ggml_type)
               << "\", \"absolute_offset\": " << tensor.absolute_offset
               << ", \"physical_bytes\": " << physical_size << ", \"logical_bytes\": ";
     print_optional_count_json(tensor.logical_size);
@@ -18032,12 +18032,12 @@ int cuda_dequant_smoke_command(int argc, char** argv) {
     throw std::runtime_error("cuda-dequant-smoke --sample must be greater than zero");
   }
 
-  nexa::gguf::Reader reader;
+  cubulate::gguf::Reader reader;
   const auto info = reader.read(argv[2]);
   const auto supported_type = [](std::uint32_t ggml_type) {
     return ggml_type == 12 || ggml_type == 13 || ggml_type == 14;
   };
-  const nexa::gguf::TensorInfo* selected = nullptr;
+  const cubulate::gguf::TensorInfo* selected = nullptr;
   if (!tensor_name.empty()) {
     const auto found = std::find_if(info.tensors.begin(), info.tensors.end(),
                                     [&](const auto& tensor) { return tensor.name == tensor_name; });
@@ -18059,26 +18059,26 @@ int cuda_dequant_smoke_command(int argc, char** argv) {
     throw std::runtime_error("cuda-dequant-smoke currently supports only Q4_K, Q5_K, and Q6_K");
   }
 
-  const auto element_count = nexa::gguf::tensor_element_count(selected->dimensions, selected->name);
-  nexa::gguf::QuantContractRequest request;
+  const auto element_count = cubulate::gguf::tensor_element_count(selected->dimensions, selected->name);
+  cubulate::gguf::QuantContractRequest request;
   request.tensor_name = selected->name;
   request.ggml_type = selected->ggml_type;
   request.element_count = element_count;
   request.encoded_span_bytes = selected->logical_size.value_or(selected->physical_size);
-  const auto contract = nexa::gguf::validate_quant_contract(request);
+  const auto contract = cubulate::gguf::validate_quant_contract(request);
   if (!contract.ok) {
     throw std::runtime_error("cuda-dequant-smoke quant contract failed: " + contract.error);
   }
 
   const auto data = read_tensor_encoded_bytes(info, *selected, contract.required_encoded_bytes);
   const auto* bytes = reinterpret_cast<const std::uint8_t*>(data.data());
-  const auto cpu = nexa::gguf::dequantize_to_f32(selected->ggml_type,
+  const auto cpu = cubulate::gguf::dequantize_to_f32(selected->ggml_type,
                                                  std::span<const std::uint8_t>(bytes, data.size()),
                                                  element_count, sample_limit);
   if (!cpu.ok) {
     throw std::runtime_error("cuda-dequant-smoke CPU reference failed: " + cpu.error);
   }
-  const auto cuda = nexa::cuda::dequantize_to_f32(device_index, selected->ggml_type, bytes,
+  const auto cuda = cubulate::cuda::dequantize_to_f32(device_index, selected->ggml_type, bytes,
                                                   data.size(), element_count, sample_limit);
   if (cuda.values.size() != cpu.values.size()) {
     throw std::runtime_error("cuda-dequant-smoke output count mismatch");
@@ -18096,12 +18096,12 @@ int cuda_dequant_smoke_command(int argc, char** argv) {
 
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"cuda_built\": true,\n";
   std::cout << "  \"device_index\": " << device_index << ",\n";
   std::cout << "  \"file\": \"" << json_escape(info.path.string()) << "\",\n";
   std::cout << "  \"tensor_name\": \"" << json_escape(selected->name) << "\",\n";
-  std::cout << "  \"type\": \"" << json_escape(nexa::gguf::ggml_type_name(selected->ggml_type))
+  std::cout << "  \"type\": \"" << json_escape(cubulate::gguf::ggml_type_name(selected->ggml_type))
             << "\",\n";
   std::cout << "  \"ggml_type\": " << selected->ggml_type << ",\n";
   std::cout << "  \"element_count\": " << element_count << ",\n";
@@ -18137,13 +18137,13 @@ int cuda_resident_dequant_smoke_command(int argc, char** argv) {
     throw std::runtime_error("cuda-resident-dequant-smoke --sample must be greater than zero");
   }
 
-  const auto supported_type = [](const nexa::runtime::LoadedCudaTensor& tensor) {
+  const auto supported_type = [](const cubulate::runtime::LoadedCudaTensor& tensor) {
     return tensor.plan.type_name == "Q4_K" || tensor.plan.type_name == "Q5_K" ||
            tensor.plan.type_name == "Q6_K";
   };
 
-  auto loaded = nexa::runtime::load_model_to_cuda(load_options);
-  const nexa::runtime::LoadedCudaTensor* selected = nullptr;
+  auto loaded = cubulate::runtime::load_model_to_cuda(load_options);
+  const cubulate::runtime::LoadedCudaTensor* selected = nullptr;
   if (!tensor_name.empty()) {
     const auto found =
         std::find_if(loaded.loaded_tensors.begin(), loaded.loaded_tensors.end(),
@@ -18185,26 +18185,26 @@ int cuda_resident_dequant_smoke_command(int argc, char** argv) {
   }();
 
   const auto element_count =
-      nexa::gguf::tensor_element_count(selected->plan.dimensions, selected->plan.name);
-  nexa::gguf::QuantContractRequest request;
+      cubulate::gguf::tensor_element_count(selected->plan.dimensions, selected->plan.name);
+  cubulate::gguf::QuantContractRequest request;
   request.tensor_name = selected->plan.name;
   request.ggml_type = ggml_type;
   request.element_count = element_count;
   request.encoded_span_bytes = selected->plan.planned_size;
-  const auto contract = nexa::gguf::validate_quant_contract(request);
+  const auto contract = cubulate::gguf::validate_quant_contract(request);
   if (!contract.ok) {
     throw std::runtime_error("cuda-resident-dequant-smoke quant contract failed: " +
                              contract.error);
   }
 
-  const auto device_dequant = nexa::cuda::dequantize_to_f32_device(*selected->buffer, ggml_type,
+  const auto device_dequant = cubulate::cuda::dequantize_to_f32_device(*selected->buffer, ggml_type,
                                                                    element_count, sample_limit);
   std::vector<float> cuda_values(device_dequant.output_count);
   if (!cuda_values.empty()) {
     device_dequant.output->copy_to_host(cuda_values.data(), device_dequant.output_bytes);
   }
 
-  nexa::gguf::Reader reader;
+  cubulate::gguf::Reader reader;
   const auto info = reader.read(argv[2]);
   const auto found_tensor =
       std::find_if(info.tensors.begin(), info.tensors.end(),
@@ -18214,7 +18214,7 @@ int cuda_resident_dequant_smoke_command(int argc, char** argv) {
   }
   const auto data = read_tensor_encoded_bytes(info, *found_tensor, contract.required_encoded_bytes);
   const auto* bytes = reinterpret_cast<const std::uint8_t*>(data.data());
-  const auto cpu = nexa::gguf::dequantize_to_f32(
+  const auto cpu = cubulate::gguf::dequantize_to_f32(
       ggml_type, std::span<const std::uint8_t>(bytes, data.size()), element_count, sample_limit);
   if (!cpu.ok) {
     throw std::runtime_error("cuda-resident-dequant-smoke CPU reference failed: " + cpu.error);
@@ -18235,7 +18235,7 @@ int cuda_resident_dequant_smoke_command(int argc, char** argv) {
 
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"cuda_built\": true,\n";
   std::cout << "  \"source\": \"cuda_resident\",\n";
   std::cout << "  \"device_index\": " << load_options.device_index << ",\n";
@@ -18280,13 +18280,13 @@ int cuda_kquant_matvec_smoke_command(int argc, char** argv) {
     throw std::runtime_error("cuda-kquant-matvec-smoke --output-limit must be greater than zero");
   }
 
-  const auto supported_type = [](const nexa::runtime::LoadedCudaTensor& tensor) {
+  const auto supported_type = [](const cubulate::runtime::LoadedCudaTensor& tensor) {
     return tensor.plan.type_name == "Q4_K" || tensor.plan.type_name == "Q5_K" ||
            tensor.plan.type_name == "Q6_K";
   };
 
-  auto loaded = nexa::runtime::load_model_to_cuda(load_options);
-  const nexa::runtime::LoadedCudaTensor* selected = nullptr;
+  auto loaded = cubulate::runtime::load_model_to_cuda(load_options);
+  const cubulate::runtime::LoadedCudaTensor* selected = nullptr;
   if (!tensor_name.empty()) {
     const auto found =
         std::find_if(loaded.loaded_tensors.begin(), loaded.loaded_tensors.end(),
@@ -18335,21 +18335,21 @@ int cuda_kquant_matvec_smoke_command(int argc, char** argv) {
   const auto cols = selected->plan.dimensions[0];
   const auto rows = selected->plan.dimensions[1];
   const auto element_count =
-      nexa::gguf::tensor_element_count(selected->plan.dimensions, selected->plan.name);
-  nexa::gguf::QuantContractRequest request;
+      cubulate::gguf::tensor_element_count(selected->plan.dimensions, selected->plan.name);
+  cubulate::gguf::QuantContractRequest request;
   request.tensor_name = selected->plan.name;
   request.ggml_type = ggml_type;
   request.element_count = element_count;
   request.encoded_span_bytes = selected->plan.planned_size;
-  const auto contract = nexa::gguf::validate_quant_contract(request);
+  const auto contract = cubulate::gguf::validate_quant_contract(request);
   if (!contract.ok) {
     throw std::runtime_error("cuda-kquant-matvec-smoke quant contract failed: " + contract.error);
   }
 
   auto input = make_matvec_input(cols, vector_mode, onehot_index);
-  nexa::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), load_options.device_index);
+  cubulate::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), load_options.device_index);
   input_buffer.copy_from_host(input.data(), input.size() * sizeof(float));
-  const auto device_result = nexa::cuda::kquant_matvec_f32_device(
+  const auto device_result = cubulate::cuda::kquant_matvec_f32_device(
       *selected->buffer, ggml_type, selected->plan.dimensions, input_buffer, output_limit);
 
   std::vector<float> cuda_values(device_result.output_count);
@@ -18357,7 +18357,7 @@ int cuda_kquant_matvec_smoke_command(int argc, char** argv) {
     device_result.output->copy_to_host(cuda_values.data(), device_result.output_bytes);
   }
 
-  nexa::gguf::Reader reader;
+  cubulate::gguf::Reader reader;
   const auto info = reader.read(argv[2]);
   const auto found_tensor =
       std::find_if(info.tensors.begin(), info.tensors.end(),
@@ -18367,7 +18367,7 @@ int cuda_kquant_matvec_smoke_command(int argc, char** argv) {
   }
   const auto data = read_tensor_encoded_bytes(info, *found_tensor, contract.required_encoded_bytes);
   const auto* bytes = reinterpret_cast<const std::uint8_t*>(data.data());
-  const auto cpu_weights = nexa::gguf::dequantize_to_f32(
+  const auto cpu_weights = cubulate::gguf::dequantize_to_f32(
       ggml_type, std::span<const std::uint8_t>(bytes, data.size()), element_count, element_count);
   if (!cpu_weights.ok) {
     throw std::runtime_error("cuda-kquant-matvec-smoke CPU reference failed: " + cpu_weights.error);
@@ -18389,7 +18389,7 @@ int cuda_kquant_matvec_smoke_command(int argc, char** argv) {
 
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"cuda_built\": true,\n";
   std::cout << "  \"source\": \"cuda_resident\",\n";
   std::cout << "  \"operation\": \"kquant_matvec_f32\",\n";
@@ -18426,7 +18426,7 @@ int cuda_kquant_matvec_smoke_command(int argc, char** argv) {
   return mismatch_count == 0 ? 0 : 1;
 }
 
-const nexa::gguf::TensorInfo* find_gguf_tensor_or_throw(const nexa::gguf::ModelInfo& info,
+const cubulate::gguf::TensorInfo* find_gguf_tensor_or_throw(const cubulate::gguf::ModelInfo& info,
                                                         const std::string& tensor_name,
                                                         const std::string& context) {
   const auto found = std::find_if(info.tensors.begin(), info.tensors.end(),
@@ -18446,10 +18446,10 @@ struct RepackedInt8Rank2Tensor {
   std::uint64_t cols{};
   std::uint64_t element_count{};
   std::uint64_t required_encoded_bytes{};
-  nexa::runtime::Int8WeightMatrix packed;
+  cubulate::runtime::Int8WeightMatrix packed;
 };
 
-void require_supported_rank2_int8_tensor(const nexa::gguf::TensorInfo& tensor,
+void require_supported_rank2_int8_tensor(const cubulate::gguf::TensorInfo& tensor,
                                          const std::string& context) {
   if (tensor.dimensions.size() != 2) {
     throw std::runtime_error(context + " requires a rank-2 tensor");
@@ -18459,25 +18459,25 @@ void require_supported_rank2_int8_tensor(const nexa::gguf::TensorInfo& tensor,
   }
 }
 
-RepackedInt8Rank2Tensor repack_supported_rank2_int8_tensor(const nexa::gguf::ModelInfo& info,
-                                                           const nexa::gguf::TensorInfo& tensor,
+RepackedInt8Rank2Tensor repack_supported_rank2_int8_tensor(const cubulate::gguf::ModelInfo& info,
+                                                           const cubulate::gguf::TensorInfo& tensor,
                                                            const std::string& context) {
   require_supported_rank2_int8_tensor(tensor, context);
 
-  const auto element_count = nexa::gguf::tensor_element_count(tensor.dimensions, tensor.name);
-  nexa::gguf::QuantContractRequest request;
+  const auto element_count = cubulate::gguf::tensor_element_count(tensor.dimensions, tensor.name);
+  cubulate::gguf::QuantContractRequest request;
   request.tensor_name = tensor.name;
   request.ggml_type = tensor.ggml_type;
   request.element_count = element_count;
   request.encoded_span_bytes = tensor.logical_size.value_or(tensor.physical_size);
-  const auto contract = nexa::gguf::validate_quant_contract(request);
+  const auto contract = cubulate::gguf::validate_quant_contract(request);
   if (!contract.ok) {
     throw std::runtime_error(context + " quant contract failed: " + contract.error);
   }
 
   const auto data = read_tensor_encoded_bytes(info, tensor, contract.required_encoded_bytes);
   const auto* bytes = reinterpret_cast<const std::uint8_t*>(data.data());
-  const auto cpu_values = nexa::gguf::dequantize_to_f32(
+  const auto cpu_values = cubulate::gguf::dequantize_to_f32(
       tensor.ggml_type, std::span<const std::uint8_t>(bytes, data.size()), element_count,
       element_count);
   if (!cpu_values.ok) {
@@ -18486,7 +18486,7 @@ RepackedInt8Rank2Tensor repack_supported_rank2_int8_tensor(const nexa::gguf::Mod
 
   RepackedInt8Rank2Tensor result;
   result.tensor_name = tensor.name;
-  result.type_name = nexa::gguf::ggml_type_name(tensor.ggml_type);
+  result.type_name = cubulate::gguf::ggml_type_name(tensor.ggml_type);
   result.ggml_type = tensor.ggml_type;
   result.dimensions = tensor.dimensions;
   result.rows = tensor.dimensions[1];
@@ -18494,7 +18494,7 @@ RepackedInt8Rank2Tensor repack_supported_rank2_int8_tensor(const nexa::gguf::Mod
   result.element_count = element_count;
   result.required_encoded_bytes = contract.required_encoded_bytes;
   result.packed =
-      nexa::runtime::repack_weights_to_int8_rowwise(cpu_values.values, result.rows, result.cols);
+      cubulate::runtime::repack_weights_to_int8_rowwise(cpu_values.values, result.rows, result.cols);
   return result;
 }
 
@@ -18514,14 +18514,14 @@ int cuda_int8_rowwise_matvec_smoke_command(int argc, char** argv) {
         "cuda-int8-rowwise-matvec-smoke --output-limit must be greater than zero");
   }
 
-  nexa::gguf::Reader reader;
+  cubulate::gguf::Reader reader;
   const auto info = reader.read(argv[2]);
 
-  const auto supported_type = [](const nexa::gguf::TensorInfo& tensor) {
+  const auto supported_type = [](const cubulate::gguf::TensorInfo& tensor) {
     return tensor.ggml_type == 12 || tensor.ggml_type == 13 || tensor.ggml_type == 14;
   };
 
-  const nexa::gguf::TensorInfo* selected = nullptr;
+  const cubulate::gguf::TensorInfo* selected = nullptr;
   if (!tensor_name.empty()) {
     selected = find_gguf_tensor_or_throw(info, tensor_name, "cuda-int8-rowwise-matvec-smoke");
   } else {
@@ -18547,14 +18547,14 @@ int cuda_int8_rowwise_matvec_smoke_command(int argc, char** argv) {
   const auto ggml_type = selected->ggml_type;
   const auto cols = selected->dimensions[0];
   const auto rows = selected->dimensions[1];
-  const auto element_count = nexa::gguf::tensor_element_count(selected->dimensions, selected->name);
+  const auto element_count = cubulate::gguf::tensor_element_count(selected->dimensions, selected->name);
 
-  nexa::gguf::QuantContractRequest request;
+  cubulate::gguf::QuantContractRequest request;
   request.tensor_name = selected->name;
   request.ggml_type = ggml_type;
   request.element_count = element_count;
   request.encoded_span_bytes = selected->logical_size.value_or(selected->physical_size);
-  const auto contract = nexa::gguf::validate_quant_contract(request);
+  const auto contract = cubulate::gguf::validate_quant_contract(request);
   if (!contract.ok) {
     throw std::runtime_error("cuda-int8-rowwise-matvec-smoke quant contract failed: " +
                              contract.error);
@@ -18562,27 +18562,27 @@ int cuda_int8_rowwise_matvec_smoke_command(int argc, char** argv) {
 
   const auto data = read_tensor_encoded_bytes(info, *selected, contract.required_encoded_bytes);
   const auto* bytes = reinterpret_cast<const std::uint8_t*>(data.data());
-  const auto cpu_weights = nexa::gguf::dequantize_to_f32(
+  const auto cpu_weights = cubulate::gguf::dequantize_to_f32(
       ggml_type, std::span<const std::uint8_t>(bytes, data.size()), element_count, element_count);
   if (!cpu_weights.ok) {
     throw std::runtime_error("cuda-int8-rowwise-matvec-smoke CPU reference failed: " +
                              cpu_weights.error);
   }
 
-  const auto packed = nexa::runtime::repack_weights_to_int8_rowwise(cpu_weights.values, rows, cols);
+  const auto packed = cubulate::runtime::repack_weights_to_int8_rowwise(cpu_weights.values, rows, cols);
   const auto input = make_matvec_input(cols, vector_mode, onehot_index);
-  const auto activation = nexa::runtime::quantize_activation_to_int8(input);
-  const auto cpu_result = nexa::runtime::matvec_int8_rowwise(packed, activation, output_limit);
+  const auto activation = cubulate::runtime::quantize_activation_to_int8(input);
+  const auto cpu_result = cubulate::runtime::matvec_int8_rowwise(packed, activation, output_limit);
 
-  nexa::cuda::DeviceBuffer weight_buffer(packed.values.size(), device_index);
+  cubulate::cuda::DeviceBuffer weight_buffer(packed.values.size(), device_index);
   weight_buffer.copy_from_host(packed.values.data(), packed.values.size());
-  nexa::cuda::DeviceBuffer row_scale_buffer(packed.row_scales.size() * sizeof(float), device_index);
+  cubulate::cuda::DeviceBuffer row_scale_buffer(packed.row_scales.size() * sizeof(float), device_index);
   row_scale_buffer.copy_from_host(packed.row_scales.data(),
                                   packed.row_scales.size() * sizeof(float));
-  nexa::cuda::DeviceBuffer input_buffer(activation.values.size(), device_index);
+  cubulate::cuda::DeviceBuffer input_buffer(activation.values.size(), device_index);
   input_buffer.copy_from_host(activation.values.data(), activation.values.size());
 
-  const auto device_result = nexa::cuda::int8_rowwise_matvec_f32_device(
+  const auto device_result = cubulate::cuda::int8_rowwise_matvec_f32_device(
       weight_buffer, row_scale_buffer, rows, cols, input_buffer, activation.scale, output_limit);
 
   std::vector<float> cuda_values(device_result.output_count);
@@ -18602,7 +18602,7 @@ int cuda_int8_rowwise_matvec_smoke_command(int argc, char** argv) {
 
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"cuda_built\": true,\n";
   std::cout << "  \"source\": \"gguf_repacked_cuda\",\n";
   std::cout << "  \"operation\": \"int8_rowwise_matvec_f32\",\n";
@@ -18611,7 +18611,7 @@ int cuda_int8_rowwise_matvec_smoke_command(int argc, char** argv) {
   std::cout << "  \"device_index\": " << device_index << ",\n";
   std::cout << "  \"file\": \"" << json_escape(std::filesystem::path(argv[2]).string()) << "\",\n";
   std::cout << "  \"tensor_name\": \"" << json_escape(selected->name) << "\",\n";
-  std::cout << "  \"type\": \"" << json_escape(nexa::gguf::ggml_type_name(ggml_type)) << "\",\n";
+  std::cout << "  \"type\": \"" << json_escape(cubulate::gguf::ggml_type_name(ggml_type)) << "\",\n";
   std::cout << "  \"ggml_type\": " << ggml_type << ",\n";
   std::cout << "  \"dimensions\": ";
   print_dimensions_json(selected->dimensions);
@@ -18662,14 +18662,14 @@ int cuda_int8_embedding_logits_smoke_command(int argc, char** argv) {
         "cuda-int8-embedding-logits-smoke --logits-limit must be greater than zero");
   }
 
-  nexa::gguf::Reader reader;
+  cubulate::gguf::Reader reader;
   const auto info = reader.read(argv[2]);
   const auto* embedding_info = find_gguf_tensor_or_throw(
       info, embedding_tensor_name, "cuda-int8-embedding-logits-smoke embedding");
   const auto* output_info = find_gguf_tensor_or_throw(info, output_tensor_name,
                                                       "cuda-int8-embedding-logits-smoke output");
 
-  const auto require_supported_rank2 = [](const nexa::gguf::TensorInfo& tensor,
+  const auto require_supported_rank2 = [](const cubulate::gguf::TensorInfo& tensor,
                                           const std::string& context) {
     if (tensor.dimensions.size() != 2) {
       throw std::runtime_error(context + " requires a rank-2 tensor");
@@ -18681,33 +18681,33 @@ int cuda_int8_embedding_logits_smoke_command(int argc, char** argv) {
   require_supported_rank2(*embedding_info, "cuda-int8-embedding-logits-smoke embedding");
   require_supported_rank2(*output_info, "cuda-int8-embedding-logits-smoke output");
 
-  const auto repack_rank2_tensor = [&](const nexa::gguf::TensorInfo& tensor,
+  const auto repack_rank2_tensor = [&](const cubulate::gguf::TensorInfo& tensor,
                                        const std::string& context) {
-    const auto element_count = nexa::gguf::tensor_element_count(tensor.dimensions, tensor.name);
-    nexa::gguf::QuantContractRequest request;
+    const auto element_count = cubulate::gguf::tensor_element_count(tensor.dimensions, tensor.name);
+    cubulate::gguf::QuantContractRequest request;
     request.tensor_name = tensor.name;
     request.ggml_type = tensor.ggml_type;
     request.element_count = element_count;
     request.encoded_span_bytes = tensor.logical_size.value_or(tensor.physical_size);
-    const auto contract = nexa::gguf::validate_quant_contract(request);
+    const auto contract = cubulate::gguf::validate_quant_contract(request);
     if (!contract.ok) {
       throw std::runtime_error(context + " quant contract failed: " + contract.error);
     }
     const auto data = read_tensor_encoded_bytes(info, tensor, contract.required_encoded_bytes);
     const auto* bytes = reinterpret_cast<const std::uint8_t*>(data.data());
-    const auto cpu_values = nexa::gguf::dequantize_to_f32(
+    const auto cpu_values = cubulate::gguf::dequantize_to_f32(
         tensor.ggml_type, std::span<const std::uint8_t>(bytes, data.size()), element_count,
         element_count);
     if (!cpu_values.ok) {
       throw std::runtime_error(context + " CPU reference failed: " + cpu_values.error);
     }
     struct RepackedTensor {
-      nexa::runtime::Int8WeightMatrix packed;
+      cubulate::runtime::Int8WeightMatrix packed;
       std::uint64_t element_count{};
       std::uint64_t required_encoded_bytes{};
     };
     RepackedTensor result;
-    result.packed = nexa::runtime::repack_weights_to_int8_rowwise(
+    result.packed = cubulate::runtime::repack_weights_to_int8_rowwise(
         cpu_values.values, tensor.dimensions[1], tensor.dimensions[0]);
     result.element_count = element_count;
     result.required_encoded_bytes = contract.required_encoded_bytes;
@@ -18726,21 +18726,21 @@ int cuda_int8_embedding_logits_smoke_command(int argc, char** argv) {
         "cuda-int8-embedding-logits-smoke hidden size mismatch between embedding and output");
   }
 
-  const auto hidden_f32 = nexa::runtime::extract_row_from_int8_rowwise(embedding.packed, token_id);
-  const auto activation = nexa::runtime::quantize_activation_to_int8(hidden_f32);
+  const auto hidden_f32 = cubulate::runtime::extract_row_from_int8_rowwise(embedding.packed, token_id);
+  const auto activation = cubulate::runtime::quantize_activation_to_int8(hidden_f32);
   const auto cpu_logits =
-      nexa::runtime::matvec_int8_rowwise(output.packed, activation, logits_limit);
+      cubulate::runtime::matvec_int8_rowwise(output.packed, activation, logits_limit);
 
-  nexa::cuda::DeviceBuffer output_weight_buffer(output.packed.values.size(), device_index);
+  cubulate::cuda::DeviceBuffer output_weight_buffer(output.packed.values.size(), device_index);
   output_weight_buffer.copy_from_host(output.packed.values.data(), output.packed.values.size());
-  nexa::cuda::DeviceBuffer output_row_scale_buffer(output.packed.row_scales.size() * sizeof(float),
+  cubulate::cuda::DeviceBuffer output_row_scale_buffer(output.packed.row_scales.size() * sizeof(float),
                                                    device_index);
   output_row_scale_buffer.copy_from_host(output.packed.row_scales.data(),
                                          output.packed.row_scales.size() * sizeof(float));
-  nexa::cuda::DeviceBuffer input_buffer(activation.values.size(), device_index);
+  cubulate::cuda::DeviceBuffer input_buffer(activation.values.size(), device_index);
   input_buffer.copy_from_host(activation.values.data(), activation.values.size());
 
-  const auto device_result = nexa::cuda::int8_rowwise_matvec_f32_device(
+  const auto device_result = cubulate::cuda::int8_rowwise_matvec_f32_device(
       output_weight_buffer, output_row_scale_buffer, output.packed.rows, output.packed.cols,
       input_buffer, activation.scale, logits_limit);
 
@@ -18761,7 +18761,7 @@ int cuda_int8_embedding_logits_smoke_command(int argc, char** argv) {
 
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"cuda_built\": true,\n";
   std::cout << "  \"source\": \"gguf_repacked_cuda\",\n";
   std::cout << "  \"operation\": \"int8_embedding_logits_smoke\",\n";
@@ -18771,7 +18771,7 @@ int cuda_int8_embedding_logits_smoke_command(int argc, char** argv) {
   std::cout << "  \"file\": \"" << json_escape(std::filesystem::path(argv[2]).string()) << "\",\n";
   std::cout << "  \"embedding_tensor_name\": \"" << json_escape(embedding_info->name) << "\",\n";
   std::cout << "  \"embedding_type\": \""
-            << json_escape(nexa::gguf::ggml_type_name(embedding_info->ggml_type)) << "\",\n";
+            << json_escape(cubulate::gguf::ggml_type_name(embedding_info->ggml_type)) << "\",\n";
   std::cout << "  \"embedding_dimensions\": ";
   print_dimensions_json(embedding_info->dimensions);
   std::cout << ",\n";
@@ -18779,7 +18779,7 @@ int cuda_int8_embedding_logits_smoke_command(int argc, char** argv) {
             << ",\n";
   std::cout << "  \"output_tensor_name\": \"" << json_escape(output_info->name) << "\",\n";
   std::cout << "  \"output_type\": \""
-            << json_escape(nexa::gguf::ggml_type_name(output_info->ggml_type)) << "\",\n";
+            << json_escape(cubulate::gguf::ggml_type_name(output_info->ggml_type)) << "\",\n";
   std::cout << "  \"output_dimensions\": ";
   print_dimensions_json(output_info->dimensions);
   std::cout << ",\n";
@@ -18828,7 +18828,7 @@ int cuda_int8_ffn_smoke_command(int argc, char** argv) {
   const auto down_tensor_name =
       parse_string_option(argc, argv, "--down-tensor", tensor_prefix + "ffn_down.weight");
 
-  nexa::gguf::Reader reader;
+  cubulate::gguf::Reader reader;
   const auto info = reader.read(argv[2]);
   const auto* gate_info =
       find_gguf_tensor_or_throw(info, gate_tensor_name, "cuda-int8-ffn-smoke gate");
@@ -18870,7 +18870,7 @@ int cuda_int8_ffn_smoke_command(int argc, char** argv) {
       throw std::runtime_error(
           "cuda-int8-ffn-smoke hidden size mismatch between embedding and FFN tensors");
     }
-    input = nexa::runtime::extract_row_from_int8_rowwise(embedding.packed, token_id);
+    input = cubulate::runtime::extract_row_from_int8_rowwise(embedding.packed, token_id);
     input_embedding_tensor_name = embedding.tensor_name;
     input_token_id = token_id;
   } else {
@@ -18880,28 +18880,28 @@ int cuda_int8_ffn_smoke_command(int argc, char** argv) {
     }
     input = make_matvec_input(hidden_size, vector_mode, onehot_index);
   }
-  const auto input_activation = nexa::runtime::quantize_activation_to_int8(input);
+  const auto input_activation = cubulate::runtime::quantize_activation_to_int8(input);
   const auto resolve_execution_weight =
-      [&](const RepackedInt8Rank2Tensor& tensor) -> nexa::runtime::Int8WeightMatrix {
-    return nexa::runtime::resolve_cuda_int8_rowwise_weight_bits(
+      [&](const RepackedInt8Rank2Tensor& tensor) -> cubulate::runtime::Int8WeightMatrix {
+    return cubulate::runtime::resolve_cuda_int8_rowwise_weight_bits(
                load_options.int8_weight_bits, tensor.tensor_name,
                load_options.w6_precision_policy) == 4
-               ? nexa::runtime::repack_int8_rowwise_weights_to_int4(tensor.packed)
+               ? cubulate::runtime::repack_int8_rowwise_weights_to_int4(tensor.packed)
                : tensor.packed;
   };
   const auto gate_execution_weight = resolve_execution_weight(gate);
   const auto up_execution_weight = resolve_execution_weight(up);
   const auto down_execution_weight = resolve_execution_weight(down);
   const auto gate_cpu =
-      nexa::runtime::matvec_int8_rowwise(gate_execution_weight, input_activation, gate.rows);
+      cubulate::runtime::matvec_int8_rowwise(gate_execution_weight, input_activation, gate.rows);
   const auto up_cpu =
-      nexa::runtime::matvec_int8_rowwise(up_execution_weight, input_activation, up.rows);
+      cubulate::runtime::matvec_int8_rowwise(up_execution_weight, input_activation, up.rows);
   const auto fused_cpu = silu_gate_reference(gate_cpu.output, up_cpu.output);
-  const auto fused_activation = nexa::runtime::quantize_activation_to_int8(fused_cpu);
+  const auto fused_activation = cubulate::runtime::quantize_activation_to_int8(fused_cpu);
   const auto down_cpu =
-      nexa::runtime::matvec_int8_rowwise(down_execution_weight, fused_activation, down.rows);
+      cubulate::runtime::matvec_int8_rowwise(down_execution_weight, fused_activation, down.rows);
 
-  nexa::runtime::CudaInt8FfnOptions runtime_options;
+  cubulate::runtime::CudaInt8FfnOptions runtime_options;
   runtime_options.model_path = argv[2];
   runtime_options.device_index = device_index;
   runtime_options.layer_index = layer_index;
@@ -18913,10 +18913,10 @@ int cuda_int8_ffn_smoke_command(int argc, char** argv) {
   runtime_options.int8_weight_bits = load_options.int8_weight_bits;
   runtime_options.w6_precision_policy = load_options.w6_precision_policy;
 
-  nexa::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), device_index);
+  cubulate::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), device_index);
   input_buffer.copy_from_host(input.data(), input.size() * sizeof(float));
-  nexa::cuda::DeviceBuffer output_buffer(down.rows * sizeof(float), device_index);
-  nexa::runtime::CudaInt8FfnExecutor executor(runtime_options);
+  cubulate::cuda::DeviceBuffer output_buffer(down.rows * sizeof(float), device_index);
+  cubulate::runtime::CudaInt8FfnExecutor executor(runtime_options);
   const auto execution = executor.run(input_buffer, output_buffer);
 
   std::vector<std::int8_t> input_quant_cuda(
@@ -18982,7 +18982,7 @@ int cuda_int8_ffn_smoke_command(int argc, char** argv) {
 
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"cuda_built\": true,\n";
   std::cout << "  \"source\": \"" << json_escape(execution.source) << "\",\n";
   std::cout << "  \"int8_repack_cache_used\": "
@@ -19134,7 +19134,7 @@ int cuda_int8_attention_qkv_smoke_command(int argc, char** argv) {
   const auto v_tensor_name =
       parse_string_option(argc, argv, "--v-tensor", tensor_prefix + "attn_v.weight");
 
-  nexa::gguf::Reader reader;
+  cubulate::gguf::Reader reader;
   const auto info = reader.read(argv[2]);
   const auto* q_info =
       find_gguf_tensor_or_throw(info, q_tensor_name, "cuda-int8-attention-qkv-smoke q");
@@ -19179,7 +19179,7 @@ int cuda_int8_attention_qkv_smoke_command(int argc, char** argv) {
           "cuda-int8-attention-qkv-smoke hidden size mismatch between embedding and attention "
           "tensors");
     }
-    input = nexa::runtime::extract_row_from_int8_rowwise(embedding.packed, token_id);
+    input = cubulate::runtime::extract_row_from_int8_rowwise(embedding.packed, token_id);
     input_embedding_tensor_name = embedding.tensor_name;
     input_token_id = token_id;
   } else {
@@ -19191,12 +19191,12 @@ int cuda_int8_attention_qkv_smoke_command(int argc, char** argv) {
     input = make_matvec_input(hidden_size, vector_mode, onehot_index);
   }
 
-  const auto input_activation = nexa::runtime::quantize_activation_to_int8(input);
-  const auto q_cpu = nexa::runtime::matvec_int8_rowwise(q.packed, input_activation, q.rows);
-  const auto k_cpu = nexa::runtime::matvec_int8_rowwise(k.packed, input_activation, k.rows);
-  const auto v_cpu = nexa::runtime::matvec_int8_rowwise(v.packed, input_activation, v.rows);
+  const auto input_activation = cubulate::runtime::quantize_activation_to_int8(input);
+  const auto q_cpu = cubulate::runtime::matvec_int8_rowwise(q.packed, input_activation, q.rows);
+  const auto k_cpu = cubulate::runtime::matvec_int8_rowwise(k.packed, input_activation, k.rows);
+  const auto v_cpu = cubulate::runtime::matvec_int8_rowwise(v.packed, input_activation, v.rows);
 
-  nexa::runtime::CudaInt8AttentionQkvOptions runtime_options;
+  cubulate::runtime::CudaInt8AttentionQkvOptions runtime_options;
   runtime_options.model_path = argv[2];
   runtime_options.device_index = device_index;
   runtime_options.layer_index = layer_index;
@@ -19208,9 +19208,9 @@ int cuda_int8_attention_qkv_smoke_command(int argc, char** argv) {
   runtime_options.int8_weight_bits = load_options.int8_weight_bits;
   runtime_options.w6_precision_policy = load_options.w6_precision_policy;
 
-  nexa::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), device_index);
+  cubulate::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), device_index);
   input_buffer.copy_from_host(input.data(), input.size() * sizeof(float));
-  nexa::runtime::CudaInt8AttentionQkvExecutor executor(runtime_options);
+  cubulate::runtime::CudaInt8AttentionQkvExecutor executor(runtime_options);
   const auto execution = executor.run(input_buffer);
 
   std::vector<std::int8_t> input_quant_cuda(
@@ -19264,7 +19264,7 @@ int cuda_int8_attention_qkv_smoke_command(int argc, char** argv) {
 
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"cuda_built\": true,\n";
   std::cout << "  \"source\": \"" << json_escape(execution.source) << "\",\n";
   std::cout << "  \"int8_repack_cache_used\": "
@@ -19378,7 +19378,7 @@ int cuda_embedding_logits_smoke_command(int argc, char** argv) {
         "cuda-embedding-logits-smoke --staging-bytes must be greater than zero");
   }
 
-  nexa::runtime::CudaEmbeddingLogitsOptions logits_options;
+  cubulate::runtime::CudaEmbeddingLogitsOptions logits_options;
   logits_options.embedding_tensor_name =
       parse_string_option(argc, argv, "--embedding-tensor", logits_options.embedding_tensor_name);
   logits_options.output_tensor_name =
@@ -19391,43 +19391,43 @@ int cuda_embedding_logits_smoke_command(int argc, char** argv) {
         "cuda-embedding-logits-smoke --logits-limit must be greater than zero");
   }
 
-  auto loaded = nexa::runtime::load_model_to_cuda(load_options);
-  const auto logits_result = nexa::runtime::compute_cuda_embedding_logits(loaded, logits_options);
+  auto loaded = cubulate::runtime::load_model_to_cuda(load_options);
+  const auto logits_result = cubulate::runtime::compute_cuda_embedding_logits(loaded, logits_options);
   std::vector<float> cuda_logits(logits_result.logits.output_count);
   if (!cuda_logits.empty()) {
     logits_result.logits.output->copy_to_host(cuda_logits.data(),
                                               logits_result.logits.output_bytes);
   }
 
-  nexa::gguf::Reader reader;
+  cubulate::gguf::Reader reader;
   const auto info = reader.read(argv[2]);
   const auto* embedding_info = find_gguf_tensor_or_throw(info, logits_result.embedding_tensor_name,
                                                          "cuda-embedding-logits-smoke embedding");
   const auto* output_info = find_gguf_tensor_or_throw(info, logits_result.output_tensor_name,
                                                       "cuda-embedding-logits-smoke output");
   const auto embedding_elements =
-      nexa::gguf::tensor_element_count(embedding_info->dimensions, embedding_info->name);
+      cubulate::gguf::tensor_element_count(embedding_info->dimensions, embedding_info->name);
   const auto output_elements =
-      nexa::gguf::tensor_element_count(output_info->dimensions, output_info->name);
+      cubulate::gguf::tensor_element_count(output_info->dimensions, output_info->name);
 
-  nexa::gguf::QuantContractRequest embedding_request;
+  cubulate::gguf::QuantContractRequest embedding_request;
   embedding_request.tensor_name = embedding_info->name;
   embedding_request.ggml_type = logits_result.embedding_ggml_type;
   embedding_request.element_count = embedding_elements;
   embedding_request.encoded_span_bytes =
       embedding_info->logical_size.value_or(embedding_info->physical_size);
-  const auto embedding_contract = nexa::gguf::validate_quant_contract(embedding_request);
+  const auto embedding_contract = cubulate::gguf::validate_quant_contract(embedding_request);
   if (!embedding_contract.ok) {
     throw std::runtime_error("cuda-embedding-logits-smoke embedding quant contract failed: " +
                              embedding_contract.error);
   }
-  nexa::gguf::QuantContractRequest output_request;
+  cubulate::gguf::QuantContractRequest output_request;
   output_request.tensor_name = output_info->name;
   output_request.ggml_type = logits_result.output_ggml_type;
   output_request.element_count = output_elements;
   output_request.encoded_span_bytes =
       output_info->logical_size.value_or(output_info->physical_size);
-  const auto output_contract = nexa::gguf::validate_quant_contract(output_request);
+  const auto output_contract = cubulate::gguf::validate_quant_contract(output_request);
   if (!output_contract.ok) {
     throw std::runtime_error("cuda-embedding-logits-smoke output quant contract failed: " +
                              output_contract.error);
@@ -19439,7 +19439,7 @@ int cuda_embedding_logits_smoke_command(int argc, char** argv) {
       read_tensor_encoded_bytes(info, *output_info, output_contract.required_encoded_bytes);
   const auto* embedding_bytes = reinterpret_cast<const std::uint8_t*>(embedding_data.data());
   const auto* output_bytes = reinterpret_cast<const std::uint8_t*>(output_data.data());
-  const auto cpu_embedding = nexa::gguf::dequantize_to_f32(
+  const auto cpu_embedding = cubulate::gguf::dequantize_to_f32(
       logits_result.embedding_ggml_type,
       std::span<const std::uint8_t>(embedding_bytes, embedding_data.size()), embedding_elements,
       embedding_elements);
@@ -19448,7 +19448,7 @@ int cuda_embedding_logits_smoke_command(int argc, char** argv) {
                              cpu_embedding.error);
   }
   const auto cpu_output =
-      nexa::gguf::dequantize_to_f32(logits_result.output_ggml_type,
+      cubulate::gguf::dequantize_to_f32(logits_result.output_ggml_type,
                                     std::span<const std::uint8_t>(output_bytes, output_data.size()),
                                     output_elements, output_elements);
   if (!cpu_output.ok) {
@@ -19476,7 +19476,7 @@ int cuda_embedding_logits_smoke_command(int argc, char** argv) {
 
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"cuda_built\": true,\n";
   std::cout << "  \"source\": \"cuda_resident\",\n";
   std::cout << "  \"operation\": \"embedding_logits_smoke\",\n";
@@ -19525,14 +19525,14 @@ int cuda_embedding_logits_smoke_command(int argc, char** argv) {
   return mismatch_count == 0 ? 0 : 1;
 }
 
-nexa::runtime::CudaSessionPrepareOptions parse_cuda_session_prepare_options(
+cubulate::runtime::CudaSessionPrepareOptions parse_cuda_session_prepare_options(
     int argc, char** argv, const std::string& model_path);
 
-void print_session_logits_smoke_json(const nexa::runtime::PreparedCudaSession& session,
-                                     const nexa::runtime::CudaSessionLogitsResult& result) {
+void print_session_logits_smoke_json(const cubulate::runtime::PreparedCudaSession& session,
+                                     const cubulate::runtime::CudaSessionLogitsResult& result) {
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"cuda_built\": true,\n";
   std::cout << "  \"source\": \"cuda_session\",\n";
   std::cout << "  \"operation\": \"session_logits_smoke\",\n";
@@ -19603,7 +19603,7 @@ int cuda_session_logits_smoke_command(int argc, char** argv) {
     throw std::runtime_error("cuda-session-logits-smoke --staging-bytes must be greater than zero");
   }
 
-  nexa::runtime::CudaSessionLogitsOptions logits_options;
+  cubulate::runtime::CudaSessionLogitsOptions logits_options;
   logits_options.logits_options.embedding_tensor_name = parse_string_option(
       argc, argv, "--embedding-tensor", logits_options.logits_options.embedding_tensor_name);
   logits_options.logits_options.output_tensor_name = parse_string_option(
@@ -19614,8 +19614,8 @@ int cuda_session_logits_smoke_command(int argc, char** argv) {
     throw std::runtime_error("cuda-session-logits-smoke --logits-limit must be greater than zero");
   }
 
-  auto session = nexa::runtime::prepare_cuda_session(session_options);
-  const auto result = nexa::runtime::compute_cuda_session_logits(session, logits_options);
+  auto session = cubulate::runtime::prepare_cuda_session(session_options);
+  const auto result = cubulate::runtime::compute_cuda_session_logits(session, logits_options);
   print_session_logits_smoke_json(session, result);
   return 0;
 }
@@ -19653,32 +19653,32 @@ int cuda_session_ffn_block_smoke_command(int argc, char** argv) {
     throw std::runtime_error("cuda-session-ffn-block-smoke --repeat must be greater than zero");
   }
 
-  auto session = nexa::runtime::prepare_cuda_session(session_options);
+  auto session = cubulate::runtime::prepare_cuda_session(session_options);
   const auto preview_plan =
-      nexa::runtime::build_layer_execution_plan(session.model.weight_bindings, layer_index);
-  const auto preview_contract = nexa::runtime::build_layer_shape_contract(preview_plan);
+      cubulate::runtime::build_layer_execution_plan(session.model.weight_bindings, layer_index);
+  const auto preview_contract = cubulate::runtime::build_layer_shape_contract(preview_plan);
   if (!preview_contract.has_ffn || !preview_contract.ffn_shape_ready ||
       !preview_contract.hidden_size_ready || preview_contract.hidden_size == 0) {
     throw std::runtime_error("cuda-session-ffn-block-smoke requires a ready FFN shape contract");
   }
 
   auto residual = make_matvec_input(preview_contract.hidden_size, vector_mode, onehot_index);
-  nexa::cuda::DeviceBuffer residual_buffer(residual.size() * sizeof(float),
+  cubulate::cuda::DeviceBuffer residual_buffer(residual.size() * sizeof(float),
                                            session.options.load_options.device_index);
-  nexa::cuda::DeviceBuffer output_buffer(residual.size() * sizeof(float),
+  cubulate::cuda::DeviceBuffer output_buffer(residual.size() * sizeof(float),
                                          session.options.load_options.device_index);
 
-  nexa::runtime::CudaSessionFfnBlockOptions block_options;
+  cubulate::runtime::CudaSessionFfnBlockOptions block_options;
   block_options.block_options.layer_index = layer_index;
   block_options.block_options.norm_tensor_name = norm_tensor_name;
   block_options.block_options.epsilon = epsilon;
 
-  nexa::runtime::CudaSessionFfnBlockResult session_result;
+  cubulate::runtime::CudaSessionFfnBlockResult session_result;
   for (std::size_t iteration = 0; iteration < repeat; ++iteration) {
     residual_buffer.copy_from_host(residual.data(), residual.size() * sizeof(float));
-    session_result = in_place ? nexa::runtime::compute_cuda_session_ffn_block(
+    session_result = in_place ? cubulate::runtime::compute_cuda_session_ffn_block(
                                     session, block_options, residual_buffer, residual_buffer)
-                              : nexa::runtime::compute_cuda_session_ffn_block(
+                              : cubulate::runtime::compute_cuda_session_ffn_block(
                                     session, block_options, residual_buffer, output_buffer);
   }
 
@@ -19764,7 +19764,7 @@ int cuda_session_ffn_block_smoke_command(int argc, char** argv) {
 
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"cuda_built\": true,\n";
   std::cout << "  \"source\": \"cuda_session\",\n";
   std::cout << "  \"operation\": \"session_ffn_block_smoke\",\n";
@@ -19889,32 +19889,32 @@ int cuda_session_token_ffn_block_smoke_command(int argc, char** argv) {
         "cuda-session-token-ffn-block-smoke --repeat must be greater than zero");
   }
 
-  auto session = nexa::runtime::prepare_cuda_session(session_options);
+  auto session = cubulate::runtime::prepare_cuda_session(session_options);
   const auto preview_plan =
-      nexa::runtime::build_layer_execution_plan(session.model.weight_bindings, layer_index);
-  const auto preview_contract = nexa::runtime::build_layer_shape_contract(preview_plan);
+      cubulate::runtime::build_layer_execution_plan(session.model.weight_bindings, layer_index);
+  const auto preview_contract = cubulate::runtime::build_layer_shape_contract(preview_plan);
   if (!preview_contract.has_ffn || !preview_contract.ffn_shape_ready ||
       !preview_contract.hidden_size_ready || preview_contract.hidden_size == 0) {
     throw std::runtime_error(
         "cuda-session-token-ffn-block-smoke requires a ready FFN shape contract");
   }
 
-  nexa::runtime::CudaSessionTokenFfnBlockOptions token_options;
+  cubulate::runtime::CudaSessionTokenFfnBlockOptions token_options;
   token_options.prompt_token_index = prompt_token_index;
   token_options.embedding_tensor_name = embedding_tensor_name;
   token_options.ffn_block_options.block_options.layer_index = layer_index;
   token_options.ffn_block_options.block_options.norm_tensor_name = norm_tensor_name;
   token_options.ffn_block_options.block_options.epsilon = epsilon;
 
-  nexa::cuda::DeviceBuffer output_buffer(
+  cubulate::cuda::DeviceBuffer output_buffer(
       checked_multiply_u64(preview_contract.hidden_size, sizeof(float),
                            "session token FFN block output bytes"),
       session.options.load_options.device_index);
 
-  nexa::runtime::CudaSessionTokenFfnBlockResult token_result;
+  cubulate::runtime::CudaSessionTokenFfnBlockResult token_result;
   for (std::size_t iteration = 0; iteration < repeat; ++iteration) {
     token_result =
-        nexa::runtime::compute_cuda_session_token_ffn_block(session, token_options, output_buffer);
+        cubulate::runtime::compute_cuda_session_token_ffn_block(session, token_options, output_buffer);
   }
 
   const auto& hidden = token_result.hidden;
@@ -20019,7 +20019,7 @@ int cuda_session_token_ffn_block_smoke_command(int argc, char** argv) {
 
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"cuda_built\": true,\n";
   std::cout << "  \"source\": \"cuda_session\",\n";
   std::cout << "  \"operation\": \"session_token_ffn_block_smoke\",\n";
@@ -20153,25 +20153,25 @@ int cuda_session_token_shortconv_smoke_command(int argc, char** argv) {
         "cuda-session-token-shortconv-smoke --state-mode must be reset or rolling");
   }
 
-  auto session = nexa::runtime::prepare_cuda_session(session_options);
+  auto session = cubulate::runtime::prepare_cuda_session(session_options);
   const auto preview_plan =
-      nexa::runtime::build_layer_execution_plan(session.model.weight_bindings, layer_index);
-  const auto preview_contract = nexa::runtime::build_layer_shape_contract(preview_plan);
+      cubulate::runtime::build_layer_execution_plan(session.model.weight_bindings, layer_index);
+  const auto preview_contract = cubulate::runtime::build_layer_shape_contract(preview_plan);
   if (!preview_contract.has_shortconv || !preview_contract.shortconv_shape_ready ||
       !preview_contract.hidden_size_ready || preview_contract.hidden_size == 0) {
     throw std::runtime_error(
         "cuda-session-token-shortconv-smoke requires a ready shortconv shape contract");
   }
 
-  nexa::runtime::CudaSessionTokenShortconvOptions token_options;
+  cubulate::runtime::CudaSessionTokenShortconvOptions token_options;
   token_options.prompt_token_index = prompt_token_index;
   token_options.embedding_tensor_name = embedding_tensor_name;
   token_options.shortconv_options.shortconv_options.layer_index = layer_index;
 
-  nexa::runtime::CudaSessionTokenShortconvResult token_result;
+  cubulate::runtime::CudaSessionTokenShortconvResult token_result;
   for (std::size_t iteration = 0; iteration < repeat; ++iteration) {
     token_options.reset_state_before_run = iteration > 0 && state_mode == "reset";
-    token_result = nexa::runtime::compute_cuda_session_token_shortconv(session, token_options);
+    token_result = cubulate::runtime::compute_cuda_session_token_shortconv(session, token_options);
   }
 
   const auto& hidden = token_result.hidden;
@@ -20309,7 +20309,7 @@ int cuda_session_token_shortconv_smoke_command(int argc, char** argv) {
 
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"cuda_built\": true,\n";
   std::cout << "  \"source\": \"cuda_session\",\n";
   std::cout << "  \"operation\": \"session_token_shortconv_smoke\",\n";
@@ -20503,17 +20503,17 @@ int cuda_session_token_shortconv_logits_smoke_command(int argc, char** argv) {
         "cuda-session-token-shortconv-logits-smoke --state-mode must be reset or rolling");
   }
 
-  auto session = nexa::runtime::prepare_cuda_session(session_options);
+  auto session = cubulate::runtime::prepare_cuda_session(session_options);
   const auto preview_plan =
-      nexa::runtime::build_layer_execution_plan(session.model.weight_bindings, layer_index);
-  const auto preview_contract = nexa::runtime::build_layer_shape_contract(preview_plan);
+      cubulate::runtime::build_layer_execution_plan(session.model.weight_bindings, layer_index);
+  const auto preview_contract = cubulate::runtime::build_layer_shape_contract(preview_plan);
   if (!preview_contract.has_shortconv || !preview_contract.shortconv_shape_ready ||
       !preview_contract.hidden_size_ready || preview_contract.hidden_size == 0) {
     throw std::runtime_error(
         "cuda-session-token-shortconv-logits-smoke requires a ready shortconv shape contract");
   }
 
-  nexa::runtime::CudaSessionTokenShortconvLogitsOptions pipeline_options;
+  cubulate::runtime::CudaSessionTokenShortconvLogitsOptions pipeline_options;
   pipeline_options.token_shortconv_options.prompt_token_index = prompt_token_index;
   pipeline_options.token_shortconv_options.embedding_tensor_name = embedding_tensor_name;
   pipeline_options.token_shortconv_options.shortconv_options.shortconv_options.layer_index =
@@ -20521,12 +20521,12 @@ int cuda_session_token_shortconv_logits_smoke_command(int argc, char** argv) {
   pipeline_options.logits_options.output_tensor_name = output_tensor_name;
   pipeline_options.logits_options.logits_limit = logits_limit;
 
-  nexa::runtime::CudaSessionTokenShortconvLogitsResult pipeline_result;
+  cubulate::runtime::CudaSessionTokenShortconvLogitsResult pipeline_result;
   for (std::size_t iteration = 0; iteration < repeat; ++iteration) {
     pipeline_options.token_shortconv_options.reset_state_before_run =
         iteration > 0 && state_mode == "reset";
     pipeline_result =
-        nexa::runtime::compute_cuda_session_token_shortconv_logits(session, pipeline_options);
+        cubulate::runtime::compute_cuda_session_token_shortconv_logits(session, pipeline_options);
   }
 
   const auto& token_result = pipeline_result.token_shortconv;
@@ -20697,7 +20697,7 @@ int cuda_session_token_shortconv_logits_smoke_command(int argc, char** argv) {
 
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"cuda_built\": true,\n";
   std::cout << "  \"source\": \"cuda_session\",\n";
   std::cout << "  \"operation\": \"session_token_shortconv_logits_smoke\",\n";
@@ -20912,17 +20912,17 @@ int cuda_session_token_layer_pipeline_smoke_impl(int argc, char** argv,
     throw std::runtime_error(command_name + " --state-mode must be reset or rolling");
   }
 
-  auto session = nexa::runtime::prepare_cuda_session(session_options);
+  auto session = cubulate::runtime::prepare_cuda_session(session_options);
   const auto preview_plan =
-      nexa::runtime::build_layer_execution_plan(session.model.weight_bindings, layer_index);
-  const auto preview_contract = nexa::runtime::build_layer_shape_contract(preview_plan);
+      cubulate::runtime::build_layer_execution_plan(session.model.weight_bindings, layer_index);
+  const auto preview_contract = cubulate::runtime::build_layer_shape_contract(preview_plan);
   if (!preview_contract.has_shortconv || !preview_contract.shortconv_shape_ready ||
       !preview_contract.has_ffn || !preview_contract.ffn_shape_ready ||
       !preview_contract.hidden_size_ready || preview_contract.hidden_size == 0) {
     throw std::runtime_error(command_name + " requires ready shortconv and FFN contracts");
   }
 
-  nexa::runtime::CudaSessionTokenShortconvFfnLogitsOptions shortconv_ffn_options;
+  cubulate::runtime::CudaSessionTokenShortconvFfnLogitsOptions shortconv_ffn_options;
   shortconv_ffn_options.token_shortconv_options.prompt_token_index = prompt_token_index;
   shortconv_ffn_options.token_shortconv_options.embedding_tensor_name = embedding_tensor_name;
   shortconv_ffn_options.token_shortconv_options.shortconv_options.shortconv_options.layer_index =
@@ -20933,24 +20933,24 @@ int cuda_session_token_layer_pipeline_smoke_impl(int argc, char** argv,
   shortconv_ffn_options.logits_options.output_tensor_name = output_tensor_name;
   shortconv_ffn_options.logits_options.logits_limit = logits_limit;
 
-  nexa::cuda::DeviceBuffer residual_output(
+  cubulate::cuda::DeviceBuffer residual_output(
       checked_multiply_u64(preview_contract.hidden_size, sizeof(float),
                            "session token layer pipeline residual output bytes"),
       session.options.load_options.device_index);
 
-  nexa::runtime::CudaSessionTokenShortconvFfnLogitsResult pipeline_result;
-  nexa::runtime::CudaSessionTokenLayerPipelineResult layer_pipeline_result;
+  cubulate::runtime::CudaSessionTokenShortconvFfnLogitsResult pipeline_result;
+  cubulate::runtime::CudaSessionTokenLayerPipelineResult layer_pipeline_result;
   for (std::size_t iteration = 0; iteration < repeat; ++iteration) {
     shortconv_ffn_options.token_shortconv_options.reset_state_before_run =
         iteration > 0 && state_mode == "reset";
     if (use_layer_pipeline_runtime) {
-      nexa::runtime::CudaSessionTokenLayerPipelineOptions layer_pipeline_options;
+      cubulate::runtime::CudaSessionTokenLayerPipelineOptions layer_pipeline_options;
       layer_pipeline_options.shortconv_ffn_logits_options = shortconv_ffn_options;
-      layer_pipeline_result = nexa::runtime::compute_cuda_session_token_layer_pipeline(
+      layer_pipeline_result = cubulate::runtime::compute_cuda_session_token_layer_pipeline(
           session, layer_pipeline_options, residual_output);
       pipeline_result = std::move(layer_pipeline_result.shortconv_ffn_logits);
     } else {
-      pipeline_result = nexa::runtime::compute_cuda_session_token_shortconv_ffn_logits(
+      pipeline_result = cubulate::runtime::compute_cuda_session_token_shortconv_ffn_logits(
           session, shortconv_ffn_options, residual_output);
     }
   }
@@ -21178,7 +21178,7 @@ int cuda_session_token_layer_pipeline_smoke_impl(int argc, char** argv,
 
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"cuda_built\": true,\n";
   std::cout << "  \"source\": \"cuda_session\",\n";
   std::cout << "  \"operation\": \"" << json_escape(operation_name) << "\",\n";
@@ -21370,14 +21370,14 @@ int cuda_session_token_layer_pipeline_smoke_command(int argc, char** argv) {
 }
 
 void print_cuda_sequence_layer_contracts_json(
-    const nexa::runtime::CudaSequenceExecutableRangePlan& layer_contract_range,
+    const cubulate::runtime::CudaSequenceExecutableRangePlan& layer_contract_range,
     const std::string& requested_layer_count, const std::string& layer_count_source,
     std::size_t resolved_layer_count, std::uint64_t resolved_layer_end_exclusive,
     bool resolved_layer_range_ready) {
   std::cout << "  \"layer_contracts\": {\n";
   std::cout << "    \"schema\": \"sequence_executable_range_v1\",\n";
   std::cout << "    \"execution_contract_kind\": \""
-            << json_escape(nexa::runtime::cuda_sequence_execution_contract_kind_name(
+            << json_escape(cubulate::runtime::cuda_sequence_execution_contract_kind_name(
                    layer_contract_range.execution_contract_kind))
             << "\",\n";
   std::cout << "    \"model_block_count\": " << layer_contract_range.model_block_count << ",\n";
@@ -21411,7 +21411,7 @@ void print_cuda_sequence_layer_contracts_json(
     const auto& contract = layer_contract_range.layer_contracts[i];
     std::cout << "      {\"layer_index\": " << contract.layer_index
               << ", \"execution_contract_kind\": \""
-              << json_escape(nexa::runtime::cuda_sequence_execution_contract_kind_name(
+              << json_escape(cubulate::runtime::cuda_sequence_execution_contract_kind_name(
                      contract.execution_contract_kind))
               << "\"" << ", \"executable\": " << (contract.executable ? "true" : "false")
               << ", \"reason\": \"" << json_escape(contract.reason)
@@ -21469,10 +21469,10 @@ int cuda_session_token_layer_sequence_preflight_command(int argc, char** argv) {
   const auto requested_layer_count = parse_string_option(argc, argv, "--layer-count", "1");
 
   const auto load_start = std::chrono::steady_clock::now();
-  auto model = nexa::runtime::load_model_to_cuda(options);
-  auto resolution = nexa::runtime::resolve_cuda_sequence_layer_count(
+  auto model = cubulate::runtime::load_model_to_cuda(options);
+  auto resolution = cubulate::runtime::resolve_cuda_sequence_layer_count(
       model, layer_start, requested_layer_count, kCommand,
-      nexa::runtime::CudaSequenceExecutionContractKind::SessionDecodeAutoRoute);
+      cubulate::runtime::CudaSequenceExecutionContractKind::SessionDecodeAutoRoute);
   const auto preflight_end = std::chrono::steady_clock::now();
   const auto preflight_wall_ms =
       std::chrono::duration<double, std::milli>(preflight_end - load_start).count();
@@ -21484,12 +21484,12 @@ int cuda_session_token_layer_sequence_preflight_command(int argc, char** argv) {
 
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"cuda_built\": true,\n";
   std::cout << "  \"source\": \"cuda_model_load\",\n";
   std::cout << "  \"operation\": \"session_token_layer_sequence_preflight\",\n";
   std::cout << "  \"execution_contract_kind\": \""
-            << json_escape(nexa::runtime::cuda_sequence_execution_contract_kind_name(
+            << json_escape(cubulate::runtime::cuda_sequence_execution_contract_kind_name(
                    resolution.execution_contract_kind))
             << "\",\n";
   std::cout << "  \"preflight_ready\": " << (resolved_layer_range_ready ? "true" : "false")
@@ -21613,11 +21613,11 @@ int cuda_session_token_layer_sequence_pipeline_smoke_command(int argc, char** ar
         "cuda-session-token-layer-sequence-pipeline-smoke --state-mode must be reset or rolling");
   }
 
-  auto session = nexa::runtime::prepare_cuda_session(session_options);
+  auto session = cubulate::runtime::prepare_cuda_session(session_options);
   constexpr const char* kCommand = "cuda-session-token-layer-sequence-pipeline-smoke";
-  auto layer_resolution = nexa::runtime::resolve_cuda_sequence_layer_count(
+  auto layer_resolution = cubulate::runtime::resolve_cuda_sequence_layer_count(
       session.model, layer_start, requested_layer_count, kCommand,
-      nexa::runtime::CudaSequenceExecutionContractKind::LegacyShortconvFfn);
+      cubulate::runtime::CudaSequenceExecutionContractKind::LegacyShortconvFfn);
   layer_count = layer_resolution.resolved_layer_count;
   if (!layer_resolution.executable_range.all_requested_layers_executable) {
     throw std::runtime_error(
@@ -21626,7 +21626,7 @@ int cuda_session_token_layer_sequence_pipeline_smoke_command(int argc, char** ar
         "executable prefix");
   }
 
-  nexa::runtime::CudaSessionTokenLayerSequencePipelineOptions sequence_options;
+  cubulate::runtime::CudaSessionTokenLayerSequencePipelineOptions sequence_options;
   sequence_options.layer_start = layer_start;
   sequence_options.layer_count = layer_count;
   auto& pipeline_options = sequence_options.layer_pipeline_options.shortconv_ffn_logits_options;
@@ -21640,12 +21640,12 @@ int cuda_session_token_layer_sequence_pipeline_smoke_command(int argc, char** ar
   pipeline_options.logits_options.output_tensor_name = output_tensor_name;
   pipeline_options.logits_options.logits_limit = logits_limit;
 
-  nexa::runtime::CudaSessionTokenLayerSequencePipelineResult sequence_result;
+  cubulate::runtime::CudaSessionTokenLayerSequencePipelineResult sequence_result;
   const auto sequence_compute_start = std::chrono::steady_clock::now();
   for (std::size_t iteration = 0; iteration < repeat; ++iteration) {
     pipeline_options.token_shortconv_options.reset_state_before_run =
         iteration > 0 && state_mode == "reset";
-    sequence_result = nexa::runtime::compute_cuda_session_token_layer_sequence_pipeline(
+    sequence_result = cubulate::runtime::compute_cuda_session_token_layer_sequence_pipeline(
         session, sequence_options);
   }
   const auto sequence_compute_end = std::chrono::steady_clock::now();
@@ -21897,7 +21897,7 @@ int cuda_session_token_layer_sequence_pipeline_smoke_command(int argc, char** ar
 
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"cuda_built\": true,\n";
   std::cout << "  \"source\": \"cuda_session\",\n";
   std::cout << "  \"operation\": \"session_token_layer_sequence_pipeline_smoke\",\n";
@@ -22125,10 +22125,10 @@ int cuda_session_token_standard_block_logits_smoke_command(int argc, char** argv
         "cuda-session-token-standard-block-logits-smoke --repeat must be greater than zero");
   }
 
-  auto session = nexa::runtime::prepare_cuda_session(session_options);
+  auto session = cubulate::runtime::prepare_cuda_session(session_options);
   const auto preview_plan =
-      nexa::runtime::build_layer_execution_plan(session.model.weight_bindings, layer_index);
-  const auto preview_contract = nexa::runtime::build_layer_shape_contract(preview_plan);
+      cubulate::runtime::build_layer_execution_plan(session.model.weight_bindings, layer_index);
+  const auto preview_contract = cubulate::runtime::build_layer_shape_contract(preview_plan);
   if (!preview_plan.ready || !preview_contract.layer_shape_contract_ready ||
       !preview_contract.has_norm || !preview_contract.norm_shape_ready ||
       !preview_contract.has_attention || !preview_contract.attention_shape_ready ||
@@ -22143,7 +22143,7 @@ int cuda_session_token_standard_block_logits_smoke_command(int argc, char** argv
         "cuda-session-token-standard-block-logits-smoke prompt token index is outside KV context");
   }
 
-  nexa::runtime::CudaSessionTokenStandardBlockLogitsOptions pipeline_options;
+  cubulate::runtime::CudaSessionTokenStandardBlockLogitsOptions pipeline_options;
   pipeline_options.token_standard_options.prompt_token_index = prompt_token_index;
   pipeline_options.token_standard_options.embedding_tensor_name = embedding_tensor_name;
   pipeline_options.token_standard_options.block_options.layer_index = layer_index;
@@ -22157,14 +22157,14 @@ int cuda_session_token_standard_block_logits_smoke_command(int argc, char** argv
   pipeline_options.logits_options.output_tensor_name = output_tensor_name;
   pipeline_options.logits_options.logits_limit = logits_limit;
 
-  nexa::cuda::DeviceBuffer output_buffer(
+  cubulate::cuda::DeviceBuffer output_buffer(
       checked_multiply_u64(preview_contract.hidden_size, sizeof(float),
                            "session token standard block logits output bytes"),
       session.options.load_options.device_index);
 
-  nexa::runtime::CudaSessionTokenStandardBlockLogitsResult pipeline_result;
+  cubulate::runtime::CudaSessionTokenStandardBlockLogitsResult pipeline_result;
   for (std::size_t iteration = 0; iteration < repeat; ++iteration) {
-    pipeline_result = nexa::runtime::compute_cuda_session_token_standard_block_logits(
+    pipeline_result = cubulate::runtime::compute_cuda_session_token_standard_block_logits(
         session, pipeline_options, output_buffer);
   }
 
@@ -22270,12 +22270,12 @@ int cuda_session_token_standard_block_logits_smoke_command(int argc, char** argv
       attention.attention.context.context_length);
   std::vector<float> attention_output_cpu;
   if (attention.attention.output_int8_runtime_ready) {
-    const auto context_i8 = nexa::runtime::quantize_activation_to_int8(context_cuda);
-    const auto attention_output_int8 = nexa::runtime::repack_weights_to_int8_rowwise(
+    const auto context_i8 = cubulate::runtime::quantize_activation_to_int8(context_cuda);
+    const auto attention_output_int8 = cubulate::runtime::repack_weights_to_int8_rowwise(
         attention_output_cpu_weight.values, attention.attention.output_projection.rows,
         attention.attention.output_projection.cols);
     attention_output_cpu =
-        nexa::runtime::matvec_int8_rowwise(attention_output_int8, context_i8,
+        cubulate::runtime::matvec_int8_rowwise(attention_output_int8, context_i8,
                                            attention.attention.output_projection.rows)
             .output;
   } else {
@@ -22289,19 +22289,19 @@ int cuda_session_token_standard_block_logits_smoke_command(int argc, char** argv
       rms_norm_reference(attention_residual_cpu, ffn_norm_cpu_weight.values, epsilon);
   std::vector<float> ffn_cpu;
   if (block.ffn.ffn.int8_runtime_ready) {
-    const auto gate_int8 = nexa::runtime::repack_weights_to_int8_rowwise(
+    const auto gate_int8 = cubulate::runtime::repack_weights_to_int8_rowwise(
         gate_cpu_weight.values, block.ffn_intermediate_size, hidden_size);
-    const auto up_int8 = nexa::runtime::repack_weights_to_int8_rowwise(
+    const auto up_int8 = cubulate::runtime::repack_weights_to_int8_rowwise(
         up_cpu_weight.values, block.ffn_intermediate_size, hidden_size);
-    const auto down_int8 = nexa::runtime::repack_weights_to_int8_rowwise(
+    const auto down_int8 = cubulate::runtime::repack_weights_to_int8_rowwise(
         down_cpu_weight.values, hidden_size, block.ffn_intermediate_size);
-    const auto ffn_norm_i8 = nexa::runtime::quantize_activation_to_int8(ffn_norm_cpu);
+    const auto ffn_norm_i8 = cubulate::runtime::quantize_activation_to_int8(ffn_norm_cpu);
     const auto gate_cpu =
-        nexa::runtime::matvec_int8_rowwise(gate_int8, ffn_norm_i8, width_size).output;
-    const auto up_cpu = nexa::runtime::matvec_int8_rowwise(up_int8, ffn_norm_i8, width_size).output;
+        cubulate::runtime::matvec_int8_rowwise(gate_int8, ffn_norm_i8, width_size).output;
+    const auto up_cpu = cubulate::runtime::matvec_int8_rowwise(up_int8, ffn_norm_i8, width_size).output;
     const auto fused_cpu = silu_gate_reference(gate_cpu, up_cpu);
-    const auto fused_i8 = nexa::runtime::quantize_activation_to_int8(fused_cpu);
-    ffn_cpu = nexa::runtime::matvec_int8_rowwise(down_int8, fused_i8, hidden_size_size).output;
+    const auto fused_i8 = cubulate::runtime::quantize_activation_to_int8(fused_cpu);
+    ffn_cpu = cubulate::runtime::matvec_int8_rowwise(down_int8, fused_i8, hidden_size_size).output;
   } else {
     const auto gate_cpu = matvec_reference(gate_cpu_weight.values, block.ffn_intermediate_size,
                                            hidden_size, ffn_norm_cpu, width_size);
@@ -22314,10 +22314,10 @@ int cuda_session_token_standard_block_logits_smoke_command(int argc, char** argv
   const auto final_cpu = add_reference(attention_residual_cpu, ffn_cpu);
   std::vector<float> logits_cpu;
   if (logits.output_weight_int8_runtime_ready) {
-    const auto output_int8 = nexa::runtime::repack_weights_to_int8_rowwise(
+    const auto output_int8 = cubulate::runtime::repack_weights_to_int8_rowwise(
         output_cpu_weight.values, logits.logits_rows, logits.hidden_size);
-    const auto final_i8 = nexa::runtime::quantize_activation_to_int8(final_cpu);
-    logits_cpu = nexa::runtime::matvec_int8_rowwise(output_int8, final_i8, logits_limit).output;
+    const auto final_i8 = cubulate::runtime::quantize_activation_to_int8(final_cpu);
+    logits_cpu = cubulate::runtime::matvec_int8_rowwise(output_int8, final_i8, logits_limit).output;
   } else {
     logits_cpu = matvec_reference(output_cpu_weight.values, logits.logits_rows, logits.hidden_size,
                                   final_cpu, logits_limit);
@@ -22359,7 +22359,7 @@ int cuda_session_token_standard_block_logits_smoke_command(int argc, char** argv
 
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"cuda_built\": true,\n";
   std::cout << "  \"source\": \"cuda_session\",\n";
   std::cout << "  \"operation\": \"session_token_standard_block_logits_smoke\",\n";
@@ -22561,25 +22561,25 @@ std::size_t parse_cuda_decode_layer_count(int argc, char** argv,
   return layer_count;
 }
 
-nexa::runtime::CudaKernelTimingMode parse_cuda_kernel_timing_mode(const std::string& value) {
+cubulate::runtime::CudaKernelTimingMode parse_cuda_kernel_timing_mode(const std::string& value) {
   if (value == "off") {
-    return nexa::runtime::CudaKernelTimingMode::kOff;
+    return cubulate::runtime::CudaKernelTimingMode::kOff;
   }
   if (value == "hybrid-layer-v1") {
-    return nexa::runtime::CudaKernelTimingMode::kHybridLayerV1;
+    return cubulate::runtime::CudaKernelTimingMode::kHybridLayerV1;
   }
   if (value == "fast-decode-v1") {
-    return nexa::runtime::CudaKernelTimingMode::kFastDecodeV1;
+    return cubulate::runtime::CudaKernelTimingMode::kFastDecodeV1;
   }
   if (value == "fast-decode-v2") {
-    return nexa::runtime::CudaKernelTimingMode::kFastDecodeV2;
+    return cubulate::runtime::CudaKernelTimingMode::kFastDecodeV2;
   }
   throw std::runtime_error(
       "--cuda-kernel-timing must be off, hybrid-layer-v1, fast-decode-v1, or fast-decode-v2");
 }
 
 float resolve_model_attention_rms_epsilon(const std::string& model_path, float fallback) {
-  nexa::gguf::Reader reader;
+  cubulate::gguf::Reader reader;
   const auto info = reader.read(model_path);
   std::string architecture;
   for (const auto& entry : info.metadata) {
@@ -22602,7 +22602,7 @@ float resolve_model_attention_rms_epsilon(const std::string& model_path, float f
   return fallback;
 }
 
-nexa::runtime::CudaSessionGreedyDecodeOptions parse_cuda_session_greedy_decode_options(
+cubulate::runtime::CudaSessionGreedyDecodeOptions parse_cuda_session_greedy_decode_options(
     int argc, char** argv, const std::string& model_path, const std::string& layer_count_fallback,
     std::size_t max_new_tokens_fallback) {
   const auto layer_start =
@@ -22613,14 +22613,14 @@ nexa::runtime::CudaSessionGreedyDecodeOptions parse_cuda_session_greedy_decode_o
     throw std::runtime_error("run/cuda-session-greedy-decode --layer and --layer-start disagree");
   }
 
-  nexa::runtime::CudaSessionGreedyDecodeOptions decode_options;
+  cubulate::runtime::CudaSessionGreedyDecodeOptions decode_options;
   decode_options.layer_start = layer_start;
   decode_options.layer_count = parse_cuda_decode_layer_count(argc, argv, layer_count_fallback);
   decode_options.max_new_tokens =
       parse_size_option(argc, argv, "--max-new-tokens", max_new_tokens_fallback);
   decode_options.prompt_token_index = has_flag(argc, argv, "--prompt-token-index")
                                           ? parse_size_option(argc, argv, "--prompt-token-index", 0)
-                                          : nexa::runtime::kCudaSessionDecodeLastPromptToken;
+                                          : cubulate::runtime::kCudaSessionDecodeLastPromptToken;
   decode_options.embedding_tensor_name =
       parse_string_option(argc, argv, "--embedding-tensor", "token_embd.weight");
   decode_options.output_tensor_name =
@@ -22735,7 +22735,7 @@ nexa::runtime::CudaSessionGreedyDecodeOptions parse_cuda_session_greedy_decode_o
     decode_options.seed = static_cast<std::uint64_t>(parsed_seed);
   }
   if (!has_flag(argc, argv, "--no-eos-stop")) {
-    nexa::gguf::Reader reader;
+    cubulate::gguf::Reader reader;
     const auto info = reader.read(model_path);
     if (info.tokenizer.eos_token_id.has_value()) {
       append_unique_int64(decode_options.stop_token_ids, *info.tokenizer.eos_token_id);
@@ -22749,7 +22749,7 @@ nexa::runtime::CudaSessionGreedyDecodeOptions parse_cuda_session_greedy_decode_o
 }
 
 void enable_cache_only_int8_embedding_if_supported(
-    nexa::runtime::CudaSessionPrepareOptions& session_options) {
+    cubulate::runtime::CudaSessionPrepareOptions& session_options) {
   const auto weight_bits = session_options.load_options.int8_weight_bits;
   session_options.cache_backed_execution_weights =
       session_options.load_options.require_no_execution_gguf_read &&
@@ -22758,8 +22758,8 @@ void enable_cache_only_int8_embedding_if_supported(
 }
 
 void set_cuda_session_int8_ffn_prewarm_range(
-    nexa::runtime::CudaSessionPrepareOptions& session_options,
-    const nexa::runtime::CudaSessionGreedyDecodeOptions& decode_options) {
+    cubulate::runtime::CudaSessionPrepareOptions& session_options,
+    const cubulate::runtime::CudaSessionGreedyDecodeOptions& decode_options) {
   session_options.int8_ffn_prewarm_layer_start = decode_options.layer_start;
   session_options.int8_ffn_prewarm_layer_count =
       static_cast<std::uint64_t>(decode_options.layer_count);
@@ -22769,7 +22769,7 @@ void set_cuda_session_int8_ffn_prewarm_range(
 }
 
 void set_cuda_session_int8_prewarm_range_from_cli(
-    int argc, char** argv, nexa::runtime::CudaSessionPrepareOptions& session_options,
+    int argc, char** argv, cubulate::runtime::CudaSessionPrepareOptions& session_options,
     const std::string& context, const std::string& layer_count_fallback = "all") {
   const auto layer_start =
       static_cast<std::uint64_t>(parse_size_option(argc, argv, "--layer-start", 0));
@@ -22802,22 +22802,22 @@ void set_cuda_session_int8_prewarm_range_from_cli(
 void append_int64_matrix_json(std::ostringstream& out,
                               const std::vector<std::vector<std::int64_t>>& values);
 void append_cuda_session_greedy_decode_step_json(
-    std::ostringstream& out, const nexa::runtime::CudaSessionGreedyDecodeStep& step,
+    std::ostringstream& out, const cubulate::runtime::CudaSessionGreedyDecodeStep& step,
     bool include_hybrid_kernel_timing, bool include_fast_decode_layer_timing);
 
 std::vector<std::int64_t> trim_generated_stop_sequence_suffix(
-    const nexa::runtime::CudaSessionGreedyDecodeResult& result);
+    const cubulate::runtime::CudaSessionGreedyDecodeResult& result);
 
 struct GeneratedDecodePreview {
-  nexa::tokenizer::DecodedText raw_tokens;
-  nexa::tokenizer::DecodedText rendered_text;
+  cubulate::tokenizer::DecodedText raw_tokens;
+  cubulate::tokenizer::DecodedText rendered_text;
   bool ready{};
   std::string error;
 };
 
 GeneratedDecodePreview build_generated_decode_preview(
-    const nexa::gguf::TokenizerInfo& tokenizer,
-    const nexa::runtime::CudaSessionGreedyDecodeResult& result);
+    const cubulate::gguf::TokenizerInfo& tokenizer,
+    const cubulate::runtime::CudaSessionGreedyDecodeResult& result);
 
 const char* kv_cache_precision_label(std::uint64_t bytes_per_element) {
   switch (bytes_per_element) {
@@ -22838,11 +22838,11 @@ std::string build_cuda_session_precision_policy_summary(std::uint64_t bytes_per_
 }
 
 void print_cuda_session_greedy_decode_json(
-    const nexa::runtime::PreparedCudaSession& session,
-    const nexa::runtime::CudaSessionGreedyDecodeResult& result,
+    const cubulate::runtime::PreparedCudaSession& session,
+    const cubulate::runtime::CudaSessionGreedyDecodeResult& result,
     const CudaSessionGreedyDecodeJsonOptions& options = {}) {
   const auto* first_step = result.steps.empty() ? nullptr : &result.steps.front();
-  nexa::gguf::Reader reader;
+  cubulate::gguf::Reader reader;
   const auto info = reader.read(session.model.plan.path);
   const auto generated_preview = build_generated_decode_preview(info.tokenizer, result);
   const auto kv_bytes_per_element = session.kv_cache.plan.bytes_per_element;
@@ -22851,12 +22851,12 @@ void print_cuda_session_greedy_decode_json(
       build_cuda_session_precision_policy_summary(kv_bytes_per_element);
   const auto cuda_int8_weight_bits = session.model.options.int8_weight_bits;
   const auto* cuda_int8_weight_profile =
-      nexa::runtime::cuda_int8_weight_profile_name(cuda_int8_weight_bits,
+      cubulate::runtime::cuda_int8_weight_profile_name(cuda_int8_weight_bits,
                                                     session.model.options.w6_precision_policy);
 
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"cuda_built\": true,\n";
   std::cout << "  \"source\": \"" << json_escape(options.source) << "\",\n";
   std::cout << "  \"operation\": \"" << json_escape(options.operation) << "\",\n";
@@ -22864,7 +22864,7 @@ void print_cuda_session_greedy_decode_json(
   std::cout << "  \"decode_ready\": " << (result.decode_ready ? "true" : "false") << ",\n";
   std::cout << "  \"inference_ready\": " << (result.decode_ready ? "true" : "false") << ",\n";
   std::cout << "  \"cuda_kernel_timing_requested\": \""
-            << nexa::runtime::cuda_kernel_timing_mode_name(result.cuda_kernel_timing_requested)
+            << cubulate::runtime::cuda_kernel_timing_mode_name(result.cuda_kernel_timing_requested)
             << "\",\n";
   std::cout << "  \"cuda_kernel_timing_active\": "
             << (result.cuda_kernel_timing_active ? "true" : "false") << ",\n";
@@ -22966,7 +22966,7 @@ void print_cuda_session_greedy_decode_json(
   std::cout << "  \"execution_route_hash\": " << result.execution_route_hash << ",\n";
   std::cout << "  \"cuda_kernel_timing_schema\": ";
   if (const auto* schema =
-          nexa::runtime::cuda_kernel_timing_schema_name(result.cuda_kernel_timing_requested);
+          cubulate::runtime::cuda_kernel_timing_schema_name(result.cuda_kernel_timing_requested);
       schema != nullptr) {
     std::cout << "\"" << schema << "\"";
   } else {
@@ -22975,7 +22975,7 @@ void print_cuda_session_greedy_decode_json(
   std::cout << ",\n";
   const auto runner_stats = session.layer_block_runner != nullptr
                                 ? session.layer_block_runner->stats()
-                                : nexa::runtime::CudaLayerBlockRunnerStats{};
+                                : cubulate::runtime::CudaLayerBlockRunnerStats{};
   std::cout << "  \"session_layer_runner_ready\": "
             << (session.layer_block_runner != nullptr ? "true" : "false") << ",\n";
   print_runner_stats_json_fields(std::cout, runner_stats);
@@ -23167,9 +23167,9 @@ void print_cuda_session_greedy_decode_json(
     std::ostringstream step_out;
     append_cuda_session_greedy_decode_step_json(
         step_out, step,
-        nexa::runtime::cuda_kernel_timing_includes_hybrid_layer_timing(
+        cubulate::runtime::cuda_kernel_timing_includes_hybrid_layer_timing(
             result.cuda_kernel_timing_requested),
-        nexa::runtime::cuda_kernel_timing_includes_fast_decode_layer_timing(
+        cubulate::runtime::cuda_kernel_timing_includes_fast_decode_layer_timing(
             result.cuda_kernel_timing_requested));
     std::cout << "    " << step_out.str();
     if (i + 1 != result.steps.size()) {
@@ -23181,9 +23181,9 @@ void print_cuda_session_greedy_decode_json(
   std::cout << "}\n";
 }
 
-void print_run_text(const nexa::runtime::PreparedCudaSession& session,
-                    const nexa::runtime::CudaSessionGreedyDecodeResult& result) {
-  nexa::gguf::Reader reader;
+void print_run_text(const cubulate::runtime::PreparedCudaSession& session,
+                    const cubulate::runtime::CudaSessionGreedyDecodeResult& result) {
+  cubulate::gguf::Reader reader;
   const auto info = reader.read(session.model.plan.path);
   const auto generated_preview = build_generated_decode_preview(info.tokenizer, result);
   const auto kv_bytes_per_element = session.kv_cache.plan.bytes_per_element;
@@ -23192,11 +23192,11 @@ void print_run_text(const nexa::runtime::PreparedCudaSession& session,
       build_cuda_session_precision_policy_summary(kv_bytes_per_element);
   const auto cuda_int8_weight_bits = session.model.options.int8_weight_bits;
   const auto* cuda_int8_weight_profile =
-      nexa::runtime::cuda_int8_weight_profile_name(cuda_int8_weight_bits,
+      cubulate::runtime::cuda_int8_weight_profile_name(cuda_int8_weight_bits,
                                                     session.model.options.w6_precision_policy);
 
   std::cout << "Cubulate run\n";
-  std::cout << "version: " << nexa::kVersion << "\n";
+  std::cout << "version: " << cubulate::kVersion << "\n";
   std::cout << "cuda_built: true\n";
   std::cout << "source: cli_run\n";
   std::cout << "operation: run\n";
@@ -23379,7 +23379,7 @@ void append_optional_string_json(std::ostringstream& out, const std::string& val
 }
 
 void append_cuda_session_greedy_decode_layer_json(
-    std::ostringstream& out, const nexa::runtime::CudaSessionGreedyDecodeLayerStep& layer,
+    std::ostringstream& out, const cubulate::runtime::CudaSessionGreedyDecodeLayerStep& layer,
     bool include_hybrid_kernel_timing) {
   out << "{\"layer_index\":" << layer.layer_index << ",\"token_index\":" << layer.token_index
       << ",\"hidden_size\":" << layer.hidden_size
@@ -23494,7 +23494,7 @@ void append_cuda_session_greedy_decode_layer_json(
 
 void append_cuda_session_greedy_decode_layers_json(
     std::ostringstream& out,
-    const std::vector<nexa::runtime::CudaSessionGreedyDecodeLayerStep>& layers,
+    const std::vector<cubulate::runtime::CudaSessionGreedyDecodeLayerStep>& layers,
     bool include_hybrid_kernel_timing) {
   out << "[";
   for (std::size_t i = 0; i < layers.size(); ++i) {
@@ -23507,7 +23507,7 @@ void append_cuda_session_greedy_decode_layers_json(
 }
 
 void append_cuda_session_greedy_decode_step_json(
-    std::ostringstream& out, const nexa::runtime::CudaSessionGreedyDecodeStep& step,
+    std::ostringstream& out, const cubulate::runtime::CudaSessionGreedyDecodeStep& step,
     bool include_hybrid_kernel_timing, bool include_fast_decode_layer_timing) {
   out << "{\"step_index\":" << step.step_index << ",\"token_index\":" << step.token_index
       << ",\"input_token_id\":" << step.input_token_id
@@ -23564,7 +23564,7 @@ void append_cuda_session_greedy_decode_step_json(
 }
 
 void append_cuda_session_greedy_decode_steps_json(
-    std::ostringstream& out, const std::vector<nexa::runtime::CudaSessionGreedyDecodeStep>& steps,
+    std::ostringstream& out, const std::vector<cubulate::runtime::CudaSessionGreedyDecodeStep>& steps,
     bool include_hybrid_kernel_timing, bool include_fast_decode_layer_timing) {
   out << "[";
   for (std::size_t i = 0; i < steps.size(); ++i) {
@@ -23578,7 +23578,7 @@ void append_cuda_session_greedy_decode_steps_json(
 }
 
 std::vector<std::int64_t> trim_generated_stop_sequence_suffix(
-    const nexa::runtime::CudaSessionGreedyDecodeResult& result) {
+    const cubulate::runtime::CudaSessionGreedyDecodeResult& result) {
   auto trimmed = result.generated_token_ids;
   if (result.stop_reason != "stop_token" || result.stop_token_sequence.empty() ||
       result.stop_token_sequence.size() > trimmed.size()) {
@@ -23589,13 +23589,13 @@ std::vector<std::int64_t> trim_generated_stop_sequence_suffix(
 }
 
 GeneratedDecodePreview build_generated_decode_preview(
-    const nexa::gguf::TokenizerInfo& tokenizer,
-    const nexa::runtime::CudaSessionGreedyDecodeResult& result) {
+    const cubulate::gguf::TokenizerInfo& tokenizer,
+    const cubulate::runtime::CudaSessionGreedyDecodeResult& result) {
   GeneratedDecodePreview preview;
   try {
-    preview.raw_tokens = nexa::tokenizer::preliminary_decode(tokenizer, result.generated_token_ids);
+    preview.raw_tokens = cubulate::tokenizer::preliminary_decode(tokenizer, result.generated_token_ids);
     preview.rendered_text =
-        nexa::tokenizer::preliminary_decode(tokenizer, trim_generated_stop_sequence_suffix(result));
+        cubulate::tokenizer::preliminary_decode(tokenizer, trim_generated_stop_sequence_suffix(result));
     preview.ready = true;
   } catch (const std::exception& error) {
     preview.error = error.what();
@@ -23603,7 +23603,7 @@ GeneratedDecodePreview build_generated_decode_preview(
   return preview;
 }
 
-std::string apply_run_chat_template(const nexa::gguf::TokenizerInfo& tokenizer,
+std::string apply_run_chat_template(const cubulate::gguf::TokenizerInfo& tokenizer,
                                     const std::string& prompt,
                                     const std::string& requested_template) {
   if (requested_template == "none" || prompt.rfind("<|im_start|>", 0) == 0) {
@@ -23624,12 +23624,12 @@ std::string apply_run_chat_template(const nexa::gguf::TokenizerInfo& tokenizer,
 }
 
 std::string cuda_session_greedy_decode_diagnostic_json(
-    nexa::runtime::PreparedCudaSession& session,
-    const nexa::server::CudaSessionGreedyDecodeDiagnosticRequest& request) {
+    cubulate::runtime::PreparedCudaSession& session,
+    const cubulate::server::CudaSessionGreedyDecodeDiagnosticRequest& request) {
   const auto runner_stats = session.layer_block_runner != nullptr
                                 ? session.layer_block_runner->stats()
-                                : nexa::runtime::CudaLayerBlockRunnerStats{};
-  nexa::runtime::CudaSessionGreedyDecodeOptions decode_options;
+                                : cubulate::runtime::CudaLayerBlockRunnerStats{};
+  cubulate::runtime::CudaSessionGreedyDecodeOptions decode_options;
   decode_options.layer_start = request.layer_start;
   decode_options.layer_count = request.layer_count;
   decode_options.max_new_tokens = request.max_new_tokens;
@@ -23637,10 +23637,10 @@ std::string cuda_session_greedy_decode_diagnostic_json(
       request.prompt_token_index.has_value()
           ? *request.prompt_token_index
           : (request.prompt_token_index_last
-                 ? nexa::runtime::kCudaSessionDecodeLastPromptToken
+                 ? cubulate::runtime::kCudaSessionDecodeLastPromptToken
                  : (session.encoded_prompt.token_ids.size() > 1
                         ? 1
-                        : nexa::runtime::kCudaSessionDecodeLastPromptToken));
+                        : cubulate::runtime::kCudaSessionDecodeLastPromptToken));
   decode_options.embedding_tensor_name = request.embedding_tensor_name;
   decode_options.output_tensor_name = request.output_tensor_name;
   decode_options.attention_norm_tensor_name = request.attention_norm_tensor_name;
@@ -23658,29 +23658,29 @@ std::string cuda_session_greedy_decode_diagnostic_json(
   decode_options.timeout_ms_available = request.timeout_ms_present;
   decode_options.timeout_ms = request.timeout_ms;
   decode_options.cancellation_requested = request.cancel_request_present && request.cancel_request;
-  decode_options.cuda_kernel_timing = nexa::runtime::CudaKernelTimingMode::kHybridLayerV1;
+  decode_options.cuda_kernel_timing = cubulate::runtime::CudaKernelTimingMode::kHybridLayerV1;
   const bool request_prompt_tokens_available = !request.request_prompt_token_ids.empty();
   auto result = request_prompt_tokens_available
-                    ? nexa::runtime::compute_cuda_session_greedy_decode(
+                    ? cubulate::runtime::compute_cuda_session_greedy_decode(
                           session, decode_options, request.request_prompt_token_ids)
-                    : nexa::runtime::compute_cuda_session_greedy_decode(session, decode_options);
+                    : cubulate::runtime::compute_cuda_session_greedy_decode(session, decode_options);
   GeneratedDecodePreview generated_preview;
   try {
-    nexa::gguf::Reader reader;
+    cubulate::gguf::Reader reader;
     const auto info = reader.read(session.model.plan.path);
     generated_preview = build_generated_decode_preview(info.tokenizer, result);
   } catch (const std::exception& error) {
     generated_preview.error = error.what();
   }
   std::ostringstream out;
-  out << "{\"engine\":\"Cubulate\",\"version\":\"" << nexa::kVersion
+  out << "{\"engine\":\"Cubulate\",\"version\":\"" << cubulate::kVersion
       << "\",\"source\":\"server_runtime_context\""
       << ",\"operation\":\"internal_cuda_session_greedy_decode\"" << ",\"internal_diagnostic\":true"
       << ",\"diagnostic_ready\":" << (result.decode_ready ? "true" : "false")
       << ",\"session_prepared\":true" << ",\"openai_compatible\":false"
       << ",\"server_generation\":false" << ",\"inference_ready\":false"
       << ",\"cuda_kernel_timing_requested\":\""
-      << nexa::runtime::cuda_kernel_timing_mode_name(result.cuda_kernel_timing_requested) << "\""
+      << cubulate::runtime::cuda_kernel_timing_mode_name(result.cuda_kernel_timing_requested) << "\""
       << ",\"cuda_kernel_timing_active\":" << (result.cuda_kernel_timing_active ? "true" : "false")
       << ",\"cuda_kernel_timing_schema\":\"hybrid_layer_v1\"" << ",\"prompt_token_source\":\""
       << (request_prompt_tokens_available ? "request_lifetime_prompt_tokens" : "attached_session")
@@ -23802,9 +23802,9 @@ std::string cuda_session_greedy_decode_diagnostic_json(
   out << ",\"steps\":";
   append_cuda_session_greedy_decode_steps_json(
       out, result.steps,
-      nexa::runtime::cuda_kernel_timing_includes_hybrid_layer_timing(
+      cubulate::runtime::cuda_kernel_timing_includes_hybrid_layer_timing(
           result.cuda_kernel_timing_requested),
-      nexa::runtime::cuda_kernel_timing_includes_fast_decode_layer_timing(
+      cubulate::runtime::cuda_kernel_timing_includes_fast_decode_layer_timing(
           result.cuda_kernel_timing_requested));
   out << "}\n";
   return out.str();
@@ -23835,8 +23835,8 @@ int cuda_session_greedy_decode_command(int argc, char** argv) {
   const auto decode_options = parse_cuda_session_greedy_decode_options(argc, argv, argv[2], "1", 1);
   set_cuda_session_int8_ffn_prewarm_range(session_options, decode_options);
 
-  auto session = nexa::runtime::prepare_cuda_session(session_options);
-  auto result = nexa::runtime::compute_cuda_session_greedy_decode(session, decode_options);
+  auto session = cubulate::runtime::prepare_cuda_session(session_options);
+  auto result = cubulate::runtime::compute_cuda_session_greedy_decode(session, decode_options);
   if (result.steps.empty()) {
     throw std::runtime_error("cuda-session-greedy-decode did not produce decode steps");
   }
@@ -23869,8 +23869,8 @@ int cuda_session_greedy_decode_int8_ffn_command(int argc, char** argv) {
   const auto decode_options = parse_cuda_session_greedy_decode_options(argc, argv, argv[2], "1", 1);
   set_cuda_session_int8_ffn_prewarm_range(session_options, decode_options);
 
-  auto session = nexa::runtime::prepare_cuda_session(session_options);
-  auto result = nexa::runtime::compute_cuda_session_greedy_decode_attention_qkv_int8_ffn(
+  auto session = cubulate::runtime::prepare_cuda_session(session_options);
+  auto result = cubulate::runtime::compute_cuda_session_greedy_decode_attention_qkv_int8_ffn(
       session, decode_options);
   if (result.steps.empty()) {
     throw std::runtime_error("cuda-session-greedy-decode-int8-ffn did not produce decode steps");
@@ -23936,17 +23936,17 @@ int cuda_session_token_ffn_logits_smoke_command(int argc, char** argv) {
         "cuda-session-token-ffn-logits-smoke --repeat must be greater than zero");
   }
 
-  auto session = nexa::runtime::prepare_cuda_session(session_options);
+  auto session = cubulate::runtime::prepare_cuda_session(session_options);
   const auto preview_plan =
-      nexa::runtime::build_layer_execution_plan(session.model.weight_bindings, layer_index);
-  const auto preview_contract = nexa::runtime::build_layer_shape_contract(preview_plan);
+      cubulate::runtime::build_layer_execution_plan(session.model.weight_bindings, layer_index);
+  const auto preview_contract = cubulate::runtime::build_layer_shape_contract(preview_plan);
   if (!preview_contract.has_ffn || !preview_contract.ffn_shape_ready ||
       !preview_contract.hidden_size_ready || preview_contract.hidden_size == 0) {
     throw std::runtime_error(
         "cuda-session-token-ffn-logits-smoke requires a ready FFN shape contract");
   }
 
-  nexa::runtime::CudaSessionTokenFfnLogitsOptions pipeline_options;
+  cubulate::runtime::CudaSessionTokenFfnLogitsOptions pipeline_options;
   pipeline_options.token_ffn_options.prompt_token_index = prompt_token_index;
   pipeline_options.token_ffn_options.embedding_tensor_name = embedding_tensor_name;
   pipeline_options.token_ffn_options.ffn_block_options.block_options.layer_index = layer_index;
@@ -23956,14 +23956,14 @@ int cuda_session_token_ffn_logits_smoke_command(int argc, char** argv) {
   pipeline_options.logits_options.output_tensor_name = output_tensor_name;
   pipeline_options.logits_options.logits_limit = logits_limit;
 
-  nexa::cuda::DeviceBuffer output_buffer(
+  cubulate::cuda::DeviceBuffer output_buffer(
       checked_multiply_u64(preview_contract.hidden_size, sizeof(float),
                            "session token FFN logits residual output bytes"),
       session.options.load_options.device_index);
 
-  nexa::runtime::CudaSessionTokenFfnLogitsResult pipeline_result;
+  cubulate::runtime::CudaSessionTokenFfnLogitsResult pipeline_result;
   for (std::size_t iteration = 0; iteration < repeat; ++iteration) {
-    pipeline_result = nexa::runtime::compute_cuda_session_token_ffn_logits(
+    pipeline_result = cubulate::runtime::compute_cuda_session_token_ffn_logits(
         session, pipeline_options, output_buffer);
   }
 
@@ -24066,7 +24066,7 @@ int cuda_session_token_ffn_logits_smoke_command(int argc, char** argv) {
 
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"cuda_built\": true,\n";
   std::cout << "  \"source\": \"cuda_session\",\n";
   std::cout << "  \"operation\": \"session_token_ffn_logits_smoke\",\n";
@@ -24222,10 +24222,10 @@ int cuda_session_token_int8_ffn_logits_smoke_command(int argc, char** argv) {
         "cuda-session-token-int8-ffn-logits-smoke --repeat must be greater than zero");
   }
 
-  auto session = nexa::runtime::prepare_cuda_session(session_options);
+  auto session = cubulate::runtime::prepare_cuda_session(session_options);
   const auto preview_plan =
-      nexa::runtime::build_layer_execution_plan(session.model.weight_bindings, layer_index);
-  const auto preview_contract = nexa::runtime::build_layer_shape_contract(preview_plan);
+      cubulate::runtime::build_layer_execution_plan(session.model.weight_bindings, layer_index);
+  const auto preview_contract = cubulate::runtime::build_layer_shape_contract(preview_plan);
   if (!preview_contract.has_norm || !preview_contract.norm_shape_ready ||
       !preview_contract.has_ffn || !preview_contract.ffn_shape_ready ||
       !preview_contract.hidden_size_ready || preview_contract.hidden_size == 0) {
@@ -24233,7 +24233,7 @@ int cuda_session_token_int8_ffn_logits_smoke_command(int argc, char** argv) {
         "cuda-session-token-int8-ffn-logits-smoke requires ready norm and FFN shape contracts");
   }
 
-  nexa::runtime::CudaSessionTokenInt8FfnLogitsOptions pipeline_options;
+  cubulate::runtime::CudaSessionTokenInt8FfnLogitsOptions pipeline_options;
   pipeline_options.token_int8_ffn_options.prompt_token_index = prompt_token_index;
   pipeline_options.token_int8_ffn_options.embedding_tensor_name = embedding_tensor_name;
   pipeline_options.token_int8_ffn_options.int8_ffn_options.layer_index = layer_index;
@@ -24245,14 +24245,14 @@ int cuda_session_token_int8_ffn_logits_smoke_command(int argc, char** argv) {
   pipeline_options.logits_options.output_tensor_name = output_tensor_name;
   pipeline_options.logits_options.logits_limit = logits_limit;
 
-  nexa::cuda::DeviceBuffer output_buffer(
+  cubulate::cuda::DeviceBuffer output_buffer(
       checked_multiply_u64(preview_contract.hidden_size, sizeof(float),
                            "session token INT8 FFN logits residual output bytes"),
       session.options.load_options.device_index);
 
-  nexa::runtime::CudaSessionTokenInt8FfnLogitsResult pipeline_result;
+  cubulate::runtime::CudaSessionTokenInt8FfnLogitsResult pipeline_result;
   for (std::size_t iteration = 0; iteration < repeat; ++iteration) {
-    pipeline_result = nexa::runtime::compute_cuda_session_token_int8_ffn_logits(
+    pipeline_result = cubulate::runtime::compute_cuda_session_token_int8_ffn_logits(
         session, pipeline_options, output_buffer);
   }
 
@@ -24344,7 +24344,7 @@ int cuda_session_token_int8_ffn_logits_smoke_command(int argc, char** argv) {
 
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"cuda_built\": true,\n";
   std::cout << "  \"source\": \"" << source << "\",\n";
   std::cout << "  \"operation\": \"session_token_int8_ffn_logits_smoke\",\n";
@@ -24555,10 +24555,10 @@ int cuda_session_token_standard_block_int8_ffn_logits_smoke_command(int argc, ch
         "zero");
   }
 
-  auto session = nexa::runtime::prepare_cuda_session(session_options);
+  auto session = cubulate::runtime::prepare_cuda_session(session_options);
   const auto preview_plan =
-      nexa::runtime::build_layer_execution_plan(session.model.weight_bindings, layer_index);
-  const auto preview_contract = nexa::runtime::build_layer_shape_contract(preview_plan);
+      cubulate::runtime::build_layer_execution_plan(session.model.weight_bindings, layer_index);
+  const auto preview_contract = cubulate::runtime::build_layer_shape_contract(preview_plan);
   if (!preview_plan.ready || !preview_contract.layer_shape_contract_ready ||
       !preview_contract.has_norm || !preview_contract.norm_shape_ready ||
       !preview_contract.has_attention || !preview_contract.attention_shape_ready ||
@@ -24574,7 +24574,7 @@ int cuda_session_token_standard_block_int8_ffn_logits_smoke_command(int argc, ch
         "context");
   }
 
-  nexa::runtime::CudaSessionTokenStandardBlockInt8FfnLogitsOptions pipeline_options;
+  cubulate::runtime::CudaSessionTokenStandardBlockInt8FfnLogitsOptions pipeline_options;
   pipeline_options.token_standard_int8_ffn_options.prompt_token_index = prompt_token_index;
   pipeline_options.token_standard_int8_ffn_options.embedding_tensor_name = embedding_tensor_name;
   pipeline_options.token_standard_int8_ffn_options.attention_block_options.layer_index =
@@ -24597,14 +24597,14 @@ int cuda_session_token_standard_block_int8_ffn_logits_smoke_command(int argc, ch
   pipeline_options.logits_options.output_tensor_name = output_tensor_name;
   pipeline_options.logits_options.logits_limit = logits_limit;
 
-  nexa::cuda::DeviceBuffer output_buffer(
+  cubulate::cuda::DeviceBuffer output_buffer(
       checked_multiply_u64(preview_contract.hidden_size, sizeof(float),
                            "session token standard block INT8 FFN logits output bytes"),
       session.options.load_options.device_index);
 
-  nexa::runtime::CudaSessionTokenStandardBlockInt8FfnLogitsResult pipeline_result;
+  cubulate::runtime::CudaSessionTokenStandardBlockInt8FfnLogitsResult pipeline_result;
   for (std::size_t iteration = 0; iteration < repeat; ++iteration) {
-    pipeline_result = nexa::runtime::compute_cuda_session_token_standard_block_int8_ffn_logits(
+    pipeline_result = cubulate::runtime::compute_cuda_session_token_standard_block_int8_ffn_logits(
         session, pipeline_options, output_buffer);
   }
 
@@ -24667,7 +24667,7 @@ int cuda_session_token_standard_block_int8_ffn_logits_smoke_command(int argc, ch
   }
 
   const auto input_cpu =
-      nexa::runtime::extract_row_from_int8_rowwise(embedding.packed, hidden.token_id);
+      cubulate::runtime::extract_row_from_int8_rowwise(embedding.packed, hidden.token_id);
   const auto final_cpu = compute_int8_ffn_final_hidden_from_residual_cpu(
       attention_residual_cuda, ffn_norm, gate, up, down, epsilon,
       "cuda-session-token-standard-block-int8-ffn-logits-smoke");
@@ -24710,7 +24710,7 @@ int cuda_session_token_standard_block_int8_ffn_logits_smoke_command(int argc, ch
 
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"cuda_built\": true,\n";
   std::cout << "  \"source\": \"" << source << "\",\n";
   std::cout << "  \"operation\": \"session_token_standard_block_int8_ffn_logits_smoke\",\n";
@@ -24719,7 +24719,7 @@ int cuda_session_token_standard_block_int8_ffn_logits_smoke_command(int argc, ch
             << (session.layer_block_runner != nullptr ? "true" : "false") << ",\n";
   const auto runner_stats = session.layer_block_runner != nullptr
                                 ? session.layer_block_runner->stats()
-                                : nexa::runtime::CudaLayerBlockRunnerStats{};
+                                : cubulate::runtime::CudaLayerBlockRunnerStats{};
   print_runner_stats_json_fields(std::cout, runner_stats);
   std::cout << "  \"standard_block_ready\": " << (passed ? "true" : "false") << ",\n";
   std::cout << "  \"attention_block_ready\": true,\n";
@@ -24977,10 +24977,10 @@ int cuda_session_prefill_standard_block_int8_ffn_logits_smoke_command(int argc, 
         "zero");
   }
 
-  auto session = nexa::runtime::prepare_cuda_session(session_options);
+  auto session = cubulate::runtime::prepare_cuda_session(session_options);
   const auto preview_plan =
-      nexa::runtime::build_layer_execution_plan(session.model.weight_bindings, layer_index);
-  const auto preview_contract = nexa::runtime::build_layer_shape_contract(preview_plan);
+      cubulate::runtime::build_layer_execution_plan(session.model.weight_bindings, layer_index);
+  const auto preview_contract = cubulate::runtime::build_layer_shape_contract(preview_plan);
   if (!preview_plan.ready || !preview_contract.layer_shape_contract_ready ||
       !preview_contract.has_norm || !preview_contract.norm_shape_ready ||
       !preview_contract.has_attention || !preview_contract.attention_shape_ready ||
@@ -25001,7 +25001,7 @@ int cuda_session_prefill_standard_block_int8_ffn_logits_smoke_command(int argc, 
         "context length");
   }
 
-  nexa::runtime::CudaSessionPrefillStandardBlockInt8FfnLogitsOptions pipeline_options;
+  cubulate::runtime::CudaSessionPrefillStandardBlockInt8FfnLogitsOptions pipeline_options;
   pipeline_options.embedding_tensor_name = embedding_tensor_name;
   pipeline_options.prefill_token_count = session.encoded_prompt.token_ids.size();
   pipeline_options.attention_block_options.layer_index = layer_index;
@@ -25019,14 +25019,14 @@ int cuda_session_prefill_standard_block_int8_ffn_logits_smoke_command(int argc, 
   pipeline_options.logits_options.output_tensor_name = output_tensor_name;
   pipeline_options.logits_options.logits_limit = logits_limit;
 
-  nexa::cuda::DeviceBuffer output_buffer(
+  cubulate::cuda::DeviceBuffer output_buffer(
       checked_multiply_u64(preview_contract.hidden_size, sizeof(float),
                            "session prefill standard block INT8 FFN logits output bytes"),
       session.options.load_options.device_index);
 
-  nexa::runtime::CudaSessionPrefillStandardBlockInt8FfnLogitsResult pipeline_result;
+  cubulate::runtime::CudaSessionPrefillStandardBlockInt8FfnLogitsResult pipeline_result;
   for (std::size_t iteration = 0; iteration < repeat; ++iteration) {
-    pipeline_result = nexa::runtime::compute_cuda_session_prefill_standard_block_int8_ffn_logits(
+    pipeline_result = cubulate::runtime::compute_cuda_session_prefill_standard_block_int8_ffn_logits(
         session, pipeline_options, output_buffer);
   }
   if (pipeline_result.steps.empty()) {
@@ -25075,7 +25075,7 @@ int cuda_session_prefill_standard_block_int8_ffn_logits_smoke_command(int argc, 
   Int8StandardBlockSequenceResult cpu_reference_sequence;
   gpu_sequence.steps.reserve(pipeline_result.steps.size());
   cpu_reference_sequence.steps.reserve(pipeline_result.steps.size());
-  const auto copy_buffer = [&](const nexa::cuda::DeviceBuffer& buffer, std::size_t count,
+  const auto copy_buffer = [&](const cubulate::cuda::DeviceBuffer& buffer, std::size_t count,
                                std::size_t bytes, const char* context) {
     if (bytes != count * sizeof(float)) {
       throw std::runtime_error(std::string(context) + " byte/count mismatch");
@@ -25215,7 +25215,7 @@ int cuda_session_prefill_standard_block_int8_ffn_logits_smoke_command(int argc, 
 
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"cuda_built\": true,\n";
   std::cout << "  \"source\": \"" << source << "\",\n";
   std::cout << "  \"operation\": \"session_prefill_standard_block_int8_ffn_logits_smoke\",\n";
@@ -25224,7 +25224,7 @@ int cuda_session_prefill_standard_block_int8_ffn_logits_smoke_command(int argc, 
             << (session.layer_block_runner != nullptr ? "true" : "false") << ",\n";
   const auto runner_stats = session.layer_block_runner != nullptr
                                 ? session.layer_block_runner->stats()
-                                : nexa::runtime::CudaLayerBlockRunnerStats{};
+                                : cubulate::runtime::CudaLayerBlockRunnerStats{};
   print_runner_stats_json_fields(std::cout, runner_stats);
   std::cout << "  \"prefill_ready\": " << (pipeline_result.prefill_ready ? "true" : "false")
             << ",\n";
@@ -25389,10 +25389,10 @@ int cuda_session_prefill_standard_block_int8_ffn_logits_smoke_command(int argc, 
   return passed ? 0 : 1;
 }
 
-void print_loaded_cuda_model_json(const nexa::runtime::LoadedCudaModel& loaded) {
+void print_loaded_cuda_model_json(const cubulate::runtime::LoadedCudaModel& loaded) {
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"cuda_built\": true,\n";
   std::cout << "  \"device_index\": " << loaded.options.device_index << ",\n";
   std::cout << "  \"file\": \"" << json_escape(loaded.plan.path) << "\",\n";
@@ -25469,9 +25469,9 @@ void print_loaded_cuda_model_json(const nexa::runtime::LoadedCudaModel& loaded) 
   std::cout << "}\n";
 }
 
-nexa::server::RuntimeLoadState runtime_load_state_from_cuda_model(
-    const nexa::runtime::LoadedCudaModel& loaded) {
-  nexa::server::RuntimeLoadState state;
+cubulate::server::RuntimeLoadState runtime_load_state_from_cuda_model(
+    const cubulate::runtime::LoadedCudaModel& loaded) {
+  cubulate::server::RuntimeLoadState state;
   state.requested = true;
   state.loaded = loaded.stats.resident_tensor_count > 0;
   state.backend = "cuda";
@@ -25494,18 +25494,18 @@ nexa::server::RuntimeLoadState runtime_load_state_from_cuda_model(
   return state;
 }
 
-nexa::server::RuntimeSequencePreflightState runtime_sequence_preflight_state_from_resolution(
-    const nexa::runtime::LoadedCudaModel& model,
-    const nexa::runtime::CudaSequenceLayerCountResolution& resolution, std::uint64_t layer_start,
+cubulate::server::RuntimeSequencePreflightState runtime_sequence_preflight_state_from_resolution(
+    const cubulate::runtime::LoadedCudaModel& model,
+    const cubulate::runtime::CudaSequenceLayerCountResolution& resolution, std::uint64_t layer_start,
     double preflight_wall_ms) {
-  nexa::server::RuntimeSequencePreflightState state;
+  cubulate::server::RuntimeSequencePreflightState state;
   state.requested = true;
   state.preflight_ready = resolution.executable_range.all_requested_layers_executable;
   state.backend = "cuda";
   state.source = "cuda_model_load";
   state.operation = "session_token_layer_sequence_preflight";
   state.execution_contract_kind =
-      nexa::runtime::cuda_sequence_execution_contract_kind_name(resolution.execution_contract_kind);
+      cubulate::runtime::cuda_sequence_execution_contract_kind_name(resolution.execution_contract_kind);
   state.device_index = model.options.device_index;
   state.file = model.plan.path;
   state.architecture = model.plan.architecture;
@@ -25543,10 +25543,10 @@ nexa::server::RuntimeSequencePreflightState runtime_sequence_preflight_state_fro
   return state;
 }
 
-nexa::runtime::CudaModelLoadOptions parse_cuda_model_load_options(
+cubulate::runtime::CudaModelLoadOptions parse_cuda_model_load_options(
     int argc, char** argv, const std::string& model_path,
     const CudaModelLoadParseOptions& parse_options) {
-  nexa::runtime::CudaModelLoadOptions options;
+  cubulate::runtime::CudaModelLoadOptions options;
   options.model_path = model_path;
   options.device_index = parse_int_option(argc, argv, "--device", 0);
   options.gpu_budget_bytes = static_cast<std::uint64_t>(
@@ -25574,10 +25574,10 @@ nexa::runtime::CudaModelLoadOptions parse_cuda_model_load_options(
       throw std::runtime_error("--cuda-w6-policy requires --cuda-int8-weight-bits 6");
     }
     options.w6_precision_policy =
-        nexa::runtime::load_cuda_w6_precision_policy(std::filesystem::path(w6_policy_path));
+        cubulate::runtime::load_cuda_w6_precision_policy(std::filesystem::path(w6_policy_path));
   }
   if (options.int8_weight_bits == 6) {
-    nexa::runtime::validate_cuda_w6_precision_policy(options.w6_precision_policy,
+    cubulate::runtime::validate_cuda_w6_precision_policy(options.w6_precision_policy,
                                                       "--cuda-w6-policy");
   }
   auto& cache_metadata = options.int8_repack_cache_metadata;
@@ -25593,7 +25593,7 @@ nexa::runtime::CudaModelLoadOptions parse_cuda_model_load_options(
           "cuda --int8-repack-cache-create-if-missing could not resolve cache path");
     }
     cache_metadata.implicit_auto_path = options.int8_repack_cache_path.empty();
-    nexa::gguf::Reader reader;
+    cubulate::gguf::Reader reader;
     const auto info = reader.read(model_path);
     const auto cpu_int8_preview_tensor_selection_requested =
         has_flag(argc, argv, "--cpu-int8-preview-tensors");
@@ -25653,7 +25653,7 @@ nexa::runtime::CudaModelLoadOptions parse_cuda_model_load_options(
   }
 
   if (!resolved_cache_path.empty()) {
-    nexa::gguf::Reader reader;
+    cubulate::gguf::Reader reader;
     const auto info = reader.read(model_path);
     populate_cuda_model_load_int8_repack_cache_attachment_metadata(options, resolved_cache_path,
                                                                    info, model_path);
@@ -25675,7 +25675,7 @@ int cuda_load_command(int argc, char** argv) {
     throw std::runtime_error("cuda-load --staging-bytes must be greater than zero");
   }
 
-  const auto loaded = nexa::runtime::load_model_to_cuda(options);
+  const auto loaded = cubulate::runtime::load_model_to_cuda(options);
   print_loaded_cuda_model_json(loaded);
 
   return loaded.stats.resident_tensor_count > 0 ? 0 : 1;
@@ -25701,15 +25701,15 @@ int cuda_bind_weights_command(int argc, char** argv) {
     layer_filter = static_cast<std::uint64_t>(parse_size_option(argc, argv, "--layer", 0));
   }
 
-  const auto loaded = nexa::runtime::load_model_to_cuda(options);
+  const auto loaded = cubulate::runtime::load_model_to_cuda(options);
   print_weight_binding_table_json(loaded.weight_bindings, output_limit, layer_filter, tensor_name);
   return loaded.weight_bindings.bound_weight_count > 0 ? 0 : 1;
 }
 
-void print_layer_execution_plan_json(const nexa::runtime::LayerExecutionPlan& plan) {
+void print_layer_execution_plan_json(const cubulate::runtime::LayerExecutionPlan& plan) {
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"cuda_built\": true,\n";
   std::cout << "  \"file\": \"" << json_escape(plan.path) << "\",\n";
   std::cout << "  \"architecture\": \"" << json_escape(plan.architecture) << "\",\n";
@@ -25762,7 +25762,7 @@ void print_layer_execution_plan_json(const nexa::runtime::LayerExecutionPlan& pl
   std::cout << "}\n";
 }
 
-void print_shape_issues_json(const std::vector<nexa::runtime::LayerShapeIssue>& issues,
+void print_shape_issues_json(const std::vector<cubulate::runtime::LayerShapeIssue>& issues,
                              int indent) {
   const std::string prefix(static_cast<std::size_t>(indent), ' ');
   std::cout << "[";
@@ -25793,10 +25793,10 @@ void print_string_array_json(const std::vector<std::string>& values) {
   std::cout << "]";
 }
 
-void print_layer_shape_contract_json(const nexa::runtime::LayerShapeContract& contract) {
+void print_layer_shape_contract_json(const cubulate::runtime::LayerShapeContract& contract) {
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"cuda_built\": true,\n";
   std::cout << "  \"file\": \"" << json_escape(contract.path) << "\",\n";
   std::cout << "  \"architecture\": \"" << json_escape(contract.architecture) << "\",\n";
@@ -25877,11 +25877,11 @@ void print_layer_shape_contract_json(const nexa::runtime::LayerShapeContract& co
   std::cout << "}\n";
 }
 
-void print_layer_workspace_json(const nexa::runtime::LayerWorkspace& workspace) {
+void print_layer_workspace_json(const cubulate::runtime::LayerWorkspace& workspace) {
   const auto& contract = workspace.contract;
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"cuda_built\": true,\n";
   std::cout << "  \"file\": \"" << json_escape(contract.path) << "\",\n";
   std::cout << "  \"architecture\": \"" << json_escape(contract.architecture) << "\",\n";
@@ -25943,8 +25943,8 @@ int cuda_layer_plan_command(int argc, char** argv) {
   }
   const auto layer_index = static_cast<std::uint64_t>(parse_size_option(argc, argv, "--layer", 0));
 
-  const auto loaded = nexa::runtime::load_model_to_cuda(options);
-  const auto plan = nexa::runtime::build_layer_execution_plan(loaded.weight_bindings, layer_index);
+  const auto loaded = cubulate::runtime::load_model_to_cuda(options);
+  const auto plan = cubulate::runtime::build_layer_execution_plan(loaded.weight_bindings, layer_index);
   print_layer_execution_plan_json(plan);
   return plan.role_count > 0 ? 0 : 1;
 }
@@ -25964,9 +25964,9 @@ int cuda_layer_shapes_command(int argc, char** argv) {
   }
   const auto layer_index = static_cast<std::uint64_t>(parse_size_option(argc, argv, "--layer", 0));
 
-  const auto loaded = nexa::runtime::load_model_to_cuda(options);
-  const auto plan = nexa::runtime::build_layer_execution_plan(loaded.weight_bindings, layer_index);
-  const auto contract = nexa::runtime::build_layer_shape_contract(plan);
+  const auto loaded = cubulate::runtime::load_model_to_cuda(options);
+  const auto plan = cubulate::runtime::build_layer_execution_plan(loaded.weight_bindings, layer_index);
+  const auto contract = cubulate::runtime::build_layer_shape_contract(plan);
   print_layer_shape_contract_json(contract);
   return contract.layer_shape_contract_ready ? 0 : 1;
 }
@@ -25986,10 +25986,10 @@ int cuda_layer_workspace_command(int argc, char** argv) {
   }
   const auto layer_index = static_cast<std::uint64_t>(parse_size_option(argc, argv, "--layer", 0));
 
-  const auto loaded = nexa::runtime::load_model_to_cuda(options);
-  const auto plan = nexa::runtime::build_layer_execution_plan(loaded.weight_bindings, layer_index);
-  const auto contract = nexa::runtime::build_layer_shape_contract(plan);
-  const auto workspace = nexa::runtime::allocate_layer_workspace(contract, options.device_index);
+  const auto loaded = cubulate::runtime::load_model_to_cuda(options);
+  const auto plan = cubulate::runtime::build_layer_execution_plan(loaded.weight_bindings, layer_index);
+  const auto contract = cubulate::runtime::build_layer_shape_contract(plan);
+  const auto workspace = cubulate::runtime::allocate_layer_workspace(contract, options.device_index);
   print_layer_workspace_json(workspace);
   return workspace.workspace_ready ? 0 : 1;
 }
@@ -26015,10 +26015,10 @@ int cuda_layer_rmsnorm_smoke_command(int argc, char** argv) {
     throw std::runtime_error("cuda-layer-rmsnorm-smoke --epsilon must be greater than zero");
   }
 
-  auto loaded = nexa::runtime::load_model_to_cuda(options);
+  auto loaded = cubulate::runtime::load_model_to_cuda(options);
   const auto preview_plan =
-      nexa::runtime::build_layer_execution_plan(loaded.weight_bindings, layer_index);
-  const auto preview_contract = nexa::runtime::build_layer_shape_contract(preview_plan);
+      cubulate::runtime::build_layer_execution_plan(loaded.weight_bindings, layer_index);
+  const auto preview_contract = cubulate::runtime::build_layer_shape_contract(preview_plan);
   if (!preview_contract.hidden_size_ready || preview_contract.hidden_size == 0) {
     throw std::runtime_error("cuda-layer-rmsnorm-smoke requires a ready hidden size");
   }
@@ -26028,14 +26028,14 @@ int cuda_layer_rmsnorm_smoke_command(int argc, char** argv) {
   for (std::size_t i = 0; i < width_size; ++i) {
     input[i] = static_cast<float>((static_cast<int>(i % 23) - 11)) * 0.0625F;
   }
-  nexa::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), options.device_index);
+  cubulate::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), options.device_index);
   input_buffer.copy_from_host(input.data(), input.size() * sizeof(float));
 
-  nexa::runtime::CudaLayerRmsNormOptions norm_options;
+  cubulate::runtime::CudaLayerRmsNormOptions norm_options;
   norm_options.layer_index = layer_index;
   norm_options.tensor_name = tensor_name;
   norm_options.epsilon = epsilon;
-  auto result = nexa::runtime::compute_cuda_layer_rmsnorm(loaded, norm_options, input_buffer);
+  auto result = cubulate::runtime::compute_cuda_layer_rmsnorm(loaded, norm_options, input_buffer);
   const auto& plan = result.plan;
   const auto& contract = result.contract;
   auto& workspace = result.workspace;
@@ -26067,7 +26067,7 @@ int cuda_layer_rmsnorm_smoke_command(int argc, char** argv) {
 
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"cuda_built\": true,\n";
   std::cout << "  \"source\": \"cuda_resident_to_layer_workspace\",\n";
   std::cout << "  \"operation\": \"cuda_layer_rmsnorm_smoke\",\n";
@@ -26129,10 +26129,10 @@ int cuda_layer_ffn_fuse_smoke_command(int argc, char** argv) {
   }
   const auto layer_index = static_cast<std::uint64_t>(parse_size_option(argc, argv, "--layer", 0));
 
-  auto loaded = nexa::runtime::load_model_to_cuda(options);
-  const auto plan = nexa::runtime::build_layer_execution_plan(loaded.weight_bindings, layer_index);
-  const auto contract = nexa::runtime::build_layer_shape_contract(plan);
-  auto workspace = nexa::runtime::allocate_layer_workspace(contract, options.device_index);
+  auto loaded = cubulate::runtime::load_model_to_cuda(options);
+  const auto plan = cubulate::runtime::build_layer_execution_plan(loaded.weight_bindings, layer_index);
+  const auto contract = cubulate::runtime::build_layer_shape_contract(plan);
+  auto workspace = cubulate::runtime::allocate_layer_workspace(contract, options.device_index);
   if (!workspace.workspace_ready) {
     throw std::runtime_error("cuda-layer-ffn-fuse-smoke requires a ready layer workspace");
   }
@@ -26163,7 +26163,7 @@ int cuda_layer_ffn_fuse_smoke_command(int argc, char** argv) {
     throw std::runtime_error("cuda-layer-ffn-fuse-smoke byte count is too large");
   }
 
-  const auto validate_workspace = [&](const nexa::runtime::LayerWorkspaceBuffer& buffer,
+  const auto validate_workspace = [&](const cubulate::runtime::LayerWorkspaceBuffer& buffer,
                                       const std::string& expected_name) {
     if (buffer.name != expected_name) {
       throw std::runtime_error("cuda-layer-ffn-fuse-smoke workspace name mismatch");
@@ -26200,7 +26200,7 @@ int cuda_layer_ffn_fuse_smoke_command(int argc, char** argv) {
   gate_workspace->buffer->copy_from_host(gate.data(), gate.size() * sizeof(float));
   up_workspace->buffer->copy_from_host(up.data(), up.size() * sizeof(float));
 
-  const auto result = nexa::cuda::silu_gate_f32_device_into(
+  const auto result = cubulate::cuda::silu_gate_f32_device_into(
       *gate_workspace->buffer, *up_workspace->buffer, *fused_workspace->buffer, width);
   std::vector<float> actual(width_size);
   fused_workspace->buffer->copy_to_host(actual.data(), result.output_bytes);
@@ -26217,7 +26217,7 @@ int cuda_layer_ffn_fuse_smoke_command(int argc, char** argv) {
 
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"cuda_built\": true,\n";
   std::cout << "  \"source\": \"cuda_layer_workspace\",\n";
   std::cout << "  \"operation\": \"cuda_layer_ffn_fuse_smoke\",\n";
@@ -26276,7 +26276,7 @@ CpuTensorReference read_cpu_tensor_reference(const std::string& model_path,
                                              const std::string& tensor_name,
                                              std::uint64_t expected_count,
                                              const std::string& context) {
-  nexa::gguf::Reader reader;
+  cubulate::gguf::Reader reader;
   const auto info = reader.read(model_path);
   const auto found_tensor =
       std::find_if(info.tensors.begin(), info.tensors.end(),
@@ -26289,25 +26289,25 @@ CpuTensorReference read_cpu_tensor_reference(const std::string& model_path,
   reference.ggml_type = found_tensor->ggml_type;
   reference.dimensions = found_tensor->dimensions;
   reference.element_count =
-      nexa::gguf::tensor_element_count(found_tensor->dimensions, found_tensor->name);
+      cubulate::gguf::tensor_element_count(found_tensor->dimensions, found_tensor->name);
   if (reference.element_count != expected_count) {
     throw std::runtime_error(context + " CPU tensor element count mismatch");
   }
 
   const auto encoded_span = found_tensor->logical_size.value_or(found_tensor->physical_size);
-  nexa::gguf::QuantContractRequest request;
+  cubulate::gguf::QuantContractRequest request;
   request.tensor_name = found_tensor->name;
   request.ggml_type = found_tensor->ggml_type;
   request.element_count = reference.element_count;
   request.encoded_span_bytes = encoded_span;
-  const auto contract = nexa::gguf::validate_quant_contract(request);
+  const auto contract = cubulate::gguf::validate_quant_contract(request);
   if (!contract.ok) {
     throw std::runtime_error(context + " quant contract failed: " + contract.error);
   }
 
   const auto data = read_tensor_encoded_bytes(info, *found_tensor, contract.required_encoded_bytes);
   const auto* bytes = reinterpret_cast<const std::uint8_t*>(data.data());
-  const auto cpu_weight = nexa::gguf::dequantize_to_f32(
+  const auto cpu_weight = cubulate::gguf::dequantize_to_f32(
       found_tensor->ggml_type, std::span<const std::uint8_t>(bytes, data.size()),
       reference.element_count, reference.element_count);
   if (!cpu_weight.ok) {
@@ -26321,8 +26321,8 @@ CpuTensorReference read_cpu_tensor_reference(const std::string& model_path,
   return reference;
 }
 
-const nexa::runtime::LayerRoleExecutionBinding* find_layer_role_or_throw(
-    const nexa::runtime::LayerExecutionPlan& plan, const std::string& role_name,
+const cubulate::runtime::LayerRoleExecutionBinding* find_layer_role_or_throw(
+    const cubulate::runtime::LayerExecutionPlan& plan, const std::string& role_name,
     const std::string& context) {
   const auto found = std::find_if(plan.roles.begin(), plan.roles.end(),
                                   [&](const auto& role) { return role.role == role_name; });
@@ -26359,10 +26359,10 @@ int cuda_layer_shortconv_smoke_command(int argc, char** argv) {
     throw std::runtime_error("cuda-layer-shortconv-smoke --state-mode must be reset or rolling");
   }
 
-  auto loaded = nexa::runtime::load_model_to_cuda(options);
+  auto loaded = cubulate::runtime::load_model_to_cuda(options);
   const auto preview_plan =
-      nexa::runtime::build_layer_execution_plan(loaded.weight_bindings, layer_index);
-  const auto preview_contract = nexa::runtime::build_layer_shape_contract(preview_plan);
+      cubulate::runtime::build_layer_execution_plan(loaded.weight_bindings, layer_index);
+  const auto preview_contract = cubulate::runtime::build_layer_shape_contract(preview_plan);
   if (!preview_contract.has_shortconv || !preview_contract.shortconv_shape_ready ||
       !preview_contract.hidden_size_ready || preview_contract.hidden_size == 0) {
     throw std::runtime_error(
@@ -26370,11 +26370,11 @@ int cuda_layer_shortconv_smoke_command(int argc, char** argv) {
   }
 
   auto input = make_matvec_input(preview_contract.hidden_size, vector_mode, onehot_index);
-  nexa::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), options.device_index);
+  cubulate::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), options.device_index);
   input_buffer.copy_from_host(input.data(), input.size() * sizeof(float));
-  nexa::runtime::CudaLayerShortconvOptions shortconv_options;
+  cubulate::runtime::CudaLayerShortconvOptions shortconv_options;
   shortconv_options.layer_index = layer_index;
-  nexa::runtime::CudaLayerShortconvExecutor executor(loaded, shortconv_options);
+  cubulate::runtime::CudaLayerShortconvExecutor executor(loaded, shortconv_options);
 
   auto& workspace = executor.workspace();
   auto* projection_workspace = find_layer_workspace_buffer(workspace, "shortconv_projection");
@@ -26486,7 +26486,7 @@ int cuda_layer_shortconv_smoke_command(int argc, char** argv) {
 
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"cuda_built\": true,\n";
   std::cout << "  \"source\": \"cuda_layer_runtime\",\n";
   std::cout << "  \"operation\": \"cuda_layer_shortconv_smoke\",\n";
@@ -26612,10 +26612,10 @@ int cuda_layer_ffn_proj_fuse_smoke_command(int argc, char** argv) {
   const auto vector_mode = parse_string_option(argc, argv, "--vector-mode", "ramp");
   const auto onehot_index = parse_size_option(argc, argv, "--onehot-index", 0);
 
-  auto loaded = nexa::runtime::load_model_to_cuda(options);
-  const auto plan = nexa::runtime::build_layer_execution_plan(loaded.weight_bindings, layer_index);
-  const auto contract = nexa::runtime::build_layer_shape_contract(plan);
-  auto workspace = nexa::runtime::allocate_layer_workspace(contract, options.device_index);
+  auto loaded = cubulate::runtime::load_model_to_cuda(options);
+  const auto plan = cubulate::runtime::build_layer_execution_plan(loaded.weight_bindings, layer_index);
+  const auto contract = cubulate::runtime::build_layer_shape_contract(plan);
+  auto workspace = cubulate::runtime::allocate_layer_workspace(contract, options.device_index);
   if (!workspace.workspace_ready) {
     throw std::runtime_error("cuda-layer-ffn-proj-fuse-smoke requires a ready layer workspace");
   }
@@ -26627,7 +26627,7 @@ int cuda_layer_ffn_proj_fuse_smoke_command(int argc, char** argv) {
       find_layer_role_or_throw(plan, "ffn_gate.weight", "cuda-layer-ffn-proj-fuse-smoke");
   const auto* up_role =
       find_layer_role_or_throw(plan, "ffn_up.weight", "cuda-layer-ffn-proj-fuse-smoke");
-  const auto validate_role = [&](const nexa::runtime::LayerRoleExecutionBinding& role,
+  const auto validate_role = [&](const cubulate::runtime::LayerRoleExecutionBinding& role,
                                  const std::string& expected_role) {
     if (role.role != expected_role || role.group != "ffn") {
       throw std::runtime_error("cuda-layer-ffn-proj-fuse-smoke selected role mismatch");
@@ -26684,7 +26684,7 @@ int cuda_layer_ffn_proj_fuse_smoke_command(int argc, char** argv) {
   if (required_bytes > static_cast<std::uint64_t>(std::numeric_limits<std::size_t>::max())) {
     throw std::runtime_error("cuda-layer-ffn-proj-fuse-smoke byte count is too large");
   }
-  const auto validate_workspace = [&](const nexa::runtime::LayerWorkspaceBuffer& buffer,
+  const auto validate_workspace = [&](const cubulate::runtime::LayerWorkspaceBuffer& buffer,
                                       const std::string& expected_name) {
     if (buffer.name != expected_name) {
       throw std::runtime_error("cuda-layer-ffn-proj-fuse-smoke workspace name mismatch");
@@ -26716,15 +26716,15 @@ int cuda_layer_ffn_proj_fuse_smoke_command(int argc, char** argv) {
   validate_workspace(*fused_workspace, "ffn_fused");
 
   auto input = make_matvec_input(hidden_size, vector_mode, onehot_index);
-  nexa::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), options.device_index);
+  cubulate::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), options.device_index);
   input_buffer.copy_from_host(input.data(), input.size() * sizeof(float));
-  const auto gate_result = nexa::cuda::kquant_matvec_f32_device_into(
+  const auto gate_result = cubulate::cuda::kquant_matvec_f32_device_into(
       *gate_resident.buffer, gate_ggml_type, gate_role->dimensions, input_buffer,
       *gate_workspace->buffer, width_size);
-  const auto up_result = nexa::cuda::kquant_matvec_f32_device_into(
+  const auto up_result = cubulate::cuda::kquant_matvec_f32_device_into(
       *up_resident.buffer, up_ggml_type, up_role->dimensions, input_buffer, *up_workspace->buffer,
       width_size);
-  const auto fuse_result = nexa::cuda::silu_gate_f32_device_into(
+  const auto fuse_result = cubulate::cuda::silu_gate_f32_device_into(
       *gate_workspace->buffer, *up_workspace->buffer, *fused_workspace->buffer, width);
 
   std::vector<float> gate_cuda(width_size);
@@ -26776,7 +26776,7 @@ int cuda_layer_ffn_proj_fuse_smoke_command(int argc, char** argv) {
 
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"cuda_built\": true,\n";
   std::cout << "  \"source\": \"cuda_resident_to_layer_workspace\",\n";
   std::cout << "  \"operation\": \"cuda_layer_ffn_proj_fuse_smoke\",\n";
@@ -26869,20 +26869,20 @@ int cuda_layer_ffn_smoke_command(int argc, char** argv) {
   const auto vector_mode = parse_string_option(argc, argv, "--vector-mode", "ramp");
   const auto onehot_index = parse_size_option(argc, argv, "--onehot-index", 0);
 
-  auto loaded = nexa::runtime::load_model_to_cuda(options);
+  auto loaded = cubulate::runtime::load_model_to_cuda(options);
   const auto preview_plan =
-      nexa::runtime::build_layer_execution_plan(loaded.weight_bindings, layer_index);
-  const auto preview_contract = nexa::runtime::build_layer_shape_contract(preview_plan);
+      cubulate::runtime::build_layer_execution_plan(loaded.weight_bindings, layer_index);
+  const auto preview_contract = cubulate::runtime::build_layer_shape_contract(preview_plan);
   if (!preview_contract.has_ffn || !preview_contract.ffn_shape_ready ||
       !preview_contract.hidden_size_ready || preview_contract.hidden_size == 0) {
     throw std::runtime_error("cuda-layer-ffn-smoke requires a ready FFN shape contract");
   }
   auto input = make_matvec_input(preview_contract.hidden_size, vector_mode, onehot_index);
-  nexa::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), options.device_index);
+  cubulate::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), options.device_index);
   input_buffer.copy_from_host(input.data(), input.size() * sizeof(float));
-  nexa::runtime::CudaLayerFfnOptions ffn_options;
+  cubulate::runtime::CudaLayerFfnOptions ffn_options;
   ffn_options.layer_index = layer_index;
-  auto result = nexa::runtime::compute_cuda_layer_ffn(loaded, ffn_options, input_buffer);
+  auto result = cubulate::runtime::compute_cuda_layer_ffn(loaded, ffn_options, input_buffer);
 
   const auto& plan = result.plan;
   const auto& contract = result.contract;
@@ -26979,7 +26979,7 @@ int cuda_layer_ffn_smoke_command(int argc, char** argv) {
 
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"cuda_built\": true,\n";
   std::cout << "  \"source\": \"cuda_resident_to_layer_workspace\",\n";
   std::cout << "  \"operation\": \"cuda_layer_ffn_smoke\",\n";
@@ -27095,10 +27095,10 @@ int cuda_layer_attention_qkv_smoke_command(int argc, char** argv) {
   const auto vector_mode = parse_string_option(argc, argv, "--vector-mode", "ramp");
   const auto onehot_index = parse_size_option(argc, argv, "--onehot-index", 0);
 
-  auto loaded = nexa::runtime::load_model_to_cuda(options);
+  auto loaded = cubulate::runtime::load_model_to_cuda(options);
   const auto preview_plan =
-      nexa::runtime::build_layer_execution_plan(loaded.weight_bindings, layer_index);
-  const auto preview_contract = nexa::runtime::build_layer_shape_contract(preview_plan);
+      cubulate::runtime::build_layer_execution_plan(loaded.weight_bindings, layer_index);
+  const auto preview_contract = cubulate::runtime::build_layer_shape_contract(preview_plan);
   if (!preview_plan.ready || !preview_contract.layer_shape_contract_ready ||
       !preview_contract.has_attention || !preview_contract.attention_shape_ready ||
       !preview_contract.hidden_size_ready || preview_contract.hidden_size == 0) {
@@ -27106,12 +27106,12 @@ int cuda_layer_attention_qkv_smoke_command(int argc, char** argv) {
         "cuda-layer-attention-qkv-smoke requires a ready layer attention shape contract");
   }
   auto input = make_matvec_input(preview_contract.hidden_size, vector_mode, onehot_index);
-  nexa::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), options.device_index);
+  cubulate::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), options.device_index);
   input_buffer.copy_from_host(input.data(), input.size() * sizeof(float));
-  nexa::runtime::CudaLayerAttentionOptions attention_options;
+  cubulate::runtime::CudaLayerAttentionOptions attention_options;
   attention_options.layer_index = layer_index;
   auto result =
-      nexa::runtime::compute_cuda_layer_attention_qkv(loaded, attention_options, input_buffer);
+      cubulate::runtime::compute_cuda_layer_attention_qkv(loaded, attention_options, input_buffer);
 
   const auto& plan = result.plan;
   const auto& contract = result.contract;
@@ -27195,7 +27195,7 @@ int cuda_layer_attention_qkv_smoke_command(int argc, char** argv) {
 
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"cuda_built\": true,\n";
   std::cout << "  \"source\": \"cuda_resident_to_layer_workspace\",\n";
   std::cout << "  \"operation\": \"cuda_layer_attention_qkv_smoke\",\n";
@@ -27307,19 +27307,19 @@ int cuda_layer_attention_scores_smoke_command(int argc, char** argv) {
   const auto vector_mode = parse_string_option(argc, argv, "--vector-mode", "ramp");
   const auto onehot_index = parse_size_option(argc, argv, "--onehot-index", 0);
 
-  auto loaded = nexa::runtime::load_model_to_cuda(options);
-  nexa::gguf::Reader reader;
+  auto loaded = cubulate::runtime::load_model_to_cuda(options);
+  cubulate::gguf::Reader reader;
   const auto info = reader.read(argv[2]);
-  nexa::runtime::KvCachePlanOptions kv_options;
+  cubulate::runtime::KvCachePlanOptions kv_options;
   kv_options.context_length_override = 1;
-  const auto kv_plan = nexa::runtime::build_kv_cache_plan(info, kv_options);
+  const auto kv_plan = cubulate::runtime::build_kv_cache_plan(info, kv_options);
   if (layer_index >= static_cast<std::uint64_t>(kv_plan.layers.size())) {
     throw std::runtime_error("cuda-layer-attention-scores-smoke --layer is outside KV plan");
   }
 
   const auto preview_plan =
-      nexa::runtime::build_layer_execution_plan(loaded.weight_bindings, layer_index);
-  const auto preview_contract = nexa::runtime::build_layer_shape_contract(preview_plan);
+      cubulate::runtime::build_layer_execution_plan(loaded.weight_bindings, layer_index);
+  const auto preview_contract = cubulate::runtime::build_layer_shape_contract(preview_plan);
   if (!preview_plan.ready || !preview_contract.layer_shape_contract_ready ||
       !preview_contract.has_attention || !preview_contract.attention_shape_ready ||
       !preview_contract.hidden_size_ready || preview_contract.hidden_size == 0) {
@@ -27337,16 +27337,16 @@ int cuda_layer_attention_scores_smoke_command(int argc, char** argv) {
   const auto score_scale = parse_float_option(argc, argv, "--score-scale", default_scale);
 
   auto input = make_matvec_input(preview_contract.hidden_size, vector_mode, onehot_index);
-  nexa::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), options.device_index);
+  cubulate::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), options.device_index);
   input_buffer.copy_from_host(input.data(), input.size() * sizeof(float));
-  nexa::runtime::CudaLayerAttentionScoresOptions scores_options;
+  cubulate::runtime::CudaLayerAttentionScoresOptions scores_options;
   scores_options.layer_index = layer_index;
   scores_options.head_size = head_size;
   scores_options.q_head_count = q_head_count;
   scores_options.kv_head_count = kv_head_count;
   scores_options.scale = score_scale;
   auto result =
-      nexa::runtime::compute_cuda_layer_attention_scores(loaded, scores_options, input_buffer);
+      cubulate::runtime::compute_cuda_layer_attention_scores(loaded, scores_options, input_buffer);
 
   const auto& plan = result.qk.plan;
   const auto& contract = result.qk.contract;
@@ -27387,7 +27387,7 @@ int cuda_layer_attention_scores_smoke_command(int argc, char** argv) {
 
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"cuda_built\": true,\n";
   std::cout << "  \"source\": \"cuda_resident_attention_qk_scores\",\n";
   std::cout << "  \"operation\": \"cuda_layer_attention_scores_smoke\",\n";
@@ -27472,7 +27472,7 @@ int cuda_layer_attention_kv_write_smoke_command(int argc, char** argv) {
     throw std::runtime_error(
         "cuda-layer-attention-kv-write-smoke --staging-bytes must be greater than zero");
   }
-  nexa::runtime::CudaKvCacheOptions kv_options;
+  cubulate::runtime::CudaKvCacheOptions kv_options;
   kv_options.model_path = argv[2];
   kv_options.device_index = load_options.device_index;
   kv_options.plan_options.context_length_override =
@@ -27488,8 +27488,8 @@ int cuda_layer_attention_kv_write_smoke_command(int argc, char** argv) {
   const auto vector_mode = parse_string_option(argc, argv, "--vector-mode", "ramp");
   const auto onehot_index = parse_size_option(argc, argv, "--onehot-index", 0);
 
-  auto loaded = nexa::runtime::load_model_to_cuda(load_options);
-  auto cache = nexa::runtime::allocate_cuda_kv_cache(kv_options);
+  auto loaded = cubulate::runtime::load_model_to_cuda(load_options);
+  auto cache = cubulate::runtime::allocate_cuda_kv_cache(kv_options);
   if (layer_index >= static_cast<std::uint64_t>(cache.layers.size())) {
     throw std::runtime_error("cuda-layer-attention-kv-write-smoke --layer is outside KV cache");
   }
@@ -27499,8 +27499,8 @@ int cuda_layer_attention_kv_write_smoke_command(int argc, char** argv) {
   }
 
   const auto preview_plan =
-      nexa::runtime::build_layer_execution_plan(loaded.weight_bindings, layer_index);
-  const auto preview_contract = nexa::runtime::build_layer_shape_contract(preview_plan);
+      cubulate::runtime::build_layer_execution_plan(loaded.weight_bindings, layer_index);
+  const auto preview_contract = cubulate::runtime::build_layer_shape_contract(preview_plan);
   if (!preview_plan.ready || !preview_contract.layer_shape_contract_ready ||
       !preview_contract.has_attention || !preview_contract.attention_shape_ready ||
       !preview_contract.hidden_size_ready || preview_contract.hidden_size == 0) {
@@ -27509,12 +27509,12 @@ int cuda_layer_attention_kv_write_smoke_command(int argc, char** argv) {
   }
 
   auto input = make_matvec_input(preview_contract.hidden_size, vector_mode, onehot_index);
-  nexa::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), load_options.device_index);
+  cubulate::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), load_options.device_index);
   input_buffer.copy_from_host(input.data(), input.size() * sizeof(float));
-  nexa::runtime::CudaLayerAttentionOptions attention_options;
+  cubulate::runtime::CudaLayerAttentionOptions attention_options;
   attention_options.layer_index = layer_index;
   auto result =
-      nexa::runtime::compute_cuda_layer_attention_qkv(loaded, attention_options, input_buffer);
+      cubulate::runtime::compute_cuda_layer_attention_qkv(loaded, attention_options, input_buffer);
 
   auto& workspace = result.workspace;
   auto* k_workspace = find_layer_workspace_buffer(workspace, "attention_k");
@@ -27536,10 +27536,10 @@ int cuda_layer_attention_kv_write_smoke_command(int argc, char** argv) {
         "cuda-layer-attention-kv-write-smoke KV cache geometry does not match projected K/V");
   }
 
-  nexa::runtime::CudaKvCacheWriteOptions write_options;
+  cubulate::runtime::CudaKvCacheWriteOptions write_options;
   write_options.layer_index = layer_index;
   write_options.token_index = token_index;
-  const auto write = nexa::runtime::write_cuda_kv_cache_token(
+  const auto write = cubulate::runtime::write_cuda_kv_cache_token(
       cache, write_options, *k_workspace->buffer, *v_workspace->buffer);
 
   const auto kv_size = checked_size_from_u64(result.attention_kv_size, "attention KV size");
@@ -27591,7 +27591,7 @@ int cuda_layer_attention_kv_write_smoke_command(int argc, char** argv) {
 
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"cuda_built\": true,\n";
   std::cout << "  \"source\": \"cuda_resident_attention_kv_cache_write\",\n";
   std::cout << "  \"operation\": \"cuda_layer_attention_kv_write_smoke\",\n";
@@ -27683,7 +27683,7 @@ int cuda_layer_attention_kcache_scores_smoke_command(int argc, char** argv) {
     throw std::runtime_error(
         "cuda-layer-attention-kcache-scores-smoke --staging-bytes must be greater than zero");
   }
-  nexa::runtime::CudaKvCacheOptions kv_options;
+  cubulate::runtime::CudaKvCacheOptions kv_options;
   kv_options.model_path = argv[2];
   kv_options.device_index = load_options.device_index;
   kv_options.plan_options.context_length_override =
@@ -27699,8 +27699,8 @@ int cuda_layer_attention_kcache_scores_smoke_command(int argc, char** argv) {
   const auto vector_mode = parse_string_option(argc, argv, "--vector-mode", "ramp");
   const auto onehot_index = parse_size_option(argc, argv, "--onehot-index", 0);
 
-  auto loaded = nexa::runtime::load_model_to_cuda(load_options);
-  auto cache = nexa::runtime::allocate_cuda_kv_cache(kv_options);
+  auto loaded = cubulate::runtime::load_model_to_cuda(load_options);
+  auto cache = cubulate::runtime::allocate_cuda_kv_cache(kv_options);
   if (layer_index >= static_cast<std::uint64_t>(cache.layers.size())) {
     throw std::runtime_error(
         "cuda-layer-attention-kcache-scores-smoke --layer is outside KV cache");
@@ -27712,8 +27712,8 @@ int cuda_layer_attention_kcache_scores_smoke_command(int argc, char** argv) {
   const auto visible_context_length = token_index + 1;
 
   const auto preview_plan =
-      nexa::runtime::build_layer_execution_plan(loaded.weight_bindings, layer_index);
-  const auto preview_contract = nexa::runtime::build_layer_shape_contract(preview_plan);
+      cubulate::runtime::build_layer_execution_plan(loaded.weight_bindings, layer_index);
+  const auto preview_contract = cubulate::runtime::build_layer_shape_contract(preview_plan);
   if (!preview_plan.ready || !preview_contract.layer_shape_contract_ready ||
       !preview_contract.has_attention || !preview_contract.attention_shape_ready ||
       !preview_contract.hidden_size_ready || preview_contract.hidden_size == 0) {
@@ -27722,12 +27722,12 @@ int cuda_layer_attention_kcache_scores_smoke_command(int argc, char** argv) {
   }
 
   auto input = make_matvec_input(preview_contract.hidden_size, vector_mode, onehot_index);
-  nexa::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), load_options.device_index);
+  cubulate::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), load_options.device_index);
   input_buffer.copy_from_host(input.data(), input.size() * sizeof(float));
-  nexa::runtime::CudaLayerAttentionOptions attention_options;
+  cubulate::runtime::CudaLayerAttentionOptions attention_options;
   attention_options.layer_index = layer_index;
   auto qkv =
-      nexa::runtime::compute_cuda_layer_attention_qkv(loaded, attention_options, input_buffer);
+      cubulate::runtime::compute_cuda_layer_attention_qkv(loaded, attention_options, input_buffer);
 
   auto& qkv_workspace = qkv.workspace;
   auto* k_workspace = find_layer_workspace_buffer(qkv_workspace, "attention_k");
@@ -27756,15 +27756,15 @@ int cuda_layer_attention_kcache_scores_smoke_command(int argc, char** argv) {
         "cuda-layer-attention-kcache-scores-smoke Q head geometry does not match projected Q");
   }
 
-  nexa::runtime::CudaKvCacheWriteOptions write_options;
+  cubulate::runtime::CudaKvCacheWriteOptions write_options;
   write_options.layer_index = layer_index;
   write_options.token_index = token_index;
-  const auto write = nexa::runtime::write_cuda_kv_cache_token(
+  const auto write = cubulate::runtime::write_cuda_kv_cache_token(
       cache, write_options, *k_workspace->buffer, *v_workspace->buffer);
 
   const auto default_scale = 1.0F / std::sqrt(static_cast<float>(cache.plan.head_dim));
   const auto score_scale = parse_float_option(argc, argv, "--score-scale", default_scale);
-  nexa::runtime::CudaLayerAttentionKCacheScoresOptions scores_options;
+  cubulate::runtime::CudaLayerAttentionKCacheScoresOptions scores_options;
   scores_options.layer_index = layer_index;
   scores_options.head_size = cache.plan.head_dim;
   scores_options.q_head_count = cache.plan.head_count;
@@ -27774,7 +27774,7 @@ int cuda_layer_attention_kcache_scores_smoke_command(int argc, char** argv) {
   scores_options.scale = score_scale;
   scores_options.int8_query_quant_workspace = cache_layer.query_quant_buffer.get();
   scores_options.int8_query_scale_workspace = cache_layer.query_scale_buffer.get();
-  auto scores = nexa::runtime::compute_cuda_layer_attention_kcache_scores(
+  auto scores = cubulate::runtime::compute_cuda_layer_attention_kcache_scores(
       loaded, scores_options, input_buffer, *cache_layer.key_buffer,
       cache_layer.key_scale_buffer.get());
 
@@ -27812,7 +27812,7 @@ int cuda_layer_attention_kcache_scores_smoke_command(int argc, char** argv) {
 
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"cuda_built\": true,\n";
   std::cout << "  \"source\": \"cuda_resident_attention_key_cache_scores\",\n";
   std::cout << "  \"operation\": \"cuda_layer_attention_kcache_scores_smoke\",\n";
@@ -27916,7 +27916,7 @@ int cuda_layer_attention_context_smoke_command(int argc, char** argv) {
     throw std::runtime_error(
         "cuda-layer-attention-context-smoke --staging-bytes must be greater than zero");
   }
-  nexa::runtime::CudaKvCacheOptions kv_options;
+  cubulate::runtime::CudaKvCacheOptions kv_options;
   kv_options.model_path = argv[2];
   kv_options.device_index = load_options.device_index;
   kv_options.plan_options.context_length_override =
@@ -27932,8 +27932,8 @@ int cuda_layer_attention_context_smoke_command(int argc, char** argv) {
   const auto vector_mode = parse_string_option(argc, argv, "--vector-mode", "ramp");
   const auto onehot_index = parse_size_option(argc, argv, "--onehot-index", 0);
 
-  auto loaded = nexa::runtime::load_model_to_cuda(load_options);
-  auto cache = nexa::runtime::allocate_cuda_kv_cache(kv_options);
+  auto loaded = cubulate::runtime::load_model_to_cuda(load_options);
+  auto cache = cubulate::runtime::allocate_cuda_kv_cache(kv_options);
   if (layer_index >= static_cast<std::uint64_t>(cache.layers.size())) {
     throw std::runtime_error("cuda-layer-attention-context-smoke --layer is outside KV cache");
   }
@@ -27944,8 +27944,8 @@ int cuda_layer_attention_context_smoke_command(int argc, char** argv) {
   const auto visible_context_length = token_index + 1;
 
   const auto preview_plan =
-      nexa::runtime::build_layer_execution_plan(loaded.weight_bindings, layer_index);
-  const auto preview_contract = nexa::runtime::build_layer_shape_contract(preview_plan);
+      cubulate::runtime::build_layer_execution_plan(loaded.weight_bindings, layer_index);
+  const auto preview_contract = cubulate::runtime::build_layer_shape_contract(preview_plan);
   if (!preview_plan.ready || !preview_contract.layer_shape_contract_ready ||
       !preview_contract.has_attention || !preview_contract.attention_shape_ready ||
       !preview_contract.hidden_size_ready || preview_contract.hidden_size == 0) {
@@ -27954,12 +27954,12 @@ int cuda_layer_attention_context_smoke_command(int argc, char** argv) {
   }
 
   auto input = make_matvec_input(preview_contract.hidden_size, vector_mode, onehot_index);
-  nexa::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), load_options.device_index);
+  cubulate::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), load_options.device_index);
   input_buffer.copy_from_host(input.data(), input.size() * sizeof(float));
-  nexa::runtime::CudaLayerAttentionOptions attention_options;
+  cubulate::runtime::CudaLayerAttentionOptions attention_options;
   attention_options.layer_index = layer_index;
   auto qkv =
-      nexa::runtime::compute_cuda_layer_attention_qkv(loaded, attention_options, input_buffer);
+      cubulate::runtime::compute_cuda_layer_attention_qkv(loaded, attention_options, input_buffer);
 
   auto& qkv_workspace = qkv.workspace;
   auto* k_workspace = find_layer_workspace_buffer(qkv_workspace, "attention_k");
@@ -27988,15 +27988,15 @@ int cuda_layer_attention_context_smoke_command(int argc, char** argv) {
         "cuda-layer-attention-context-smoke Q head geometry does not match projected Q");
   }
 
-  nexa::runtime::CudaKvCacheWriteOptions write_options;
+  cubulate::runtime::CudaKvCacheWriteOptions write_options;
   write_options.layer_index = layer_index;
   write_options.token_index = token_index;
-  const auto write = nexa::runtime::write_cuda_kv_cache_token(
+  const auto write = cubulate::runtime::write_cuda_kv_cache_token(
       cache, write_options, *k_workspace->buffer, *v_workspace->buffer);
 
   const auto default_scale = 1.0F / std::sqrt(static_cast<float>(cache.plan.head_dim));
   const auto score_scale = parse_float_option(argc, argv, "--score-scale", default_scale);
-  nexa::runtime::CudaLayerAttentionKCacheScoresOptions context_options;
+  cubulate::runtime::CudaLayerAttentionKCacheScoresOptions context_options;
   context_options.layer_index = layer_index;
   context_options.head_size = cache.plan.head_dim;
   context_options.q_head_count = cache.plan.head_count;
@@ -28006,7 +28006,7 @@ int cuda_layer_attention_context_smoke_command(int argc, char** argv) {
   context_options.scale = score_scale;
   context_options.int8_query_quant_workspace = cache_layer.query_quant_buffer.get();
   context_options.int8_query_scale_workspace = cache_layer.query_scale_buffer.get();
-  auto context_result = nexa::runtime::compute_cuda_layer_attention_context(
+  auto context_result = cubulate::runtime::compute_cuda_layer_attention_context(
       loaded, context_options, input_buffer, *cache_layer.key_buffer, *cache_layer.value_buffer,
       cache_layer.key_scale_buffer.get(), cache_layer.value_scale_buffer.get());
 
@@ -28105,7 +28105,7 @@ int cuda_layer_attention_context_smoke_command(int argc, char** argv) {
 
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"cuda_built\": true,\n";
   std::cout << "  \"source\": \"cuda_resident_attention_context\",\n";
   std::cout << "  \"operation\": \"cuda_layer_attention_context_smoke\",\n";
@@ -28258,7 +28258,7 @@ int cuda_layer_attention_output_projection_smoke_command(int argc, char** argv) 
     throw std::runtime_error(
         "cuda-layer-attention-output-projection-smoke --staging-bytes must be greater than zero");
   }
-  nexa::runtime::CudaKvCacheOptions kv_options;
+  cubulate::runtime::CudaKvCacheOptions kv_options;
   kv_options.model_path = argv[2];
   kv_options.device_index = load_options.device_index;
   kv_options.plan_options.context_length_override =
@@ -28274,8 +28274,8 @@ int cuda_layer_attention_output_projection_smoke_command(int argc, char** argv) 
   const auto vector_mode = parse_string_option(argc, argv, "--vector-mode", "ramp");
   const auto onehot_index = parse_size_option(argc, argv, "--onehot-index", 0);
 
-  auto loaded = nexa::runtime::load_model_to_cuda(load_options);
-  auto cache = nexa::runtime::allocate_cuda_kv_cache(kv_options);
+  auto loaded = cubulate::runtime::load_model_to_cuda(load_options);
+  auto cache = cubulate::runtime::allocate_cuda_kv_cache(kv_options);
   if (layer_index >= static_cast<std::uint64_t>(cache.layers.size())) {
     throw std::runtime_error(
         "cuda-layer-attention-output-projection-smoke --layer is outside KV cache");
@@ -28287,8 +28287,8 @@ int cuda_layer_attention_output_projection_smoke_command(int argc, char** argv) 
   const auto visible_context_length = token_index + 1;
 
   const auto preview_plan =
-      nexa::runtime::build_layer_execution_plan(loaded.weight_bindings, layer_index);
-  const auto preview_contract = nexa::runtime::build_layer_shape_contract(preview_plan);
+      cubulate::runtime::build_layer_execution_plan(loaded.weight_bindings, layer_index);
+  const auto preview_contract = cubulate::runtime::build_layer_shape_contract(preview_plan);
   if (!preview_plan.ready || !preview_contract.layer_shape_contract_ready ||
       !preview_contract.has_attention || !preview_contract.attention_shape_ready ||
       !preview_contract.hidden_size_ready || preview_contract.hidden_size == 0) {
@@ -28298,12 +28298,12 @@ int cuda_layer_attention_output_projection_smoke_command(int argc, char** argv) 
   }
 
   auto input = make_matvec_input(preview_contract.hidden_size, vector_mode, onehot_index);
-  nexa::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), load_options.device_index);
+  cubulate::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), load_options.device_index);
   input_buffer.copy_from_host(input.data(), input.size() * sizeof(float));
-  nexa::runtime::CudaLayerAttentionOptions attention_options;
+  cubulate::runtime::CudaLayerAttentionOptions attention_options;
   attention_options.layer_index = layer_index;
   auto qkv =
-      nexa::runtime::compute_cuda_layer_attention_qkv(loaded, attention_options, input_buffer);
+      cubulate::runtime::compute_cuda_layer_attention_qkv(loaded, attention_options, input_buffer);
 
   auto& qkv_workspace = qkv.workspace;
   auto* k_workspace = find_layer_workspace_buffer(qkv_workspace, "attention_k");
@@ -28335,15 +28335,15 @@ int cuda_layer_attention_output_projection_smoke_command(int argc, char** argv) 
         "cuda-layer-attention-output-projection-smoke Q head geometry does not match projected Q");
   }
 
-  nexa::runtime::CudaKvCacheWriteOptions write_options;
+  cubulate::runtime::CudaKvCacheWriteOptions write_options;
   write_options.layer_index = layer_index;
   write_options.token_index = token_index;
-  const auto write = nexa::runtime::write_cuda_kv_cache_token(
+  const auto write = cubulate::runtime::write_cuda_kv_cache_token(
       cache, write_options, *k_workspace->buffer, *v_workspace->buffer);
 
   const auto default_scale = 1.0F / std::sqrt(static_cast<float>(cache.plan.head_dim));
   const auto score_scale = parse_float_option(argc, argv, "--score-scale", default_scale);
-  nexa::runtime::CudaLayerAttentionKCacheScoresOptions projection_options;
+  cubulate::runtime::CudaLayerAttentionKCacheScoresOptions projection_options;
   projection_options.layer_index = layer_index;
   projection_options.head_size = cache.plan.head_dim;
   projection_options.q_head_count = cache.plan.head_count;
@@ -28353,7 +28353,7 @@ int cuda_layer_attention_output_projection_smoke_command(int argc, char** argv) 
   projection_options.scale = score_scale;
   projection_options.int8_query_quant_workspace = cache_layer.query_quant_buffer.get();
   projection_options.int8_query_scale_workspace = cache_layer.query_scale_buffer.get();
-  auto projection_result = nexa::runtime::compute_cuda_layer_attention_output_projection(
+  auto projection_result = cubulate::runtime::compute_cuda_layer_attention_output_projection(
       loaded, projection_options, input_buffer, *cache_layer.key_buffer, *cache_layer.value_buffer,
       cache_layer.key_scale_buffer.get(), cache_layer.value_scale_buffer.get());
 
@@ -28483,7 +28483,7 @@ int cuda_layer_attention_output_projection_smoke_command(int argc, char** argv) 
 
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"cuda_built\": true,\n";
   std::cout << "  \"source\": \"cuda_resident_attention_output_projection\",\n";
   std::cout << "  \"operation\": \"cuda_layer_attention_output_projection_smoke\",\n";
@@ -28673,7 +28673,7 @@ int cuda_layer_attention_block_smoke_command(int argc, char** argv) {
         "cuda-layer-attention-block-smoke --staging-bytes must be greater than zero");
   }
 
-  nexa::runtime::CudaKvCacheOptions kv_options;
+  cubulate::runtime::CudaKvCacheOptions kv_options;
   kv_options.model_path = argv[2];
   kv_options.device_index = load_options.device_index;
   kv_options.plan_options.context_length_override =
@@ -28690,8 +28690,8 @@ int cuda_layer_attention_block_smoke_command(int argc, char** argv) {
   const auto vector_mode = parse_string_option(argc, argv, "--vector-mode", "ramp");
   const auto onehot_index = parse_size_option(argc, argv, "--onehot-index", 0);
 
-  auto loaded = nexa::runtime::load_model_to_cuda(load_options);
-  auto cache = nexa::runtime::allocate_cuda_kv_cache(kv_options);
+  auto loaded = cubulate::runtime::load_model_to_cuda(load_options);
+  auto cache = cubulate::runtime::allocate_cuda_kv_cache(kv_options);
   if (layer_index >= static_cast<std::uint64_t>(cache.layers.size())) {
     throw std::runtime_error("cuda-layer-attention-block-smoke --layer is outside KV cache");
   }
@@ -28701,8 +28701,8 @@ int cuda_layer_attention_block_smoke_command(int argc, char** argv) {
   }
 
   const auto preview_plan =
-      nexa::runtime::build_layer_execution_plan(loaded.weight_bindings, layer_index);
-  const auto preview_contract = nexa::runtime::build_layer_shape_contract(preview_plan);
+      cubulate::runtime::build_layer_execution_plan(loaded.weight_bindings, layer_index);
+  const auto preview_contract = cubulate::runtime::build_layer_shape_contract(preview_plan);
   if (!preview_plan.ready || !preview_contract.layer_shape_contract_ready ||
       !preview_contract.has_norm || !preview_contract.norm_shape_ready ||
       !preview_contract.has_attention || !preview_contract.attention_shape_ready ||
@@ -28712,17 +28712,17 @@ int cuda_layer_attention_block_smoke_command(int argc, char** argv) {
   }
 
   auto input = make_matvec_input(preview_contract.hidden_size, vector_mode, onehot_index);
-  nexa::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), load_options.device_index);
-  nexa::cuda::DeviceBuffer output_buffer(input.size() * sizeof(float), load_options.device_index);
+  cubulate::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), load_options.device_index);
+  cubulate::cuda::DeviceBuffer output_buffer(input.size() * sizeof(float), load_options.device_index);
   input_buffer.copy_from_host(input.data(), input.size() * sizeof(float));
 
   const auto default_scale = 1.0F / std::sqrt(static_cast<float>(cache.plan.head_dim));
-  nexa::runtime::CudaLayerAttentionBlockOptions block_options;
+  cubulate::runtime::CudaLayerAttentionBlockOptions block_options;
   block_options.layer_index = layer_index;
   block_options.token_index = token_index;
   block_options.epsilon = epsilon;
   block_options.score_scale = parse_float_option(argc, argv, "--score-scale", default_scale);
-  auto result = nexa::runtime::compute_cuda_layer_attention_block(loaded, cache, block_options,
+  auto result = cubulate::runtime::compute_cuda_layer_attention_block(loaded, cache, block_options,
                                                                   input_buffer, output_buffer);
 
   auto* norm_workspace = find_layer_workspace_buffer(result.norm.workspace, "norm_output");
@@ -28791,11 +28791,11 @@ int cuda_layer_attention_block_smoke_command(int argc, char** argv) {
       result.attention.context.context_length);
   std::vector<float> attention_output_cpu;
   if (result.attention.output_int8_runtime_ready) {
-    const auto context_i8 = nexa::runtime::quantize_activation_to_int8(context_cuda);
-    const auto output_int8 = nexa::runtime::repack_weights_to_int8_rowwise(
+    const auto context_i8 = cubulate::runtime::quantize_activation_to_int8(context_cuda);
+    const auto output_int8 = cubulate::runtime::repack_weights_to_int8_rowwise(
         output_cpu_weight.values, result.attention.output_projection.rows,
         result.attention.output_projection.cols);
-    attention_output_cpu = nexa::runtime::matvec_int8_rowwise(
+    attention_output_cpu = cubulate::runtime::matvec_int8_rowwise(
                                output_int8, context_i8, result.attention.output_projection.rows)
                                .output;
   } else {
@@ -28895,7 +28895,7 @@ int cuda_layer_attention_block_smoke_command(int argc, char** argv) {
 
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"cuda_built\": true,\n";
   std::cout << "  \"source\": \"cuda_resident_attention_sublayer\",\n";
   std::cout << "  \"operation\": \"cuda_layer_attention_block_smoke\",\n";
@@ -29102,7 +29102,7 @@ int cuda_layer_attention_values_smoke_command(int argc, char** argv) {
     throw std::runtime_error(
         "cuda-layer-attention-values-smoke --staging-bytes must be greater than zero");
   }
-  nexa::runtime::CudaKvCacheOptions kv_options;
+  cubulate::runtime::CudaKvCacheOptions kv_options;
   kv_options.model_path = argv[2];
   kv_options.device_index = load_options.device_index;
   kv_options.plan_options.context_length_override =
@@ -29118,8 +29118,8 @@ int cuda_layer_attention_values_smoke_command(int argc, char** argv) {
   const auto vector_mode = parse_string_option(argc, argv, "--vector-mode", "ramp");
   const auto onehot_index = parse_size_option(argc, argv, "--onehot-index", 0);
 
-  auto loaded = nexa::runtime::load_model_to_cuda(load_options);
-  auto cache = nexa::runtime::allocate_cuda_kv_cache(kv_options);
+  auto loaded = cubulate::runtime::load_model_to_cuda(load_options);
+  auto cache = cubulate::runtime::allocate_cuda_kv_cache(kv_options);
   if (layer_index >= static_cast<std::uint64_t>(cache.layers.size())) {
     throw std::runtime_error("cuda-layer-attention-values-smoke --layer is outside KV cache");
   }
@@ -29129,8 +29129,8 @@ int cuda_layer_attention_values_smoke_command(int argc, char** argv) {
   }
 
   const auto preview_plan =
-      nexa::runtime::build_layer_execution_plan(loaded.weight_bindings, layer_index);
-  const auto preview_contract = nexa::runtime::build_layer_shape_contract(preview_plan);
+      cubulate::runtime::build_layer_execution_plan(loaded.weight_bindings, layer_index);
+  const auto preview_contract = cubulate::runtime::build_layer_shape_contract(preview_plan);
   if (!preview_plan.ready || !preview_contract.layer_shape_contract_ready ||
       !preview_contract.has_attention || !preview_contract.attention_shape_ready ||
       !preview_contract.hidden_size_ready || preview_contract.hidden_size == 0) {
@@ -29139,12 +29139,12 @@ int cuda_layer_attention_values_smoke_command(int argc, char** argv) {
   }
 
   auto input = make_matvec_input(preview_contract.hidden_size, vector_mode, onehot_index);
-  nexa::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), load_options.device_index);
+  cubulate::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), load_options.device_index);
   input_buffer.copy_from_host(input.data(), input.size() * sizeof(float));
-  nexa::runtime::CudaLayerAttentionOptions attention_options;
+  cubulate::runtime::CudaLayerAttentionOptions attention_options;
   attention_options.layer_index = layer_index;
   auto qkv =
-      nexa::runtime::compute_cuda_layer_attention_qkv(loaded, attention_options, input_buffer);
+      cubulate::runtime::compute_cuda_layer_attention_qkv(loaded, attention_options, input_buffer);
 
   auto& workspace = qkv.workspace;
   auto* v_workspace = find_layer_workspace_buffer(workspace, "attention_v");
@@ -29175,10 +29175,10 @@ int cuda_layer_attention_values_smoke_command(int argc, char** argv) {
         "cuda-layer-attention-values-smoke Q head geometry does not match projected Q");
   }
 
-  nexa::runtime::CudaKvCacheWriteOptions write_options;
+  cubulate::runtime::CudaKvCacheWriteOptions write_options;
   write_options.layer_index = layer_index;
   write_options.token_index = token_index;
-  const auto write = nexa::runtime::write_cuda_kv_cache_token(
+  const auto write = cubulate::runtime::write_cuda_kv_cache_token(
       cache, write_options, *k_workspace->buffer, *v_workspace->buffer);
 
   const auto weight_count =
@@ -29189,17 +29189,17 @@ int cuda_layer_attention_values_smoke_command(int argc, char** argv) {
     weights[checked_size_from_u64(q_head * cache.plan.context_length + token_index,
                                   "attention weight index")] = 1.0F;
   }
-  nexa::cuda::DeviceBuffer weights_buffer(weights.size() * sizeof(float),
+  cubulate::cuda::DeviceBuffer weights_buffer(weights.size() * sizeof(float),
                                           load_options.device_index);
   weights_buffer.copy_from_host(weights.data(), weights.size() * sizeof(float));
 
   const auto values =
       cache.plan.bytes_per_element == sizeof(std::int8_t)
-          ? nexa::cuda::attention_values_int8_device(
+          ? cubulate::cuda::attention_values_int8_device(
                 weights_buffer, *cache_layer.value_buffer, *cache_layer.value_scale_buffer,
                 cache.plan.head_dim, cache.plan.head_count, cache_layer.plan.kv_head_count,
                 cache.plan.context_length)
-          : nexa::cuda::attention_values_f32_device(
+          : cubulate::cuda::attention_values_f32_device(
                 weights_buffer, *cache_layer.value_buffer, cache.plan.head_dim,
                 cache.plan.head_count, cache_layer.plan.kv_head_count, cache.plan.context_length,
                 cache.plan.bytes_per_element);
@@ -29243,7 +29243,7 @@ int cuda_layer_attention_values_smoke_command(int argc, char** argv) {
 
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"cuda_built\": true,\n";
   std::cout << "  \"source\": \"cuda_resident_attention_value_cache_read\",\n";
   std::cout << "  \"operation\": \"cuda_layer_attention_values_smoke\",\n";
@@ -29338,34 +29338,34 @@ int cuda_layer_ffn_block_smoke_command(int argc, char** argv) {
     throw std::runtime_error("cuda-layer-ffn-block-smoke --repeat must be greater than zero");
   }
 
-  auto loaded = nexa::runtime::load_model_to_cuda(options);
+  auto loaded = cubulate::runtime::load_model_to_cuda(options);
   const auto preview_plan =
-      nexa::runtime::build_layer_execution_plan(loaded.weight_bindings, layer_index);
-  const auto preview_contract = nexa::runtime::build_layer_shape_contract(preview_plan);
+      cubulate::runtime::build_layer_execution_plan(loaded.weight_bindings, layer_index);
+  const auto preview_contract = cubulate::runtime::build_layer_shape_contract(preview_plan);
   if (!preview_contract.has_ffn || !preview_contract.ffn_shape_ready ||
       !preview_contract.hidden_size_ready || preview_contract.hidden_size == 0) {
     throw std::runtime_error("cuda-layer-ffn-block-smoke requires a ready FFN shape contract");
   }
   auto residual = make_matvec_input(preview_contract.hidden_size, vector_mode, onehot_index);
-  nexa::cuda::DeviceBuffer residual_buffer(residual.size() * sizeof(float), options.device_index);
-  nexa::cuda::DeviceBuffer output_buffer(residual.size() * sizeof(float), options.device_index);
+  cubulate::cuda::DeviceBuffer residual_buffer(residual.size() * sizeof(float), options.device_index);
+  cubulate::cuda::DeviceBuffer output_buffer(residual.size() * sizeof(float), options.device_index);
   residual_buffer.copy_from_host(residual.data(), residual.size() * sizeof(float));
 
-  nexa::runtime::CudaLayerFfnBlockOptions block_options;
+  cubulate::runtime::CudaLayerFfnBlockOptions block_options;
   block_options.layer_index = layer_index;
   block_options.norm_tensor_name = norm_tensor_name;
   block_options.epsilon = epsilon;
-  std::unique_ptr<nexa::runtime::CudaLayerFfnBlockExecutor> direct_executor;
-  nexa::runtime::CudaLayerFfnBlockExecutor* executor_ptr = nullptr;
-  std::unique_ptr<nexa::runtime::CudaLayerBlockRunner> runner;
+  std::unique_ptr<cubulate::runtime::CudaLayerFfnBlockExecutor> direct_executor;
+  cubulate::runtime::CudaLayerFfnBlockExecutor* executor_ptr = nullptr;
+  std::unique_ptr<cubulate::runtime::CudaLayerBlockRunner> runner;
   if (runner_cache) {
-    runner = std::make_unique<nexa::runtime::CudaLayerBlockRunner>(loaded);
+    runner = std::make_unique<cubulate::runtime::CudaLayerBlockRunner>(loaded);
   } else {
     direct_executor =
-        std::make_unique<nexa::runtime::CudaLayerFfnBlockExecutor>(loaded, block_options);
+        std::make_unique<cubulate::runtime::CudaLayerFfnBlockExecutor>(loaded, block_options);
     executor_ptr = direct_executor.get();
   }
-  nexa::runtime::CudaLayerFfnBlockExecutionResult result;
+  cubulate::runtime::CudaLayerFfnBlockExecutionResult result;
   for (std::size_t iteration = 0; iteration < repeat; ++iteration) {
     residual_buffer.copy_from_host(residual.data(), residual.size() * sizeof(float));
     if (runner_cache) {
@@ -29378,7 +29378,7 @@ int cuda_layer_ffn_block_smoke_command(int argc, char** argv) {
   const auto& norm_output = executor_ptr->norm_output();
   const auto& ffn_output = executor_ptr->ffn_output();
   const auto runner_stats =
-      runner != nullptr ? runner->stats() : nexa::runtime::CudaLayerBlockRunnerStats{};
+      runner != nullptr ? runner->stats() : cubulate::runtime::CudaLayerBlockRunnerStats{};
   const auto hidden_size = result.hidden_size;
   const auto width = result.ffn_intermediate_size;
   const auto hidden_size_size = static_cast<std::size_t>(hidden_size);
@@ -29453,7 +29453,7 @@ int cuda_layer_ffn_block_smoke_command(int argc, char** argv) {
 
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"cuda_built\": true,\n";
   std::cout << "  \"source\": \"cuda_layer_runtime\",\n";
   std::cout << "  \"operation\": \"cuda_layer_ffn_block_smoke\",\n";
@@ -29539,7 +29539,7 @@ int cuda_layer_standard_block_smoke_command(int argc, char** argv) {
         "cuda-layer-standard-block-smoke --staging-bytes must be greater than zero");
   }
 
-  nexa::runtime::CudaKvCacheOptions kv_options;
+  cubulate::runtime::CudaKvCacheOptions kv_options;
   kv_options.model_path = argv[2];
   kv_options.device_index = load_options.device_index;
   kv_options.plan_options.context_length_override =
@@ -29558,8 +29558,8 @@ int cuda_layer_standard_block_smoke_command(int argc, char** argv) {
   const auto attention_norm_tensor = parse_string_option(argc, argv, "--attention-norm-tensor", "");
   const auto ffn_norm_tensor = parse_string_option(argc, argv, "--ffn-norm-tensor", "");
 
-  auto loaded = nexa::runtime::load_model_to_cuda(load_options);
-  auto cache = nexa::runtime::allocate_cuda_kv_cache(kv_options);
+  auto loaded = cubulate::runtime::load_model_to_cuda(load_options);
+  auto cache = cubulate::runtime::allocate_cuda_kv_cache(kv_options);
   if (layer_index >= static_cast<std::uint64_t>(cache.layers.size())) {
     throw std::runtime_error("cuda-layer-standard-block-smoke --layer is outside KV cache");
   }
@@ -29569,8 +29569,8 @@ int cuda_layer_standard_block_smoke_command(int argc, char** argv) {
   }
 
   const auto preview_plan =
-      nexa::runtime::build_layer_execution_plan(loaded.weight_bindings, layer_index);
-  const auto preview_contract = nexa::runtime::build_layer_shape_contract(preview_plan);
+      cubulate::runtime::build_layer_execution_plan(loaded.weight_bindings, layer_index);
+  const auto preview_contract = cubulate::runtime::build_layer_shape_contract(preview_plan);
   if (!preview_plan.ready || !preview_contract.layer_shape_contract_ready ||
       !preview_contract.has_norm || !preview_contract.norm_shape_ready ||
       !preview_contract.has_attention || !preview_contract.attention_shape_ready ||
@@ -29581,19 +29581,19 @@ int cuda_layer_standard_block_smoke_command(int argc, char** argv) {
   }
 
   auto input = make_matvec_input(preview_contract.hidden_size, vector_mode, onehot_index);
-  nexa::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), load_options.device_index);
-  nexa::cuda::DeviceBuffer output_buffer(input.size() * sizeof(float), load_options.device_index);
+  cubulate::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), load_options.device_index);
+  cubulate::cuda::DeviceBuffer output_buffer(input.size() * sizeof(float), load_options.device_index);
   input_buffer.copy_from_host(input.data(), input.size() * sizeof(float));
 
   const auto default_scale = 1.0F / std::sqrt(static_cast<float>(cache.plan.head_dim));
-  nexa::runtime::CudaLayerStandardBlockOptions block_options;
+  cubulate::runtime::CudaLayerStandardBlockOptions block_options;
   block_options.layer_index = layer_index;
   block_options.token_index = token_index;
   block_options.attention_norm_tensor_name = attention_norm_tensor;
   block_options.ffn_norm_tensor_name = ffn_norm_tensor;
   block_options.epsilon = epsilon;
   block_options.score_scale = parse_float_option(argc, argv, "--score-scale", default_scale);
-  auto result = nexa::runtime::compute_cuda_layer_standard_block(loaded, cache, block_options,
+  auto result = cubulate::runtime::compute_cuda_layer_standard_block(loaded, cache, block_options,
                                                                  input_buffer, output_buffer);
 
   auto* q_workspace = find_layer_workspace_buffer(
@@ -29693,12 +29693,12 @@ int cuda_layer_standard_block_smoke_command(int argc, char** argv) {
       result.attention.attention.context.context_length);
   std::vector<float> attention_output_cpu;
   if (result.attention.attention.output_int8_runtime_ready) {
-    const auto context_i8 = nexa::runtime::quantize_activation_to_int8(context_cuda);
-    const auto attention_output_int8 = nexa::runtime::repack_weights_to_int8_rowwise(
+    const auto context_i8 = cubulate::runtime::quantize_activation_to_int8(context_cuda);
+    const auto attention_output_int8 = cubulate::runtime::repack_weights_to_int8_rowwise(
         attention_output_cpu_weight.values, result.attention.attention.output_projection.rows,
         result.attention.attention.output_projection.cols);
     attention_output_cpu =
-        nexa::runtime::matvec_int8_rowwise(attention_output_int8, context_i8,
+        cubulate::runtime::matvec_int8_rowwise(attention_output_int8, context_i8,
                                            result.attention.attention.output_projection.rows)
             .output;
   } else {
@@ -29713,19 +29713,19 @@ int cuda_layer_standard_block_smoke_command(int argc, char** argv) {
   std::vector<float> ffn_output_cpu;
   if (result.ffn.ffn.int8_runtime_ready) {
     const auto gate_int8 =
-        nexa::runtime::repack_weights_to_int8_rowwise(gate_cpu_weight.values, width, hidden_size);
+        cubulate::runtime::repack_weights_to_int8_rowwise(gate_cpu_weight.values, width, hidden_size);
     const auto up_int8 =
-        nexa::runtime::repack_weights_to_int8_rowwise(up_cpu_weight.values, width, hidden_size);
+        cubulate::runtime::repack_weights_to_int8_rowwise(up_cpu_weight.values, width, hidden_size);
     const auto down_int8 =
-        nexa::runtime::repack_weights_to_int8_rowwise(down_cpu_weight.values, hidden_size, width);
-    const auto ffn_norm_i8 = nexa::runtime::quantize_activation_to_int8(ffn_norm_cpu);
+        cubulate::runtime::repack_weights_to_int8_rowwise(down_cpu_weight.values, hidden_size, width);
+    const auto ffn_norm_i8 = cubulate::runtime::quantize_activation_to_int8(ffn_norm_cpu);
     const auto gate_cpu =
-        nexa::runtime::matvec_int8_rowwise(gate_int8, ffn_norm_i8, width_size).output;
-    const auto up_cpu = nexa::runtime::matvec_int8_rowwise(up_int8, ffn_norm_i8, width_size).output;
+        cubulate::runtime::matvec_int8_rowwise(gate_int8, ffn_norm_i8, width_size).output;
+    const auto up_cpu = cubulate::runtime::matvec_int8_rowwise(up_int8, ffn_norm_i8, width_size).output;
     const auto fused_cpu = silu_gate_reference(gate_cpu, up_cpu);
-    const auto fused_i8 = nexa::runtime::quantize_activation_to_int8(fused_cpu);
+    const auto fused_i8 = cubulate::runtime::quantize_activation_to_int8(fused_cpu);
     ffn_output_cpu =
-        nexa::runtime::matvec_int8_rowwise(down_int8, fused_i8, hidden_size_size).output;
+        cubulate::runtime::matvec_int8_rowwise(down_int8, fused_i8, hidden_size_size).output;
   } else {
     const auto gate_cpu =
         matvec_reference(gate_cpu_weight.values, width, hidden_size, ffn_norm_cpu, width_size);
@@ -29851,7 +29851,7 @@ int cuda_layer_standard_block_smoke_command(int argc, char** argv) {
 
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"cuda_built\": true,\n";
   std::cout << "  \"source\": \"cuda_resident_standard_transformer_layer\",\n";
   std::cout << "  \"operation\": \"cuda_layer_standard_block_smoke\",\n";
@@ -30037,10 +30037,10 @@ int cuda_layer_residual_add_smoke_command(int argc, char** argv) {
   const auto layer_index = static_cast<std::uint64_t>(parse_size_option(argc, argv, "--layer", 0));
   const auto in_place = has_flag(argc, argv, "--in-place");
 
-  auto loaded = nexa::runtime::load_model_to_cuda(options);
+  auto loaded = cubulate::runtime::load_model_to_cuda(options);
   const auto preview_plan =
-      nexa::runtime::build_layer_execution_plan(loaded.weight_bindings, layer_index);
-  const auto preview_contract = nexa::runtime::build_layer_shape_contract(preview_plan);
+      cubulate::runtime::build_layer_execution_plan(loaded.weight_bindings, layer_index);
+  const auto preview_contract = cubulate::runtime::build_layer_shape_contract(preview_plan);
   if (!preview_contract.layer_shape_contract_ready || !preview_contract.hidden_size_ready ||
       preview_contract.hidden_size == 0) {
     throw std::runtime_error("cuda-layer-residual-add-smoke requires a ready hidden size");
@@ -30056,18 +30056,18 @@ int cuda_layer_residual_add_smoke_command(int argc, char** argv) {
   }
   const auto expected = add_reference(residual, update);
 
-  nexa::cuda::DeviceBuffer residual_buffer(residual.size() * sizeof(float), options.device_index);
-  nexa::cuda::DeviceBuffer update_buffer(update.size() * sizeof(float), options.device_index);
-  nexa::cuda::DeviceBuffer output_buffer(expected.size() * sizeof(float), options.device_index);
+  cubulate::cuda::DeviceBuffer residual_buffer(residual.size() * sizeof(float), options.device_index);
+  cubulate::cuda::DeviceBuffer update_buffer(update.size() * sizeof(float), options.device_index);
+  cubulate::cuda::DeviceBuffer output_buffer(expected.size() * sizeof(float), options.device_index);
   residual_buffer.copy_from_host(residual.data(), residual.size() * sizeof(float));
   update_buffer.copy_from_host(update.data(), update.size() * sizeof(float));
 
-  nexa::runtime::CudaLayerResidualAddOptions residual_options;
+  cubulate::runtime::CudaLayerResidualAddOptions residual_options;
   residual_options.layer_index = layer_index;
   const auto result =
-      in_place ? nexa::runtime::compute_cuda_layer_residual_add(
+      in_place ? cubulate::runtime::compute_cuda_layer_residual_add(
                      loaded, residual_options, residual_buffer, update_buffer, residual_buffer)
-               : nexa::runtime::compute_cuda_layer_residual_add(
+               : cubulate::runtime::compute_cuda_layer_residual_add(
                      loaded, residual_options, residual_buffer, update_buffer, output_buffer);
   const auto& readback = in_place ? residual_buffer : output_buffer;
   std::vector<float> actual(width_size);
@@ -30085,7 +30085,7 @@ int cuda_layer_residual_add_smoke_command(int argc, char** argv) {
 
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"cuda_built\": true,\n";
   std::cout << "  \"source\": \"cuda_layer_runtime\",\n";
   std::cout << "  \"operation\": \"cuda_layer_residual_add_smoke\",\n";
@@ -30117,9 +30117,9 @@ int cuda_layer_residual_add_smoke_command(int argc, char** argv) {
   return mismatch_count == 0 ? 0 : 1;
 }
 
-nexa::runtime::CudaKvCacheOptions parse_cuda_kv_cache_options(int argc, char** argv,
+cubulate::runtime::CudaKvCacheOptions parse_cuda_kv_cache_options(int argc, char** argv,
                                                               const std::string& model_path) {
-  nexa::runtime::CudaKvCacheOptions options;
+  cubulate::runtime::CudaKvCacheOptions options;
   options.model_path = model_path;
   options.device_index = parse_int_option(argc, argv, "--device", 0);
   options.plan_options.context_length_override =
@@ -30129,10 +30129,10 @@ nexa::runtime::CudaKvCacheOptions parse_cuda_kv_cache_options(int argc, char** a
   return options;
 }
 
-void print_allocated_cuda_kv_cache_json(const nexa::runtime::AllocatedCudaKvCache& cache) {
+void print_allocated_cuda_kv_cache_json(const cubulate::runtime::AllocatedCudaKvCache& cache) {
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"cuda_built\": true,\n";
   std::cout << "  \"allocated\": " << (cache.stats.layer_count > 0 ? "true" : "false") << ",\n";
   std::cout << "  \"device_index\": " << cache.options.device_index << ",\n";
@@ -30182,9 +30182,9 @@ void print_allocated_cuda_kv_cache_json(const nexa::runtime::AllocatedCudaKvCach
   std::cout << "}\n";
 }
 
-nexa::server::RuntimeKvCacheState runtime_kv_cache_state_from_cuda_cache(
-    const nexa::runtime::AllocatedCudaKvCache& cache) {
-  nexa::server::RuntimeKvCacheState state;
+cubulate::server::RuntimeKvCacheState runtime_kv_cache_state_from_cuda_cache(
+    const cubulate::runtime::AllocatedCudaKvCache& cache) {
+  cubulate::server::RuntimeKvCacheState state;
   state.requested = true;
   state.allocated = cache.stats.layer_count > 0;
   state.backend = "cuda";
@@ -30211,14 +30211,14 @@ int cuda_kv_alloc_command(int argc, char** argv) {
   }
 
   const auto options = parse_cuda_kv_cache_options(argc, argv, argv[2]);
-  const auto cache = nexa::runtime::allocate_cuda_kv_cache(options);
+  const auto cache = cubulate::runtime::allocate_cuda_kv_cache(options);
   print_allocated_cuda_kv_cache_json(cache);
   return cache.stats.layer_count > 0 ? 0 : 1;
 }
 
-nexa::runtime::CudaSessionPrepareOptions parse_cuda_session_prepare_options(
+cubulate::runtime::CudaSessionPrepareOptions parse_cuda_session_prepare_options(
     int argc, char** argv, const std::string& model_path) {
-  nexa::runtime::CudaSessionPrepareOptions options;
+  cubulate::runtime::CudaSessionPrepareOptions options;
   options.model_path = model_path;
   options.prompt = parse_string_option(argc, argv, "--prompt", "");
   const auto synthetic_token_ids = parse_int64_options(argc, argv, "--prompt-token-id");
@@ -30278,9 +30278,9 @@ nexa::runtime::CudaSessionPrepareOptions parse_cuda_session_prepare_options(
   return options;
 }
 
-nexa::server::RuntimeSessionState runtime_session_state_from_cuda_session(
-    const nexa::runtime::PreparedCudaSession& session) {
-  nexa::server::RuntimeSessionState state;
+cubulate::server::RuntimeSessionState runtime_session_state_from_cuda_session(
+    const cubulate::runtime::PreparedCudaSession& session) {
+  cubulate::server::RuntimeSessionState state;
   const auto& cache_metadata = session.options.load_options.int8_repack_cache_metadata;
   state.requested = true;
   state.prepared = session.model.stats.resident_tensor_count > 0 &&
@@ -30297,7 +30297,7 @@ nexa::server::RuntimeSessionState runtime_session_state_from_cuda_session(
   state.layer_block_runner_ready = session.layer_block_runner != nullptr;
   const auto runner_stats = session.layer_block_runner != nullptr
                                 ? session.layer_block_runner->stats()
-                                : nexa::runtime::CudaLayerBlockRunnerStats{};
+                                : cubulate::runtime::CudaLayerBlockRunnerStats{};
   state.layer_block_runner_cached_executor_count = runner_stats.cached_executor_count;
   state.layer_block_runner_executor_create_count = runner_stats.executor_create_count;
   state.layer_block_runner_executor_hit_count = runner_stats.executor_hit_count;
@@ -30350,10 +30350,10 @@ nexa::server::RuntimeSessionState runtime_session_state_from_cuda_session(
   return state;
 }
 
-void print_prepared_cuda_session_json(const nexa::runtime::PreparedCudaSession& session) {
+void print_prepared_cuda_session_json(const cubulate::runtime::PreparedCudaSession& session) {
   std::cout << "{\n";
   std::cout << "  \"engine\": \"Cubulate\",\n";
-  std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+  std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
   std::cout << "  \"cuda_built\": true,\n";
   std::cout << "  \"session_prepared\": true,\n";
   std::cout << "  \"device_index\": " << session.options.load_options.device_index << ",\n";
@@ -30390,7 +30390,7 @@ void print_prepared_cuda_session_json(const nexa::runtime::PreparedCudaSession& 
   std::cout << "  \"kv_bytes_total\": " << session.kv_cache.stats.kv_bytes_total << ",\n";
   const auto runner_stats = session.layer_block_runner != nullptr
                                 ? session.layer_block_runner->stats()
-                                : nexa::runtime::CudaLayerBlockRunnerStats{};
+                                : cubulate::runtime::CudaLayerBlockRunnerStats{};
   std::cout << "  \"layer_block_runner_ready\": "
             << (session.layer_block_runner != nullptr ? "true" : "false") << ",\n";
   print_runner_stats_json_fields(std::cout, runner_stats, "layer_block_runner_");
@@ -30399,7 +30399,7 @@ void print_prepared_cuda_session_json(const nexa::runtime::PreparedCudaSession& 
   std::cout << "  \"cuda_int8_weight_bits\": " << static_cast<unsigned int>(cuda_int8_weight_bits)
             << ",\n";
   std::cout << "  \"cuda_int8_weight_profile\": \""
-            << nexa::runtime::cuda_int8_weight_profile_name(
+            << cubulate::runtime::cuda_int8_weight_profile_name(
                    cuda_int8_weight_bits, session.model.options.w6_precision_policy)
             << "\",\n";
   print_cuda_w6_precision_policy_json_fields(std::cout, session.model.options);
@@ -30438,7 +30438,7 @@ int cuda_session_prepare_command(int argc, char** argv) {
 
   auto options = parse_cuda_session_prepare_options(argc, argv, argv[2]);
   set_cuda_session_int8_prewarm_range_from_cli(argc, argv, options, "cuda-session-prepare");
-  const auto session = nexa::runtime::prepare_cuda_session(options);
+  const auto session = cubulate::runtime::prepare_cuda_session(options);
   print_prepared_cuda_session_json(session);
   return session.stats.token_count > 0 ? 0 : 1;
 }
@@ -30885,14 +30885,14 @@ int cuda_session_token_standard_block_int8_ffn_logits_smoke_command(int argc, ch
 #endif
 
 #if !defined(CUBULATE_ENABLE_CUDA)
-int print_run_cpu_not_implemented_contract(const nexa::gguf::ModelInfo& info,
+int print_run_cpu_not_implemented_contract(const cubulate::gguf::ModelInfo& info,
                                            const RunCommandOptions& options,
-                                           const nexa::tokenizer::EncodedPrompt& encoded) {
+                                           const cubulate::tokenizer::EncodedPrompt& encoded) {
   const auto& tokenizer = info.tokenizer;
   if (options.json) {
     std::cout << "{\n";
     std::cout << "  \"engine\": \"Cubulate\",\n";
-    std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+    std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
     std::cout << "  \"file\": \"" << json_escape(info.path.string()) << "\",\n";
     std::cout << "  \"prompt_bytes\": " << options.prompt->size() << ",\n";
     std::cout << "  \"tokenizer_metadata_present\": "
@@ -30920,7 +30920,7 @@ int print_run_cpu_not_implemented_contract(const nexa::gguf::ModelInfo& info,
     print_string_vector_json(encoded.pieces);
     std::cout << ",\n";
     std::cout << "  \"inference_ready\": false,\n";
-    std::cout << "  \"error\": \"token inference is not implemented in " << nexa::kVersion
+    std::cout << "  \"error\": \"token inference is not implemented in " << cubulate::kVersion
               << "\"\n";
     std::cout << "}\n";
     return 3;
@@ -30928,7 +30928,7 @@ int print_run_cpu_not_implemented_contract(const nexa::gguf::ModelInfo& info,
 
   std::cerr << "Cubulate run prompt encoded with preliminary tokenizer, but token inference is not "
                "implemented in "
-            << nexa::kVersion << ".\n";
+            << cubulate::kVersion << ".\n";
   std::cerr << "model: " << info.path << "\n";
   std::cerr << "prompt_bytes: " << options.prompt->size() << "\n";
   std::cerr << "tokenizer_metadata_present: " << (tokenizer.metadata_present ? "true" : "false")
@@ -31041,7 +31041,7 @@ int run_cpu_int8_preview(int argc, char** argv, const RunCommandOptions& options
   }
 
   const auto encoded =
-      nexa::tokenizer::preliminary_encode(info.tokenizer, *options.prompt, options.encode_options);
+      cubulate::tokenizer::preliminary_encode(info.tokenizer, *options.prompt, options.encode_options);
   if (encoded.token_ids.empty()) {
     throw std::runtime_error(
         "run --runtime-session cpu-int8-preview prompt encoding produced no tokens");
@@ -31385,7 +31385,7 @@ int run_cpu_int8_preview(int argc, char** argv, const RunCommandOptions& options
   if (options.json) {
     std::cout << "{\n";
     std::cout << "  \"engine\": \"Cubulate\",\n";
-    std::cout << "  \"version\": \"" << nexa::kVersion << "\",\n";
+    std::cout << "  \"version\": \"" << cubulate::kVersion << "\",\n";
     std::cout << "  \"cuda_built\": false,\n";
     std::cout << "  \"source\": \"cli_run\",\n";
     std::cout << "  \"operation\": \"run\",\n";
@@ -31619,7 +31619,7 @@ int run_cpu_int8_preview(int argc, char** argv, const RunCommandOptions& options
   }
 
   std::cout << "Cubulate run\n";
-  std::cout << "version: " << nexa::kVersion << "\n";
+  std::cout << "version: " << cubulate::kVersion << "\n";
   std::cout << "cuda_built: false\n";
   std::cout << "source: cli_run\n";
   std::cout << "operation: run\n";
@@ -31806,9 +31806,9 @@ int run_command(int argc, char** argv) {
   }
 
 #if defined(CUBULATE_ENABLE_CUDA)
-  nexa::gguf::Reader model_reader;
+  cubulate::gguf::Reader model_reader;
   const auto model_info = model_reader.read(argv[2]);
-  nexa::runtime::CudaSessionPrepareOptions session_options;
+  cubulate::runtime::CudaSessionPrepareOptions session_options;
   session_options.model_path = argv[2];
   session_options.prompt =
       apply_run_chat_template(model_info.tokenizer, *options.prompt, options.chat_template);
@@ -31849,8 +31849,8 @@ int run_command(int argc, char** argv) {
   const auto decode_options =
       parse_cuda_session_greedy_decode_options(argc, argv, argv[2], "auto", 16);
   set_cuda_session_int8_ffn_prewarm_range(session_options, decode_options);
-  auto session = nexa::runtime::prepare_cuda_session(session_options);
-  auto result = nexa::runtime::compute_cuda_session_greedy_decode(session, decode_options);
+  auto session = cubulate::runtime::prepare_cuda_session(session_options);
+  auto result = cubulate::runtime::compute_cuda_session_greedy_decode(session, decode_options);
   if (result.steps.empty()) {
     throw std::runtime_error("run did not produce decode steps");
   }
@@ -31870,22 +31870,22 @@ int run_command(int argc, char** argv) {
               << "Reconfigure with -DCUBULATE_ENABLE_CUDA=ON and rebuild.\n";
     return 3;
   }
-  nexa::gguf::Reader reader;
+  cubulate::gguf::Reader reader;
   const auto info = reader.read(argv[2]);
   const auto encoded =
-      nexa::tokenizer::preliminary_encode(info.tokenizer, *options.prompt, options.encode_options);
+      cubulate::tokenizer::preliminary_encode(info.tokenizer, *options.prompt, options.encode_options);
   return print_run_cpu_not_implemented_contract(info, options, encoded);
 #endif
 }
 
 int serve_command(int argc, char** argv) {
-  nexa::server::ServeOptions options;
-  std::optional<nexa::gguf::ModelInfo> cpu_model_info;
-  std::optional<nexa::runtime::TensorCatalog> cpu_tensor_catalog;
+  cubulate::server::ServeOptions options;
+  std::optional<cubulate::gguf::ModelInfo> cpu_model_info;
+  std::optional<cubulate::runtime::TensorCatalog> cpu_tensor_catalog;
 #if defined(CUBULATE_ENABLE_CUDA)
-  std::unique_ptr<nexa::runtime::LoadedCudaModel> loaded_cuda_model;
-  std::unique_ptr<nexa::runtime::AllocatedCudaKvCache> allocated_cuda_kv_cache;
-  std::shared_ptr<nexa::runtime::PreparedCudaSession> prepared_cuda_session;
+  std::unique_ptr<cubulate::runtime::LoadedCudaModel> loaded_cuda_model;
+  std::unique_ptr<cubulate::runtime::AllocatedCudaKvCache> allocated_cuda_kv_cache;
+  std::shared_ptr<cubulate::runtime::PreparedCudaSession> prepared_cuda_session;
 #endif
 
   options.host = parse_string_option(argc, argv, "--host", options.host);
@@ -32266,9 +32266,9 @@ int serve_command(int argc, char** argv) {
     options.server_generation_policy.experimental_openai_generation_requested = true;
   }
 
-  const auto read_cpu_model_info = [&]() -> const nexa::gguf::ModelInfo& {
+  const auto read_cpu_model_info = [&]() -> const cubulate::gguf::ModelInfo& {
     if (!cpu_model_info.has_value()) {
-      nexa::gguf::Reader reader;
+      cubulate::gguf::Reader reader;
       cpu_model_info = reader.read(options.model_path);
     }
     return *cpu_model_info;
@@ -32321,7 +32321,7 @@ int serve_command(int argc, char** argv) {
     if (options.model_path.empty()) {
       throw std::runtime_error("serve --runtime-tensor-catalog cpu needs --model <model.gguf>");
     }
-    cpu_tensor_catalog = nexa::runtime::build_tensor_catalog(read_cpu_model_info());
+    cpu_tensor_catalog = cubulate::runtime::build_tensor_catalog(read_cpu_model_info());
     options.runtime_tensor_catalog =
         runtime_tensor_catalog_state_from_catalog(*cpu_tensor_catalog, "cpu");
   }
@@ -32341,8 +32341,8 @@ int serve_command(int argc, char** argv) {
     }
 #if defined(CUBULATE_ENABLE_CUDA)
     const auto load_options = parse_cuda_model_load_options(argc, argv, options.model_path);
-    loaded_cuda_model = std::make_unique<nexa::runtime::LoadedCudaModel>(
-        nexa::runtime::load_model_to_cuda(load_options));
+    loaded_cuda_model = std::make_unique<cubulate::runtime::LoadedCudaModel>(
+        cubulate::runtime::load_model_to_cuda(load_options));
     options.runtime_load = runtime_load_state_from_cuda_model(*loaded_cuda_model);
     if (runtime_tensor_catalog_backend == "cuda") {
       options.runtime_tensor_catalog =
@@ -32367,8 +32367,8 @@ int serve_command(int argc, char** argv) {
     }
 #if defined(CUBULATE_ENABLE_CUDA)
     const auto kv_options = parse_cuda_kv_cache_options(argc, argv, options.model_path);
-    allocated_cuda_kv_cache = std::make_unique<nexa::runtime::AllocatedCudaKvCache>(
-        nexa::runtime::allocate_cuda_kv_cache(kv_options));
+    allocated_cuda_kv_cache = std::make_unique<cubulate::runtime::AllocatedCudaKvCache>(
+        cubulate::runtime::allocate_cuda_kv_cache(kv_options));
     options.runtime_kv_cache = runtime_kv_cache_state_from_cuda_cache(*allocated_cuda_kv_cache);
     if (!options.runtime_kv_cache.allocated) {
       throw std::runtime_error("serve --runtime-kv-cache cuda did not allocate KV cache");
@@ -32387,8 +32387,8 @@ int serve_command(int argc, char** argv) {
     auto session_options = parse_cuda_session_prepare_options(argc, argv, options.model_path);
     session_options.prewarm_int8_execution_weights = true;
     enable_cache_only_int8_embedding_if_supported(session_options);
-    prepared_cuda_session = std::make_shared<nexa::runtime::PreparedCudaSession>(
-        nexa::runtime::prepare_cuda_session(session_options));
+    prepared_cuda_session = std::make_shared<cubulate::runtime::PreparedCudaSession>(
+        cubulate::runtime::prepare_cuda_session(session_options));
     options.runtime_session = runtime_session_state_from_cuda_session(*prepared_cuda_session);
     if (runtime_tensor_catalog_backend == "cuda") {
       options.runtime_tensor_catalog =
@@ -32421,11 +32421,11 @@ int serve_command(int argc, char** argv) {
     const auto requested_layer_count =
         parse_string_option(argc, argv, "--sequence-layer-count",
                             parse_string_option(argc, argv, "--layer-count", "1"));
-    auto resolve_preflight = [&](const nexa::runtime::LoadedCudaModel& model) {
+    auto resolve_preflight = [&](const cubulate::runtime::LoadedCudaModel& model) {
       const auto start = std::chrono::steady_clock::now();
-      auto resolution = nexa::runtime::resolve_cuda_sequence_layer_count(
+      auto resolution = cubulate::runtime::resolve_cuda_sequence_layer_count(
           model, layer_start, requested_layer_count, "serve runtime sequence preflight",
-          nexa::runtime::CudaSequenceExecutionContractKind::SessionDecodeAutoRoute);
+          cubulate::runtime::CudaSequenceExecutionContractKind::SessionDecodeAutoRoute);
       const auto end = std::chrono::steady_clock::now();
       const auto preflight_wall_ms = std::chrono::duration<double, std::milli>(end - start).count();
       return runtime_sequence_preflight_state_from_resolution(model, resolution, layer_start,
@@ -32436,8 +32436,8 @@ int serve_command(int argc, char** argv) {
     } else {
       if (loaded_cuda_model == nullptr) {
         const auto load_options = parse_cuda_model_load_options(argc, argv, options.model_path);
-        loaded_cuda_model = std::make_unique<nexa::runtime::LoadedCudaModel>(
-            nexa::runtime::load_model_to_cuda(load_options));
+        loaded_cuda_model = std::make_unique<cubulate::runtime::LoadedCudaModel>(
+            cubulate::runtime::load_model_to_cuda(load_options));
       }
       options.runtime_sequence_preflight = resolve_preflight(*loaded_cuda_model);
     }
@@ -32447,7 +32447,7 @@ int serve_command(int argc, char** argv) {
         "-DCUBULATE_ENABLE_CUDA=ON and rebuild.");
 #endif
   }
-  nexa::server::ServeRuntimeContext runtime_context;
+  cubulate::server::ServeRuntimeContext runtime_context;
 #if defined(CUBULATE_ENABLE_CUDA)
   runtime_context.cuda_session = std::move(prepared_cuda_session);
   if (runtime_context.cuda_session != nullptr &&
@@ -32457,12 +32457,12 @@ int serve_command(int argc, char** argv) {
     auto diagnostic_session = runtime_context.cuda_session;
     runtime_context.cuda_session_greedy_decode_diagnostic =
         [diagnostic_session](
-            const nexa::server::CudaSessionGreedyDecodeDiagnosticRequest& request) {
+            const cubulate::server::CudaSessionGreedyDecodeDiagnosticRequest& request) {
           return cuda_session_greedy_decode_diagnostic_json(*diagnostic_session, request);
         };
   }
 #endif
-  return nexa::server::run_http_server(options, std::move(runtime_context));
+  return cubulate::server::run_http_server(options, std::move(runtime_context));
 }
 
 }  // namespace
@@ -32480,7 +32480,7 @@ int main(int argc, char** argv) {
       return 0;
     }
     if (command == "--version" || command == "version") {
-      std::cout << nexa::kVersionLabel << "\n";
+      std::cout << cubulate::kVersionLabel << "\n";
       return 0;
     }
     if (command == "inspect") {

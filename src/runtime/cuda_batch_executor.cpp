@@ -1,10 +1,10 @@
-#include "nexa/runtime/cuda_batch_executor.hpp"
+#include "cubulate/runtime/cuda_batch_executor.hpp"
 
 #include <stdexcept>
 #include <string>
 #include <utility>
 
-namespace nexa::runtime {
+namespace cubulate::runtime {
 namespace {
 
 void require(bool condition, const char* message) {
@@ -129,4 +129,4 @@ void CudaBatchExecutor::commit(const ExecutionBatchDispatch& dispatch,
   pending_receipts_.erase(pending);
 }
 
-}  // namespace nexa::runtime
+}  // namespace cubulate::runtime

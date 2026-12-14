@@ -1,13 +1,13 @@
-#include "nexa/model/gguf_source_adapter.hpp"
+#include "cubulate/model/gguf_source_adapter.hpp"
 
 #include <iomanip>
 #include <sstream>
 #include <string>
 
-namespace nexa::model {
+namespace cubulate::model {
 namespace {
 
-std::string metadata_value(const nexa::gguf::MetadataEntry& entry) {
+std::string metadata_value(const cubulate::gguf::MetadataEntry& entry) {
   if (entry.value_string.has_value()) {
     return *entry.value_string;
   }
@@ -30,7 +30,7 @@ std::string metadata_value(const nexa::gguf::MetadataEntry& entry) {
 
 }  // namespace
 
-SourceModelView make_source_model_view(const nexa::gguf::ModelInfo& info) {
+SourceModelView make_source_model_view(const cubulate::gguf::ModelInfo& info) {
   SourceModelView source;
   source.format = "gguf";
   source.identifier = info.path.string();
@@ -49,10 +49,10 @@ SourceModelView make_source_model_view(const nexa::gguf::ModelInfo& info) {
     SourceTensorView view;
     view.name = tensor.name;
     view.dimensions = tensor.dimensions;
-    view.data_type = nexa::gguf::ggml_type_name(tensor.ggml_type);
+    view.data_type = cubulate::gguf::ggml_type_name(tensor.ggml_type);
     source.tensors.push_back(std::move(view));
   }
   return source;
 }
 
-}  // namespace nexa::model
+}  // namespace cubulate::model

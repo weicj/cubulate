@@ -1,10 +1,10 @@
-#include "nexa/runtime/execution_artifact.hpp"
+#include "cubulate/runtime/execution_artifact.hpp"
 
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-namespace nexa::runtime {
+namespace cubulate::runtime {
 namespace {
 
 void require(bool condition, const std::string& message) {
@@ -93,4 +93,4 @@ std::string to_debug_json(const ExecutionArtifact& value) {
 
 std::string ExecutionArtifact::debug_json() const { return to_debug_json(*this); }
 
-}  // namespace nexa::runtime
+}  // namespace cubulate::runtime

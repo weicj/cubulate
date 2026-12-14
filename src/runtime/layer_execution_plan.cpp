@@ -1,4 +1,4 @@
-#include "nexa/runtime/layer_execution_plan.hpp"
+#include "cubulate/runtime/layer_execution_plan.hpp"
 
 #include <algorithm>
 #include <limits>
@@ -6,7 +6,7 @@
 #include <string>
 #include <string_view>
 
-namespace nexa::runtime {
+namespace cubulate::runtime {
 namespace {
 
 void add_bytes(std::uint64_t& target, std::uint64_t value, const std::string& context) {
@@ -112,7 +112,7 @@ LayerExecutionPlan build_layer_execution_plan(const WeightBindingTable& bindings
 }
 
 LayerExecutionPlan build_layer_execution_plan(const WeightBindingTable& bindings,
-                                              const nexa::model::ModelSpec& model,
+                                              const cubulate::model::ModelSpec& model,
                                               std::uint64_t layer_index) {
   auto plan = build_layer_execution_plan(bindings, layer_index);
   if (layer_index >= model.blocks.size()) {
@@ -182,4 +182,4 @@ std::string resolve_layer_ffn_norm_tensor_name(const LayerExecutionPlan& plan,
   return requested_tensor_name;
 }
 
-}  // namespace nexa::runtime
+}  // namespace cubulate::runtime

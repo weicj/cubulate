@@ -1,18 +1,18 @@
 #include <iostream>
 #include <stdexcept>
 
-#include "nexa/runtime/attention_backend_registry.hpp"
+#include "cubulate/runtime/attention_backend_registry.hpp"
 
 namespace {
 
-using nexa::compute::BackendKind;
-using nexa::compute::DeviceId;
-using nexa::compute::PhysicalDevice;
-using nexa::runtime::AttentionBackendCapability;
-using nexa::runtime::AttentionBackendFamily;
-using nexa::runtime::AttentionBackendPhase;
-using nexa::runtime::AttentionBackendQuery;
-using nexa::runtime::AttentionBackendRegistry;
+using cubulate::compute::BackendKind;
+using cubulate::compute::DeviceId;
+using cubulate::compute::PhysicalDevice;
+using cubulate::runtime::AttentionBackendCapability;
+using cubulate::runtime::AttentionBackendFamily;
+using cubulate::runtime::AttentionBackendPhase;
+using cubulate::runtime::AttentionBackendQuery;
+using cubulate::runtime::AttentionBackendRegistry;
 
 void expect(bool condition, const char* message) {
   if (!condition) {

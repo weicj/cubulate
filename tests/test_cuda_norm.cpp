@@ -6,9 +6,9 @@
 #include <stdexcept>
 #include <vector>
 
-#include "nexa/cuda/buffer.hpp"
-#include "nexa/cuda/norm.hpp"
-#include "nexa/cuda/timing.hpp"
+#include "cubulate/cuda/buffer.hpp"
+#include "cubulate/cuda/norm.hpp"
+#include "cubulate/cuda/timing.hpp"
 
 namespace {
 
@@ -66,12 +66,12 @@ void compare_rms_norm(std::size_t width, float epsilon) {
   }
   const auto expected = cpu_rms_norm(input, weight, epsilon);
 
-  nexa::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer weight_buffer(weight.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer weight_buffer(weight.size() * sizeof(float), 0);
   input_buffer.copy_from_host(input.data(), input.size() * sizeof(float));
   weight_buffer.copy_from_host(weight.data(), weight.size() * sizeof(float));
 
-  const auto result = nexa::cuda::rms_norm_f32_device(input_buffer, weight_buffer,
+  const auto result = cubulate::cuda::rms_norm_f32_device(input_buffer, weight_buffer,
                                                       static_cast<std::uint64_t>(width), epsilon);
   expect(result.device_index == 0, "unexpected RMSNorm device");
   expect(result.width == width, "unexpected RMSNorm width");
@@ -90,8 +90,8 @@ void compare_rms_norm(std::size_t width, float epsilon) {
     }
   }
 
-  nexa::cuda::DeviceBuffer output_buffer(width * sizeof(float), 0);
-  const auto into_result = nexa::cuda::rms_norm_f32_device_into(
+  cubulate::cuda::DeviceBuffer output_buffer(width * sizeof(float), 0);
+  const auto into_result = cubulate::cuda::rms_norm_f32_device_into(
       input_buffer, weight_buffer, output_buffer, static_cast<std::uint64_t>(width), epsilon);
   expect(into_result.device_index == 0, "unexpected RMSNorm into device");
   expect(into_result.width == width, "unexpected RMSNorm into width");
@@ -119,17 +119,17 @@ void compare_rms_norm_quantize(std::size_t width, float epsilon) {
   }
   const auto expected = cpu_quantize_symmetric(cpu_rms_norm(input, weight, epsilon));
 
-  nexa::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer weight_buffer(weight.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer quantized_buffer(width, 0);
-  nexa::cuda::DeviceBuffer scale_buffer(sizeof(float) + sizeof(std::int32_t), 0);
+  cubulate::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer weight_buffer(weight.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer quantized_buffer(width, 0);
+  cubulate::cuda::DeviceBuffer scale_buffer(sizeof(float) + sizeof(std::int32_t), 0);
   input_buffer.copy_from_host(input.data(), input.size() * sizeof(float));
   weight_buffer.copy_from_host(weight.data(), weight.size() * sizeof(float));
 
-  nexa::cuda::CudaRmsNormQuantizeInt8DeviceScaleIntoResult result;
+  cubulate::cuda::CudaRmsNormQuantizeInt8DeviceScaleIntoResult result;
   {
-    nexa::cuda::ScopedKernelTiming timing(false);
-    result = nexa::cuda::rms_norm_f32_quantize_int8_symmetric_device_scale_into(
+    cubulate::cuda::ScopedKernelTiming timing(false);
+    result = cubulate::cuda::rms_norm_f32_quantize_int8_symmetric_device_scale_into(
         input_buffer, weight_buffer, quantized_buffer, scale_buffer,
         static_cast<std::uint64_t>(width), epsilon);
   }
@@ -161,16 +161,16 @@ void compare_rms_norm_quantize_zero() {
   constexpr std::size_t kWidth = 4096;
   const std::vector<float> input(kWidth, 0.0F);
   const std::vector<float> weight(kWidth, 1.0F);
-  nexa::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer weight_buffer(weight.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer quantized_buffer(kWidth, 0);
-  nexa::cuda::DeviceBuffer scale_buffer(sizeof(float) + sizeof(std::int32_t), 0);
+  cubulate::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer weight_buffer(weight.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer quantized_buffer(kWidth, 0);
+  cubulate::cuda::DeviceBuffer scale_buffer(sizeof(float) + sizeof(std::int32_t), 0);
   input_buffer.copy_from_host(input.data(), input.size() * sizeof(float));
   weight_buffer.copy_from_host(weight.data(), weight.size() * sizeof(float));
 
   {
-    nexa::cuda::ScopedKernelTiming timing(false);
-    (void)nexa::cuda::rms_norm_f32_quantize_int8_symmetric_device_scale_into(
+    cubulate::cuda::ScopedKernelTiming timing(false);
+    (void)cubulate::cuda::rms_norm_f32_quantize_int8_symmetric_device_scale_into(
         input_buffer, weight_buffer, quantized_buffer, scale_buffer, kWidth, 1e-5F);
   }
   float actual_scale = 0.0F;
@@ -199,15 +199,15 @@ void compare_rms_norm_quantize_batched() {
     }
   }
 
-  nexa::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer weight_buffer(weight.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer output_buffer(input.size(), 0);
-  nexa::cuda::DeviceBuffer scale_buffer(kBatch * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer weight_buffer(weight.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer output_buffer(input.size(), 0);
+  cubulate::cuda::DeviceBuffer scale_buffer(kBatch * sizeof(float), 0);
   input_buffer.copy_from_host(input.data(), input.size() * sizeof(float));
   weight_buffer.copy_from_host(weight.data(), weight.size() * sizeof(float));
   {
-    nexa::cuda::ScopedKernelTiming timing(false);
-    const auto result = nexa::cuda::rms_norm_f32_quantize_int8_symmetric_batched_device_scale_into(
+    cubulate::cuda::ScopedKernelTiming timing(false);
+    const auto result = cubulate::cuda::rms_norm_f32_quantize_int8_symmetric_batched_device_scale_into(
         input_buffer, weight_buffer, output_buffer, scale_buffer, kBatch, kWidth, kEpsilon);
     expect(result.batch == kBatch && result.width == kWidth,
            "unexpected batched RMSNorm shape");
@@ -262,9 +262,9 @@ void compare_qwen_mrope_half_split() {
           first * sine + second * cosine;
     }
   }
-  nexa::cuda::DeviceBuffer values(input.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer values(input.size() * sizeof(float), 0);
   values.copy_from_host(input.data(), values.size_bytes());
-  (void)nexa::cuda::rotary_embedding_f32_inplace_device_into(
+  (void)cubulate::cuda::rotary_embedding_f32_inplace_device_into(
       values, kBatch, kHeads, kHeadDim, kRotaryDim, 0, kFrequencyBase);
   std::vector<float> actual(input.size());
   values.copy_to_host(actual.data(), values.size_bytes());
@@ -275,9 +275,9 @@ void compare_qwen_mrope_half_split() {
 
   constexpr std::uint64_t kVisibleContextLength = 3;
   values.copy_from_host(input.data(), values.size_bytes());
-  nexa::cuda::DeviceBuffer visible_context(sizeof(kVisibleContextLength), 0);
+  cubulate::cuda::DeviceBuffer visible_context(sizeof(kVisibleContextLength), 0);
   visible_context.copy_from_host(&kVisibleContextLength, sizeof(kVisibleContextLength));
-  (void)nexa::cuda::rotary_embedding_f32_inplace_visible_context_device_into(
+  (void)cubulate::cuda::rotary_embedding_f32_inplace_visible_context_device_into(
       values, visible_context, kHeads, kHeadDim, kRotaryDim, kFrequencyBase);
   values.copy_to_host(actual.data(), values.size_bytes());
   for (std::uint64_t pair = 0; pair < kRotaryDim / 2U; ++pair) {
@@ -314,11 +314,11 @@ void compare_qwen_q_gate_deinterleave() {
     }
   }
   const auto values = static_cast<std::size_t>(kBatch * kHeads * kHeadDim);
-  nexa::cuda::DeviceBuffer packed_buffer(packed.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer query_buffer(values * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer gate_buffer(values * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer packed_buffer(packed.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer query_buffer(values * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer gate_buffer(values * sizeof(float), 0);
   packed_buffer.copy_from_host(packed.data(), packed_buffer.size_bytes());
-  nexa::cuda::deinterleave_q_gate_f32_device_into(packed_buffer, query_buffer, gate_buffer,
+  cubulate::cuda::deinterleave_q_gate_f32_device_into(packed_buffer, query_buffer, gate_buffer,
                                                    kBatch, kHeads, kHeadDim);
   std::vector<float> query(values);
   std::vector<float> gate(values);
@@ -340,14 +340,14 @@ void compare_qwen_q_gate_deinterleave() {
 void compare_validation() {
   std::vector<float> input(8, 1.0F);
   std::vector<float> weight(8, 1.0F);
-  nexa::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer weight_buffer(weight.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer weight_buffer(weight.size() * sizeof(float), 0);
   input_buffer.copy_from_host(input.data(), input.size() * sizeof(float));
   weight_buffer.copy_from_host(weight.data(), weight.size() * sizeof(float));
 
   bool rejected_width = false;
   try {
-    (void)nexa::cuda::rms_norm_f32_device(input_buffer, weight_buffer, 0, 1e-5F);
+    (void)cubulate::cuda::rms_norm_f32_device(input_buffer, weight_buffer, 0, 1e-5F);
   } catch (const std::exception&) {
     rejected_width = true;
   }
@@ -355,26 +355,26 @@ void compare_validation() {
 
   bool rejected_epsilon = false;
   try {
-    (void)nexa::cuda::rms_norm_f32_device(input_buffer, weight_buffer, 8, 0.0F);
+    (void)cubulate::cuda::rms_norm_f32_device(input_buffer, weight_buffer, 8, 0.0F);
   } catch (const std::exception&) {
     rejected_epsilon = true;
   }
   expect(rejected_epsilon, "RMSNorm should reject non-positive epsilon");
 
-  nexa::cuda::DeviceBuffer small_output(sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer small_output(sizeof(float), 0);
   bool rejected_output = false;
   try {
-    (void)nexa::cuda::rms_norm_f32_device_into(input_buffer, weight_buffer, small_output, 8, 1e-5F);
+    (void)cubulate::cuda::rms_norm_f32_device_into(input_buffer, weight_buffer, small_output, 8, 1e-5F);
   } catch (const std::exception&) {
     rejected_output = true;
   }
   expect(rejected_output, "RMSNorm into should reject too-small output");
 
-  nexa::cuda::DeviceBuffer quantized_output(8, 0);
-  nexa::cuda::DeviceBuffer small_scale_workspace(sizeof(float) - 1U, 0);
+  cubulate::cuda::DeviceBuffer quantized_output(8, 0);
+  cubulate::cuda::DeviceBuffer small_scale_workspace(sizeof(float) - 1U, 0);
   bool rejected_small_scale_workspace = false;
   try {
-    (void)nexa::cuda::rms_norm_f32_quantize_int8_symmetric_device_scale_into(
+    (void)cubulate::cuda::rms_norm_f32_quantize_int8_symmetric_device_scale_into(
         input_buffer, weight_buffer, quantized_output, small_scale_workspace, 8, 1e-5F);
   } catch (const std::exception&) {
     rejected_small_scale_workspace = true;

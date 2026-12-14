@@ -1,4 +1,4 @@
-#include "nexa/runtime/cuda_layer_block_runner.hpp"
+#include "cubulate/runtime/cuda_layer_block_runner.hpp"
 
 #include <cmath>
 #include <memory>
@@ -6,9 +6,9 @@
 #include <string>
 #include <utility>
 
-#include "nexa/gguf/reader.hpp"
+#include "cubulate/gguf/reader.hpp"
 
-namespace nexa::runtime {
+namespace cubulate::runtime {
 namespace {
 
 LayerExecutionPlan build_model_layer_execution_plan(const LoadedCudaModel& model,
@@ -103,7 +103,7 @@ bool same_options(const CudaInt8AttentionOutputOptions& left,
 }  // namespace
 
 CudaLayerBlockRunner::CudaLayerBlockRunner(const LoadedCudaModel& model,
-                                           const nexa::gguf::ModelInfo* model_info)
+                                           const cubulate::gguf::ModelInfo* model_info)
     : model_(&model), model_info_(model_info) {
   if (model.options.device_index < 0) {
     throw std::runtime_error("CUDA layer block runner requires a non-negative device index");
@@ -111,7 +111,7 @@ CudaLayerBlockRunner::CudaLayerBlockRunner(const LoadedCudaModel& model,
 }
 
 void CudaLayerBlockRunner::rebind(const LoadedCudaModel& model,
-                                  const nexa::gguf::ModelInfo* model_info) {
+                                  const cubulate::gguf::ModelInfo* model_info) {
   if (model.options.device_index < 0) {
     throw std::runtime_error("CUDA layer block runner requires a non-negative device index");
   }
@@ -306,13 +306,13 @@ CudaInt8AttentionOutputExecutor& CudaLayerBlockRunner::int8_attention_output_exe
 }
 
 CudaLayerFfnBlockExecutionResult CudaLayerBlockRunner::run_ffn_block(
-    const CudaLayerFfnBlockOptions& options, const nexa::cuda::DeviceBuffer& residual_input,
-    nexa::cuda::DeviceBuffer& residual_output) {
+    const CudaLayerFfnBlockOptions& options, const cubulate::cuda::DeviceBuffer& residual_input,
+    cubulate::cuda::DeviceBuffer& residual_output) {
   return ffn_block_executor(options).run(residual_input, residual_output);
 }
 
 CudaLayerShortconvExecutionResult CudaLayerBlockRunner::run_shortconv(
-    const CudaLayerShortconvOptions& options, const nexa::cuda::DeviceBuffer& hidden) {
+    const CudaLayerShortconvOptions& options, const cubulate::cuda::DeviceBuffer& hidden) {
   return shortconv_executor(options).run(hidden);
 }
 
@@ -420,7 +420,7 @@ CudaInt8AttentionOutputOptions CudaLayerBlockRunner::normalized_options(
   return normalized;
 }
 
-const nexa::gguf::ModelInfo& CudaLayerBlockRunner::model_info() {
+const cubulate::gguf::ModelInfo& CudaLayerBlockRunner::model_info() {
   if (model_info_ != nullptr && !model_info_->path.empty() && !model_info_->tensors.empty()) {
     return *model_info_;
   }
@@ -434,8 +434,8 @@ const nexa::gguf::ModelInfo& CudaLayerBlockRunner::model_info() {
       throw std::runtime_error(
           "CUDA layer block runner INT8 weight cache requires a non-empty model path");
     }
-    nexa::gguf::Reader reader;
-    owned_model_info_ = std::make_unique<nexa::gguf::ModelInfo>(reader.read(model_path));
+    cubulate::gguf::Reader reader;
+    owned_model_info_ = std::make_unique<cubulate::gguf::ModelInfo>(reader.read(model_path));
   }
   return *owned_model_info_;
 }
@@ -473,4 +473,4 @@ std::shared_ptr<const CudaInt8RowwiseWeightDeviceState> CudaLayerBlockRunner::in
   return int8_weight_cache_.back().state;
 }
 
-}  // namespace nexa::runtime
+}  // namespace cubulate::runtime

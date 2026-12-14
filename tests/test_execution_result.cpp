@@ -1,4 +1,4 @@
-#include "nexa/runtime/execution_result.hpp"
+#include "cubulate/runtime/execution_result.hpp"
 
 #include <iostream>
 #include <stdexcept>
@@ -7,17 +7,17 @@
 
 namespace {
 
-using nexa::runtime::BatchWorkKind;
-using nexa::runtime::ExecutionBatchDispatch;
-using nexa::runtime::ExecutionBatchPlan;
-using nexa::runtime::ExecutionBatchResult;
-using nexa::runtime::ExecutionPlacement;
-using nexa::runtime::ExecutionSequenceResult;
-using nexa::runtime::ExecutionSequenceStatus;
-using nexa::runtime::KvCacheFormat;
-using nexa::runtime::KvOwnership;
-using nexa::runtime::ResidencyMode;
-using nexa::runtime::SequenceBatchPlan;
+using cubulate::runtime::BatchWorkKind;
+using cubulate::runtime::ExecutionBatchDispatch;
+using cubulate::runtime::ExecutionBatchPlan;
+using cubulate::runtime::ExecutionBatchResult;
+using cubulate::runtime::ExecutionPlacement;
+using cubulate::runtime::ExecutionSequenceResult;
+using cubulate::runtime::ExecutionSequenceStatus;
+using cubulate::runtime::KvCacheFormat;
+using cubulate::runtime::KvOwnership;
+using cubulate::runtime::ResidencyMode;
+using cubulate::runtime::SequenceBatchPlan;
 
 void expect(bool condition, const char* message) {
   if (!condition) {

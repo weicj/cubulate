@@ -1,4 +1,4 @@
-#include "nexa/runtime/cuda_paged_kv_arena.hpp"
+#include "cubulate/runtime/cuda_paged_kv_arena.hpp"
 
 #include <cuda_runtime.h>
 
@@ -9,7 +9,7 @@
 #include <string>
 #include <utility>
 
-namespace nexa::runtime {
+namespace cubulate::runtime {
 namespace {
 
 void require(bool condition, const char* message) {
@@ -50,12 +50,12 @@ class DeviceGuard {
   bool switched_{};
 };
 
-std::unique_ptr<nexa::cuda::DeviceBuffer> allocate_pages(std::uint64_t page_bytes,
+std::unique_ptr<cubulate::cuda::DeviceBuffer> allocate_pages(std::uint64_t page_bytes,
                                                            std::size_t count, int device) {
   if (page_bytes == 0) {
     return nullptr;
   }
-  auto buffer = std::make_unique<nexa::cuda::DeviceBuffer>(checked_mul(page_bytes, count), device);
+  auto buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(checked_mul(page_bytes, count), device);
   buffer->fill_zero();
   return buffer;
 }
@@ -206,7 +206,7 @@ const CudaPagedKvDispatch& CudaPagedKvArena::prepare(
   try {
     snapshot_blocks(existing, backups);
     for (auto& table : pending.dispatch.sequences) {
-      table.device_slots = std::make_unique<nexa::cuda::DeviceBuffer>(
+      table.device_slots = std::make_unique<cubulate::cuda::DeviceBuffer>(
           table.physical_slots.size() * sizeof(std::uint32_t), device_index_);
       table.device_slots->copy_from_host(table.physical_slots.data(),
                                          table.physical_slots.size() * sizeof(std::uint32_t));
@@ -319,7 +319,7 @@ void CudaPagedKvArena::release(std::uint64_t owner_sequence_id,
 void CudaPagedKvArena::zero_block(std::uint64_t block_id) {
   DeviceGuard guard(device_index_);
   for (const auto& layer : layers_) {
-    const auto zero = [&](const std::unique_ptr<nexa::cuda::DeviceBuffer>& buffer,
+    const auto zero = [&](const std::unique_ptr<cubulate::cuda::DeviceBuffer>& buffer,
                           std::uint64_t page_bytes) {
       if (buffer) {
         auto* address = static_cast<unsigned char*>(buffer->data()) +
@@ -348,7 +348,7 @@ void CudaPagedKvArena::snapshot_blocks(const std::vector<std::uint64_t>& block_i
     backup.layers.reserve(layers_.size());
     for (const auto& layer : layers_) {
       LayerPageBackup page;
-      const auto copy_page = [&](const std::unique_ptr<nexa::cuda::DeviceBuffer>& buffer,
+      const auto copy_page = [&](const std::unique_ptr<cubulate::cuda::DeviceBuffer>& buffer,
                                  std::uint64_t page_bytes, std::vector<std::uint8_t>& target) {
         if (!buffer || page_bytes == 0) {
           return;
@@ -378,7 +378,7 @@ void CudaPagedKvArena::restore_blocks(const std::vector<BlockPageBackup>& backup
     for (std::size_t index = 0; index < layers_.size(); ++index) {
       const auto& layer = layers_[index];
       const auto& page = backup.layers[index];
-      const auto copy_page = [&](const std::unique_ptr<nexa::cuda::DeviceBuffer>& buffer,
+      const auto copy_page = [&](const std::unique_ptr<cubulate::cuda::DeviceBuffer>& buffer,
                                  std::uint64_t page_bytes,
                                  const std::vector<std::uint8_t>& source) {
         if (!buffer || page_bytes == 0) {
@@ -399,4 +399,4 @@ void CudaPagedKvArena::restore_blocks(const std::vector<BlockPageBackup>& backup
   }
 }
 
-}  // namespace nexa::runtime
+}  // namespace cubulate::runtime

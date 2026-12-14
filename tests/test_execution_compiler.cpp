@@ -1,4 +1,4 @@
-#include "nexa/runtime/execution_compiler.hpp"
+#include "cubulate/runtime/execution_compiler.hpp"
 
 #include <cstdlib>
 #include <iostream>
@@ -12,9 +12,9 @@ void expect(const bool condition, const char* message) {
   }
 }
 
-nexa::compute::PhysicalDevice make_device() {
-  nexa::compute::PhysicalDevice device;
-  device.id.backend = nexa::compute::BackendKind::cpu;
+cubulate::compute::PhysicalDevice make_device() {
+  cubulate::compute::PhysicalDevice device;
+  device.id.backend = cubulate::compute::BackendKind::cpu;
   device.id.ordinal = 0;
   device.id.uuid = "cpu-test";
   device.id.architecture = "x86_64";
@@ -26,8 +26,8 @@ nexa::compute::PhysicalDevice make_device() {
   return device;
 }
 
-nexa::model::ModelSpec make_model() {
-  nexa::model::ModelSpec model;
+cubulate::model::ModelSpec make_model() {
+  cubulate::model::ModelSpec model;
   model.architecture = "contract";
   model.family = "contract";
   model.revision = "v1";
@@ -38,37 +38,37 @@ nexa::model::ModelSpec make_model() {
   model.key_value_head_count = 1;
   model.head_dim = 16;
   model.context_length = 4096;
-  nexa::model::BlockSpec block;
+  cubulate::model::BlockSpec block;
   block.index = 0;
-  block.kind = nexa::model::BlockKind::Standard;
-  block.nodes.push_back({nexa::model::NodeKind::Norm, "norm", {}, {}, {}, false});
-  block.nodes.push_back({nexa::model::NodeKind::Linear, "linear", {}, {}, {}, false});
+  block.kind = cubulate::model::BlockKind::Standard;
+  block.nodes.push_back({cubulate::model::NodeKind::Norm, "norm", {}, {}, {}, false});
+  block.nodes.push_back({cubulate::model::NodeKind::Linear, "linear", {}, {}, {}, false});
   model.blocks.push_back(std::move(block));
   return model;
 }
 
-nexa::compute::OpContract kernel(std::string name, std::string operation, std::uint32_t priority) {
-  nexa::compute::OpContract contract;
+cubulate::compute::OpContract kernel(std::string name, std::string operation, std::uint32_t priority) {
+  cubulate::compute::OpContract contract;
   contract.name = std::move(name);
   contract.operation = std::move(operation);
   contract.priority = priority;
   contract.abi = "test-abi-v1";
-  contract.capability.backend = nexa::compute::BackendKind::cpu;
+  contract.capability.backend = cubulate::compute::BackendKind::cpu;
   contract.estimated_cost = 1.0;
   return contract;
 }
 
 void test_quantization_lowering_is_part_of_plan_identity(
-    const nexa::model::ModelSpec& base_model, const nexa::compute::PhysicalDevice& device,
-    const nexa::compute::KernelRegistry& kernels) {
+    const cubulate::model::ModelSpec& base_model, const cubulate::compute::PhysicalDevice& device,
+    const cubulate::compute::KernelRegistry& kernels) {
   auto model = base_model;
-  model.quantization = nexa::model::QuantSpec{};
+  model.quantization = cubulate::model::QuantSpec{};
   model.quantization->scheme = "w8a8";
   model.quantization->weight_bits = 8;
   model.quantization->activation_bits = 8;
   model.quantization->kv_cache_bits = 8;
 
-  const auto plan = nexa::runtime::compile_execution_plan(model, device, kernels);
+  const auto plan = cubulate::runtime::compile_execution_plan(model, device, kernels);
   expect(plan.quantization_lowering_supported,
          "explicit W8A8 quantization should lower in the compiler");
   expect(plan.execution_quantization_identity.find("ExecW8A8") != std::string::npos,
@@ -78,7 +78,7 @@ void test_quantization_lowering_is_part_of_plan_identity(
 
   model.quantization->scheme = "source-native";
   const auto compatibility_plan =
-      nexa::runtime::compile_execution_plan(model, device, kernels);
+      cubulate::runtime::compile_execution_plan(model, device, kernels);
   expect(!compatibility_plan.quantization_lowering_supported,
          "source-native quantization must remain unresolved at the execution boundary");
   expect(!compatibility_plan.fully_resolved(),
@@ -86,11 +86,11 @@ void test_quantization_lowering_is_part_of_plan_identity(
   expect(!compatibility_plan.quantization_diagnostic.empty(),
          "unsupported quantization must carry a diagnostic");
 
-  auto strict_options = nexa::runtime::ExecutionCompilerOptions{};
+  auto strict_options = cubulate::runtime::ExecutionCompilerOptions{};
   strict_options.require_supported_quantization = true;
   bool rejected = false;
   try {
-    (void)nexa::runtime::compile_execution_plan(model, device, kernels, strict_options);
+    (void)cubulate::runtime::compile_execution_plan(model, device, kernels, strict_options);
   } catch (const std::invalid_argument&) {
     rejected = true;
   }
@@ -102,11 +102,11 @@ void test_quantization_lowering_is_part_of_plan_identity(
 int main() {
   auto model = make_model();
   auto device = make_device();
-  nexa::compute::KernelRegistry kernels;
+  cubulate::compute::KernelRegistry kernels;
   kernels.register_kernel(kernel("cpu.norm", "norm", 1));
   kernels.register_kernel(kernel("cpu.linear", "linear", 1));
 
-  const auto plan = nexa::runtime::compile_execution_plan(model, device, kernels);
+  const auto plan = cubulate::runtime::compile_execution_plan(model, device, kernels);
   expect(plan.fully_resolved(), "all semantic nodes should resolve");
   expect(plan.nodes.size() == 2, "compiled node count is incorrect");
   expect(plan.execution_contract_hash != 0,
@@ -115,7 +115,7 @@ int main() {
   expect(plan.debug_json().find("cpu.linear") != std::string::npos,
          "compiled plan diagnostics should expose selected kernel");
 
-  nexa::runtime::ExecutionPlacement placement;
+  cubulate::runtime::ExecutionPlacement placement;
   placement.backend = "cpu";
   placement.device_profile = "x86_64";
   placement.device_index = 0;
@@ -138,36 +138,36 @@ int main() {
   expect(stale_identity_rejected,
          "dispatch identity accepted a placement for another device profile");
 
-  nexa::compute::KernelRegistry missing;
-  auto options = nexa::runtime::ExecutionCompilerOptions{};
+  cubulate::compute::KernelRegistry missing;
+  auto options = cubulate::runtime::ExecutionCompilerOptions{};
   options.allow_unresolved_nodes = true;
-  const auto unresolved = nexa::runtime::compile_execution_plan(model, device, missing, options);
+  const auto unresolved = cubulate::runtime::compile_execution_plan(model, device, missing, options);
   expect(!unresolved.fully_resolved(), "missing kernel must remain observable");
   expect(!unresolved.diagnostics.empty(), "unresolved kernel must carry diagnostics");
 
   bool rejected = false;
   try {
-    (void)nexa::runtime::compile_execution_plan(model, device, missing);
+    (void)cubulate::runtime::compile_execution_plan(model, device, missing);
   } catch (const std::invalid_argument&) {
     rejected = true;
   }
   expect(rejected, "unresolved kernels must fail closed by default");
 
-  auto int8_kv_options = nexa::runtime::ExecutionCompilerOptions{};
+  auto int8_kv_options = cubulate::runtime::ExecutionCompilerOptions{};
   int8_kv_options.execution_contract_options.kv_cache_options.bytes_per_element = 1;
   const auto int8_kv_plan =
-      nexa::runtime::compile_execution_plan(model, device, kernels, int8_kv_options);
+      cubulate::runtime::compile_execution_plan(model, device, kernels, int8_kv_options);
   expect(int8_kv_plan.execution_contract_hash != plan.execution_contract_hash,
          "changing KV policy must change the compiled execution contract identity");
   expect(int8_kv_plan.stable_hash() != plan.stable_hash(),
          "changing KV policy must change the compiled plan identity");
   expect(int8_kv_plan.debug_json().find("execution_contract_hash") != std::string::npos,
          "compiled plan diagnostics must expose the execution contract identity");
-  nexa::runtime::ModelExecutionContractOptions contract_options;
+  cubulate::runtime::ModelExecutionContractOptions contract_options;
   contract_options.kv_cache_options.bytes_per_element = 1;
-  const auto contract = nexa::runtime::lower_model_execution_contract(model, contract_options);
+  const auto contract = cubulate::runtime::lower_model_execution_contract(model, contract_options);
   const auto reused_contract_plan =
-      nexa::runtime::compile_execution_plan(model, contract, device, kernels);
+      cubulate::runtime::compile_execution_plan(model, contract, device, kernels);
   expect(reused_contract_plan.execution_contract_hash == contract.hash(),
          "compiler must consume the loader-derived execution contract unchanged");
   expect(reused_contract_plan.execution_contract_hash == int8_kv_plan.execution_contract_hash,
@@ -176,7 +176,7 @@ int main() {
   mismatched.model_hash += 1;
   bool stale_contract_rejected = false;
   try {
-    (void)nexa::runtime::compile_execution_plan(model, mismatched, device, kernels);
+    (void)cubulate::runtime::compile_execution_plan(model, mismatched, device, kernels);
   } catch (const std::invalid_argument&) {
     stale_contract_rejected = true;
   }

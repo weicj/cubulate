@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-#include "nexa/runtime/cuda_layer_block_runner.hpp"
+#include "cubulate/runtime/cuda_layer_block_runner.hpp"
 
 namespace {
 
@@ -88,10 +88,10 @@ std::vector<std::uint8_t> float_bytes(const std::vector<float>& values) {
   return bytes;
 }
 
-nexa::runtime::LoadedCudaTensor make_tensor(const std::string& name, const std::string& type_name,
+cubulate::runtime::LoadedCudaTensor make_tensor(const std::string& name, const std::string& type_name,
                                             const std::vector<std::uint64_t>& dimensions,
                                             const std::vector<std::uint8_t>& encoded) {
-  nexa::runtime::LoadedCudaTensor tensor;
+  cubulate::runtime::LoadedCudaTensor tensor;
   tensor.plan.name = name;
   tensor.plan.type_name = type_name;
   tensor.plan.dimensions = dimensions;
@@ -100,14 +100,14 @@ nexa::runtime::LoadedCudaTensor make_tensor(const std::string& name, const std::
   tensor.plan.logical_size = encoded.size();
   tensor.plan.gpu_resident = true;
   tensor.stats.uploaded_bytes = encoded.size();
-  tensor.buffer = std::make_unique<nexa::cuda::DeviceBuffer>(encoded.size(), 0);
+  tensor.buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(encoded.size(), 0);
   tensor.buffer->copy_from_host(encoded.data(), encoded.size());
   return tensor;
 }
 
-nexa::runtime::LoadedCudaTensor make_f32_tensor(const std::string& name,
+cubulate::runtime::LoadedCudaTensor make_f32_tensor(const std::string& name,
                                                 const std::vector<float>& values) {
-  nexa::runtime::LoadedCudaTensor tensor;
+  cubulate::runtime::LoadedCudaTensor tensor;
   tensor.plan.name = name;
   tensor.plan.type_name = "F32";
   tensor.plan.dimensions = {static_cast<std::uint64_t>(values.size())};
@@ -116,15 +116,15 @@ nexa::runtime::LoadedCudaTensor make_f32_tensor(const std::string& name,
   tensor.plan.logical_size = tensor.plan.planned_size;
   tensor.plan.gpu_resident = true;
   tensor.stats.uploaded_bytes = tensor.plan.planned_size;
-  tensor.buffer = std::make_unique<nexa::cuda::DeviceBuffer>(tensor.plan.planned_size, 0);
+  tensor.buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(tensor.plan.planned_size, 0);
   tensor.buffer->copy_from_host(values.data(), tensor.plan.planned_size);
   return tensor;
 }
 
-void add_binding(nexa::runtime::LoadedCudaModel& model, std::size_t loaded_index,
+void add_binding(cubulate::runtime::LoadedCudaModel& model, std::size_t loaded_index,
                  std::size_t catalog_index, std::uint64_t layer_index, const std::string& role) {
   const auto& tensor = model.loaded_tensors.at(loaded_index);
-  nexa::runtime::WeightBindingEntry binding;
+  cubulate::runtime::WeightBindingEntry binding;
   binding.catalog_index = catalog_index;
   binding.name = tensor.plan.name;
   binding.type_name = tensor.plan.type_name;
@@ -144,9 +144,9 @@ void add_binding(nexa::runtime::LoadedCudaModel& model, std::size_t loaded_index
   ++model.weight_bindings.bound_weight_count;
 }
 
-nexa::runtime::LoadedCudaModel make_loaded_model(bool include_ffn_norm = true,
+cubulate::runtime::LoadedCudaModel make_loaded_model(bool include_ffn_norm = true,
                                                  bool include_post_attention_norm = false) {
-  nexa::runtime::LoadedCudaModel model;
+  cubulate::runtime::LoadedCudaModel model;
   model.options.device_index = 0;
   std::vector<float> ffn_norm(64);
   std::vector<float> post_attention_norm(64);
@@ -192,12 +192,12 @@ nexa::runtime::LoadedCudaModel make_loaded_model(bool include_ffn_norm = true,
   return model;
 }
 
-nexa::cuda::DeviceBuffer make_residual(std::size_t hidden_size) {
+cubulate::cuda::DeviceBuffer make_residual(std::size_t hidden_size) {
   std::vector<float> input(hidden_size);
   for (std::size_t i = 0; i < input.size(); ++i) {
     input[i] = static_cast<float>((i % 17) + 1) / 17.0F;
   }
-  nexa::cuda::DeviceBuffer buffer(input.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer buffer(input.size() * sizeof(float), 0);
   buffer.copy_from_host(input.data(), input.size() * sizeof(float));
   return buffer;
 }
@@ -207,15 +207,15 @@ void test_runner_caches_ffn_block_executor() {
   // Exercise the adapter-backed plan path used by production model loads.
   // Synthetic fixtures retain the same binding table, but provide an immutable
   // ModelSpec so the executor must consume the ModelSpec overload.
-  model.model_spec = nexa::model::ModelSpec{};
+  model.model_spec = cubulate::model::ModelSpec{};
   model.model_spec->architecture = "synthetic";
   model.model_spec->layer_count = 1;
   model.model_spec->blocks.resize(1);
   auto residual = make_residual(64);
-  nexa::cuda::DeviceBuffer output(64 * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer output(64 * sizeof(float), 0);
 
-  nexa::runtime::CudaLayerBlockRunner runner(model);
-  nexa::runtime::CudaLayerFfnBlockOptions options;
+  cubulate::runtime::CudaLayerBlockRunner runner(model);
+  cubulate::runtime::CudaLayerFfnBlockOptions options;
   options.layer_index = 0;
 
   auto& first_executor = runner.ffn_block_executor(options);
@@ -246,8 +246,8 @@ void test_runner_caches_shortconv_executor() {
   auto model = make_loaded_model();
   auto hidden = make_residual(64);
 
-  nexa::runtime::CudaLayerBlockRunner runner(model);
-  nexa::runtime::CudaLayerShortconvOptions options;
+  cubulate::runtime::CudaLayerBlockRunner runner(model);
+  cubulate::runtime::CudaLayerShortconvOptions options;
   options.layer_index = 0;
 
   auto& first_executor = runner.shortconv_executor(options);
@@ -287,10 +287,10 @@ void test_runner_caches_shortconv_executor() {
 void test_runner_normalizes_post_attention_norm_fallback() {
   auto model = make_loaded_model(false, true);
   auto residual = make_residual(64);
-  nexa::cuda::DeviceBuffer output(64 * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer output(64 * sizeof(float), 0);
 
-  nexa::runtime::CudaLayerBlockRunner runner(model);
-  nexa::runtime::CudaLayerFfnBlockOptions options;
+  cubulate::runtime::CudaLayerBlockRunner runner(model);
+  cubulate::runtime::CudaLayerFfnBlockOptions options;
   options.layer_index = 0;
 
   auto& first_executor = runner.ffn_block_executor(options);

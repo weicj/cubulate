@@ -1,17 +1,17 @@
 #include <iostream>
 #include <stdexcept>
 
-#include "nexa/cuda/device.hpp"
+#include "cubulate/cuda/device.hpp"
 
 int main() {
   try {
-    const auto runtime = nexa::cuda::query_runtime();
+    const auto runtime = cubulate::cuda::query_runtime();
     if (runtime.device_count <= 0) {
       std::cerr << "no CUDA devices found\n";
       return 1;
     }
 
-    const auto result = nexa::cuda::run_smoke_test(0, 1 << 20);
+    const auto result = cubulate::cuda::run_smoke_test(0, 1 << 20);
     if (!result.passed) {
       std::cerr << "CUDA smoke test produced incorrect output\n";
       return 1;

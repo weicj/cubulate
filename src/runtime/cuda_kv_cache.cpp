@@ -1,4 +1,4 @@
-#include "nexa/runtime/cuda_kv_cache.hpp"
+#include "cubulate/runtime/cuda_kv_cache.hpp"
 
 #include <cuda_runtime.h>
 
@@ -9,11 +9,11 @@
 #include <string>
 #include <utility>
 
-#include "nexa/cuda/attention.hpp"
-#include "nexa/cuda/timing.hpp"
-#include "nexa/gguf/reader.hpp"
+#include "cubulate/cuda/attention.hpp"
+#include "cubulate/cuda/timing.hpp"
+#include "cubulate/gguf/reader.hpp"
 
-namespace nexa::runtime {
+namespace cubulate::runtime {
 namespace {
 
 std::size_t checked_size(std::uint64_t value, const std::string& context) {
@@ -61,8 +61,8 @@ class DeviceGuard {
   bool switched_{};
 };
 
-double copy_device_to_device_timed(const nexa::cuda::DeviceBuffer& source,
-                                   nexa::cuda::DeviceBuffer& destination,
+double copy_device_to_device_timed(const cubulate::cuda::DeviceBuffer& source,
+                                   cubulate::cuda::DeviceBuffer& destination,
                                    std::uint64_t destination_offset_bytes, std::uint64_t bytes,
                                    const char* context) {
   const auto copy_bytes = checked_size(bytes, std::string(context) + " bytes");
@@ -81,7 +81,7 @@ double copy_device_to_device_timed(const nexa::cuda::DeviceBuffer& source,
   }
 
   DeviceGuard guard(source.device_index());
-  const bool collect_timing = nexa::cuda::kernel_timing_enabled();
+  const bool collect_timing = cubulate::cuda::kernel_timing_enabled();
   cudaEvent_t start_event{};
   cudaEvent_t stop_event{};
   if (collect_timing) {
@@ -120,7 +120,7 @@ AllocatedCudaKvCache allocate_cuda_kv_cache(const CudaKvCacheOptions& options) {
     throw std::runtime_error("CUDA KV cache allocation requires a non-empty model path");
   }
 
-  nexa::gguf::Reader reader;
+  cubulate::gguf::Reader reader;
   const auto info = reader.read(options.model_path);
   return allocate_cuda_kv_cache(options, build_kv_cache_plan(info, options.plan_options));
 }
@@ -141,29 +141,29 @@ AllocatedCudaKvCache allocate_cuda_kv_cache(const CudaKvCacheOptions& options,
     CudaKvCacheLayer layer;
     layer.plan = layer_plan;
     if (layer_plan.key_bytes > 0) {
-      layer.key_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(
+      layer.key_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(
           checked_size(layer_plan.key_bytes, "CUDA KV cache key buffer"), options.device_index);
     }
     if (layer_plan.value_bytes > 0) {
-      layer.value_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(
+      layer.value_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(
           checked_size(layer_plan.value_bytes, "CUDA KV cache value buffer"), options.device_index);
     }
     if (layer_plan.key_scale_bytes > 0) {
-      layer.key_scale_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(
+      layer.key_scale_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(
           checked_size(layer_plan.key_scale_bytes, "CUDA KV cache key scale buffer"),
           options.device_index);
     }
     if (layer_plan.value_scale_bytes > 0) {
-      layer.value_scale_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(
+      layer.value_scale_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(
           checked_size(layer_plan.value_scale_bytes, "CUDA KV cache value scale buffer"),
           options.device_index);
     }
     if (layer_plan.key_bytes > 0 && cache.plan.bytes_per_element == sizeof(std::int8_t)) {
       const auto query_elements = checked_multiply(cache.plan.head_count, layer_plan.head_dim,
                                                    "CUDA INT8 KV cache query workspace elements");
-      layer.query_quant_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(
+      layer.query_quant_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(
           checked_size(query_elements, "CUDA INT8 KV cache query workspace"), options.device_index);
-      layer.query_scale_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(
+      layer.query_scale_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(
           checked_size(checked_multiply(cache.plan.head_count, sizeof(float),
                                         "CUDA INT8 KV cache query scale workspace"),
                        "CUDA INT8 KV cache query scale workspace"),
@@ -186,8 +186,8 @@ AllocatedCudaKvCache allocate_cuda_kv_cache(const CudaKvCacheOptions& options,
 
 CudaKvCacheWriteResult write_cuda_kv_cache_token(AllocatedCudaKvCache& cache,
                                                  const CudaKvCacheWriteOptions& options,
-                                                 const nexa::cuda::DeviceBuffer& key,
-                                                 const nexa::cuda::DeviceBuffer& value) {
+                                                 const cubulate::cuda::DeviceBuffer& key,
+                                                 const cubulate::cuda::DeviceBuffer& value) {
   if (!cache.plan.plan_ready || cache.layers.empty()) {
     throw std::runtime_error("CUDA KV cache write requires an allocated KV cache");
   }
@@ -267,7 +267,7 @@ CudaKvCacheWriteResult write_cuda_kv_cache_token(AllocatedCudaKvCache& cache,
         throw std::runtime_error("CUDA INT8 KV cache scale write offset exceeds layer cache");
       }
 
-      const auto quant = nexa::cuda::write_f32_to_int8_kv_cache_batched_device_into(
+      const auto quant = cubulate::cuda::write_f32_to_int8_kv_cache_batched_device_into(
           key, value, *layer.key_buffer, *layer.value_buffer, *layer.key_scale_buffer,
           *layer.value_scale_buffer, options.token_index, 1, layer.plan.kv_head_count,
           layer.plan.head_dim, cache.plan.context_length, layer.plan.int8_key_scale_group_size);
@@ -280,15 +280,15 @@ CudaKvCacheWriteResult write_cuda_kv_cache_token(AllocatedCudaKvCache& cache,
       return result;
     }
     result.key_copy_ms =
-        nexa::cuda::convert_f32_to_f16_device_into(key, *layer.key_buffer, elements,
+        cubulate::cuda::convert_f32_to_f16_device_into(key, *layer.key_buffer, elements,
                                                    checked_size(offset, "CUDA KV key offset"))
             .kernel_elapsed_ms;
     result.value_copy_ms =
-        nexa::cuda::convert_f32_to_f16_device_into(value, *layer.value_buffer, elements,
+        cubulate::cuda::convert_f32_to_f16_device_into(value, *layer.value_buffer, elements,
                                                    checked_size(offset, "CUDA KV value offset"))
             .kernel_elapsed_ms;
   }
   return result;
 }
 
-}  // namespace nexa::runtime
+}  // namespace cubulate::runtime

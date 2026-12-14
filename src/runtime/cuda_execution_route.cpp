@@ -1,6 +1,6 @@
-#include "nexa/runtime/cuda_execution_route.hpp"
+#include "cubulate/runtime/cuda_execution_route.hpp"
 
-#include "nexa/runtime/execution_plan.hpp"
+#include "cubulate/runtime/execution_plan.hpp"
 
 #include <cstddef>
 #include <iomanip>
@@ -9,7 +9,7 @@
 #include <utility>
 #include <string_view>
 
-namespace nexa::runtime {
+namespace cubulate::runtime {
 namespace {
 
 constexpr const char* kInt8KvOperation = "attention.int8_kv";
@@ -172,4 +172,4 @@ CudaExecutionRoute discover_cuda_execution_route(int device_index) {
   return route;
 }
 
-}  // namespace nexa::runtime
+}  // namespace cubulate::runtime

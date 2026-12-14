@@ -548,7 +548,7 @@ if(CUBULATE_BUILD_TESTS)
     NAME cubulate_cli_version_contract
     COMMAND python3 "${PROJECT_SOURCE_DIR}/tests/version_contract_smoke.py"
             "$<TARGET_FILE:cubulate>" "${PROJECT_SOURCE_DIR}/CMakeLists.txt"
-            "${PROJECT_SOURCE_DIR}/include/nexa/version.hpp")
+            "${PROJECT_SOURCE_DIR}/include/cubulate/version.hpp")
   add_test(
     NAME cubulate_cli_inspect_json
     COMMAND /bin/sh -c "$<TARGET_FILE:cubulate_write_fixture> '${CUBULATE_CLI_FIXTURE}' && $<TARGET_FILE:cubulate> inspect '${CUBULATE_CLI_FIXTURE}' --json --metadata-limit 4 --tensor-limit 2")

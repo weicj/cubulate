@@ -1,4 +1,4 @@
-#include "nexa/runtime/request_scheduler.hpp"
+#include "cubulate/runtime/request_scheduler.hpp"
 
 #include <iostream>
 #include <stdexcept>
@@ -6,19 +6,19 @@
 
 namespace {
 
-using nexa::runtime::KvCacheFormat;
-using nexa::runtime::ExecutionBatchResult;
-using nexa::runtime::ExecutionSequenceResult;
-using nexa::runtime::ExecutionSequenceStatus;
-using nexa::runtime::RequestExecutionOptions;
-using nexa::runtime::RequestScheduler;
-using nexa::runtime::RequestState;
-using nexa::runtime::RequestTransition;
-using nexa::runtime::SchedulerAdmissionStatus;
-using nexa::runtime::SchedulerBatchOptions;
-using nexa::runtime::SchedulerBatchExecutionOptions;
-using nexa::runtime::SchedulerBatchWorkPolicy;
-using nexa::runtime::SchedulerOptions;
+using cubulate::runtime::KvCacheFormat;
+using cubulate::runtime::ExecutionBatchResult;
+using cubulate::runtime::ExecutionSequenceResult;
+using cubulate::runtime::ExecutionSequenceStatus;
+using cubulate::runtime::RequestExecutionOptions;
+using cubulate::runtime::RequestScheduler;
+using cubulate::runtime::RequestState;
+using cubulate::runtime::RequestTransition;
+using cubulate::runtime::SchedulerAdmissionStatus;
+using cubulate::runtime::SchedulerBatchOptions;
+using cubulate::runtime::SchedulerBatchExecutionOptions;
+using cubulate::runtime::SchedulerBatchWorkPolicy;
+using cubulate::runtime::SchedulerOptions;
 
 void expect(bool condition, const char* message) {
   if (!condition) {
@@ -54,14 +54,14 @@ RequestExecutionOptions make_dispatch_options() {
   options.placement.backend = "cuda";
   options.placement.device_profile = "sm86";
   options.placement.device_index = 0;
-  options.placement.residency_mode = nexa::runtime::ResidencyMode::kDevicePreferred;
+  options.placement.residency_mode = cubulate::runtime::ResidencyMode::kDevicePreferred;
   options.selected_kernel_abi = "test-v1";
   options.route = "cuda_eager";
   return options;
 }
 
 ExecutionBatchResult make_committed_result(
-    const nexa::runtime::ExecutionBatchDispatch& dispatch) {
+    const cubulate::runtime::ExecutionBatchDispatch& dispatch) {
   ExecutionBatchResult result;
   result.dispatch_id = dispatch.dispatch_id;
   result.dispatch_hash = dispatch.hash();
@@ -117,7 +117,7 @@ void test_admission_and_direct_dispatch() {
   scheduler.schedule_tokens("request-a", {11}, {1});
   scheduler.commit_scheduled_tokens("request-a");
   scheduler.finish("request-a", "eos");
-  expect(scheduler.request("request-a").lifecycle == nexa::runtime::RequestLifecycle::kFinished,
+  expect(scheduler.request("request-a").lifecycle == cubulate::runtime::RequestLifecycle::kFinished,
          "scheduler did not finish request");
   scheduler.remove_terminal("request-a");
   expect(!scheduler.contains("request-a"), "terminal request was not removed");
@@ -189,11 +189,11 @@ void test_batch_selection_is_deterministic_and_budgeted() {
   batch_options.graph_key.device_profile = "sm86";
   batch_options.graph_key.kernel_abi = "batch-v1";
   batch_options.graph_key.quant_profile = "w8a8";
-  batch_options.residency_mode = nexa::runtime::ResidencyMode::kDevicePreferred;
+  batch_options.residency_mode = cubulate::runtime::ResidencyMode::kDevicePreferred;
   const auto batch = scheduler.build_execution_batch_plan(batch_options);
   expect(batch.request_count() == 2, "batch selector did not include both active requests");
   expect(batch.total_token_count() == 4, "batch selector token budget is incorrect");
-  expect(batch.work_kind == nexa::runtime::BatchWorkKind::kMixed,
+  expect(batch.work_kind == cubulate::runtime::BatchWorkKind::kMixed,
          "batch selector did not derive mixed work");
   expect(batch.graph_key.request_count == 2 && batch.graph_key.token_count == 4,
          "batch graph key was not derived from selected sequences");
@@ -208,7 +208,7 @@ void test_batch_selection_is_deterministic_and_budgeted() {
   dispatch_options.placement.device_profile = "sm86";
   dispatch_options.placement.device_index = 0;
   dispatch_options.placement.residency_mode =
-      nexa::runtime::ResidencyMode::kDevicePreferred;
+      cubulate::runtime::ResidencyMode::kDevicePreferred;
   dispatch_options.selected_kernel_abi = "batch-v1";
   dispatch_options.route = "cuda_graph";
   dispatch_options.graph_required = true;

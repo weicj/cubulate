@@ -1,4 +1,4 @@
-#include "nexa/runtime/cuda_execution_route.hpp"
+#include "cubulate/runtime/cuda_execution_route.hpp"
 
 #include <cuda_runtime.h>
 
@@ -29,14 +29,14 @@ int main() {
       throw std::runtime_error(std::string("cudaGetDeviceCount failed: ") +
                                cudaGetErrorString(device_status));
     }
-    const auto devices = nexa::compute::discover_cuda_devices();
+    const auto devices = cubulate::compute::discover_cuda_devices();
     if (devices.empty()) {
       std::cout << "CUDA execution route test skipped: no CUDA devices\n";
       return 0;
     }
 
     for (std::size_t index = 0; index < devices.size(); ++index) {
-      const auto route = nexa::runtime::discover_cuda_execution_route(static_cast<int>(index));
+      const auto route = cubulate::runtime::discover_cuda_execution_route(static_cast<int>(index));
       expect(route.valid(), "CUDA execution route is invalid");
       expect(!route.selected_int8_kv_kernel().empty(), "INT8-KV route was not selected");
       expect(!route.selected_graph_kernel().empty(), "graph route was not selected");

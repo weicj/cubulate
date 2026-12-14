@@ -1,4 +1,4 @@
-#include "nexa/runtime/cuda_session_native_launcher.hpp"
+#include "cubulate/runtime/cuda_session_native_launcher.hpp"
 
 #include <exception>
 #include <limits>
@@ -6,7 +6,7 @@
 #include <string>
 #include <utility>
 
-namespace nexa::runtime {
+namespace cubulate::runtime {
 namespace {
 
 void require(bool condition, const char* message) {
@@ -409,4 +409,4 @@ void CudaSessionNativeBatchLauncher::commit(const ExecutionBatchDispatch& dispat
   pending_transactions_.erase(pending);
 }
 
-}  // namespace nexa::runtime
+}  // namespace cubulate::runtime

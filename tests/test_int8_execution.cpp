@@ -8,8 +8,8 @@
 #include <string>
 #include <vector>
 
-#include "nexa/runtime/int8_execution.hpp"
-#include "nexa/runtime/cuda_w6_precision_policy.hpp"
+#include "cubulate/runtime/int8_execution.hpp"
+#include "cubulate/runtime/cuda_w6_precision_policy.hpp"
 
 namespace {
 
@@ -41,9 +41,9 @@ void test_rowwise_w8a8_matvec_tracks_f32_reference() {
   };
   const std::vector<float> input = {0.25F, -0.5F, 0.75F, -1.25F};
 
-  const auto packed = nexa::runtime::repack_weights_to_int8_rowwise(weights, rows, cols);
-  const auto activation = nexa::runtime::quantize_activation_to_int8(input);
-  const auto result = nexa::runtime::matvec_int8_rowwise(packed, activation, rows);
+  const auto packed = cubulate::runtime::repack_weights_to_int8_rowwise(weights, rows, cols);
+  const auto activation = cubulate::runtime::quantize_activation_to_int8(input);
+  const auto result = cubulate::runtime::matvec_int8_rowwise(packed, activation, rows);
   const auto expected = matvec_reference(weights, rows, cols, input);
 
   expect(packed.format == "ExecW8A8RowwiseSymmetric", "unexpected packed format");
@@ -65,7 +65,7 @@ void test_rowwise_w8a8_matvec_tracks_f32_reference() {
 
 void test_zero_activation_quantizes_cleanly() {
   const std::vector<float> input = {0.0F, 0.0F, 0.0F};
-  const auto activation = nexa::runtime::quantize_activation_to_int8(input);
+  const auto activation = cubulate::runtime::quantize_activation_to_int8(input);
   expect(activation.scale == 1.0F, "zero activation should use unit scale");
   for (const auto value : activation.values) {
     expect(value == 0, "zero activation should quantize to zero");
@@ -80,15 +80,15 @@ void test_rowwise_w4a8_matvec_and_row_extract() {
   };
   const std::vector<float> input = {0.25F, -0.5F, 0.75F, -1.25F};
 
-  const auto w8 = nexa::runtime::repack_weights_to_int8_rowwise(weights, rows, cols);
-  const auto w4 = nexa::runtime::repack_int8_rowwise_weights_to_int4(w8);
-  const auto activation = nexa::runtime::quantize_activation_to_int8(input);
-  const auto result = nexa::runtime::matvec_int8_rowwise(w4, activation, rows);
+  const auto w8 = cubulate::runtime::repack_weights_to_int8_rowwise(weights, rows, cols);
+  const auto w4 = cubulate::runtime::repack_int8_rowwise_weights_to_int4(w8);
+  const auto activation = cubulate::runtime::quantize_activation_to_int8(input);
+  const auto result = cubulate::runtime::matvec_int8_rowwise(w4, activation, rows);
 
   expect(w4.format == "ExecW4A8RowwiseSymmetric", "unexpected INT4 packed format");
   expect(w4.values.size() == 4, "unexpected INT4 packed value count");
   for (std::size_t row = 0; row < static_cast<std::size_t>(rows); ++row) {
-    const auto extracted = nexa::runtime::extract_row_from_int8_rowwise(w4, row);
+    const auto extracted = cubulate::runtime::extract_row_from_int8_rowwise(w4, row);
     float expected = 0.0F;
     for (std::size_t col = 0; col < extracted.size(); ++col) {
       expected += extracted[col] * static_cast<float>(activation.values[col]) * activation.scale;
@@ -99,23 +99,23 @@ void test_rowwise_w4a8_matvec_and_row_extract() {
 }
 
 void test_w6_precision_policy_manifest() {
-  const auto default_policy = nexa::runtime::default_cuda_w6_precision_policy();
-  nexa::runtime::validate_cuda_w6_precision_policy(default_policy, "default W6 policy");
-  expect(nexa::runtime::cuda_w6_precision_policy_is_builtin(default_policy),
+  const auto default_policy = cubulate::runtime::default_cuda_w6_precision_policy();
+  cubulate::runtime::validate_cuda_w6_precision_policy(default_policy, "default W6 policy");
+  expect(cubulate::runtime::cuda_w6_precision_policy_is_builtin(default_policy),
          "default W6 policy should be builtin");
-  expect(std::string(nexa::runtime::cuda_w6_precision_policy_profile_name(default_policy)) ==
+  expect(std::string(cubulate::runtime::cuda_w6_precision_policy_profile_name(default_policy)) ==
              "balanced-w6",
          "unexpected default W6 profile name");
-  expect(nexa::runtime::resolve_cuda_w6_precision_policy_weight_bits(
+  expect(cubulate::runtime::resolve_cuda_w6_precision_policy_weight_bits(
              default_policy, "blk.3.ffn_gate.weight") == 4,
          "default W6 gate should use W4");
-  expect(nexa::runtime::resolve_cuda_w6_precision_policy_weight_bits(
+  expect(cubulate::runtime::resolve_cuda_w6_precision_policy_weight_bits(
              default_policy, "blk.3.ffn_up.weight") == 4,
          "default W6 up should use W4");
-  expect(nexa::runtime::resolve_cuda_w6_precision_policy_weight_bits(
+  expect(cubulate::runtime::resolve_cuda_w6_precision_policy_weight_bits(
              default_policy, "blk.3.ffn_down.weight") == 8,
          "default W6 down should use W8");
-  expect(nexa::runtime::resolve_cuda_w6_precision_policy_weight_bits(
+  expect(cubulate::runtime::resolve_cuda_w6_precision_policy_weight_bits(
              default_policy, "blk.3.attn_q.weight") == 8,
          "default W6 attention should use W8");
 
@@ -134,17 +134,17 @@ void test_w6_precision_policy_manifest() {
   }
 
   try {
-    const auto manifest_policy = nexa::runtime::load_cuda_w6_precision_policy(manifest_path);
-    expect(!nexa::runtime::cuda_w6_precision_policy_is_builtin(manifest_policy),
+    const auto manifest_policy = cubulate::runtime::load_cuda_w6_precision_policy(manifest_path);
+    expect(!cubulate::runtime::cuda_w6_precision_policy_is_builtin(manifest_policy),
            "manifest W6 policy should not be builtin");
     expect(manifest_policy.name == "all-ffn-w4", "manifest policy name was not preserved");
-    expect(std::string(nexa::runtime::cuda_w6_precision_policy_profile_name(manifest_policy)) ==
+    expect(std::string(cubulate::runtime::cuda_w6_precision_policy_profile_name(manifest_policy)) ==
                "manifest-w6",
            "unexpected manifest W6 profile name");
-    expect(nexa::runtime::resolve_cuda_w6_precision_policy_weight_bits(
+    expect(cubulate::runtime::resolve_cuda_w6_precision_policy_weight_bits(
                manifest_policy, "blk.3.ffn_down.weight") == 4,
            "manifest W6 down should use W4");
-    expect(nexa::runtime::resolve_cuda_w6_precision_policy_weight_bits(
+    expect(cubulate::runtime::resolve_cuda_w6_precision_policy_weight_bits(
                manifest_policy, "blk.3.attn_output.weight") == 8,
            "manifest W6 must retain W8 outside the FFN policy scope");
 
@@ -157,7 +157,7 @@ void test_w6_precision_policy_manifest() {
       output << "ffn_down_bits 2\n";
     }
     try {
-      (void)nexa::runtime::load_cuda_w6_precision_policy(manifest_path);
+      (void)cubulate::runtime::load_cuda_w6_precision_policy(manifest_path);
     } catch (const std::runtime_error&) {
       invalid_rejected = true;
     }

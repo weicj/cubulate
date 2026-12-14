@@ -8,8 +8,8 @@
 #include <string>
 #include <vector>
 
-#include "nexa/gguf/quantization.hpp"
-#include "nexa/runtime/cuda_layer_attention_block.hpp"
+#include "cubulate/gguf/quantization.hpp"
+#include "cubulate/runtime/cuda_layer_attention_block.hpp"
 
 namespace {
 
@@ -100,7 +100,7 @@ std::vector<std::uint8_t> encode_fp16_values(const std::vector<float>& values) {
   return bytes;
 }
 
-std::vector<float> read_cache_floats(const nexa::cuda::DeviceBuffer& buffer, std::size_t count,
+std::vector<float> read_cache_floats(const cubulate::cuda::DeviceBuffer& buffer, std::size_t count,
                                      std::uint64_t bytes_per_element) {
   if (bytes_per_element == sizeof(float)) {
     std::vector<float> values(count);
@@ -142,11 +142,11 @@ std::vector<std::uint8_t> q5_k_sample_block() {
   return bytes;
 }
 
-nexa::runtime::LoadedCudaTensor make_tensor(const std::string& name,
+cubulate::runtime::LoadedCudaTensor make_tensor(const std::string& name,
                                             const std::string& type_name,
                                             const std::vector<std::uint64_t>& dimensions,
                                             const std::vector<std::uint8_t>& encoded) {
-  nexa::runtime::LoadedCudaTensor tensor;
+  cubulate::runtime::LoadedCudaTensor tensor;
   tensor.plan.name = name;
   tensor.plan.type_name = type_name;
   tensor.plan.dimensions = dimensions;
@@ -155,22 +155,22 @@ nexa::runtime::LoadedCudaTensor make_tensor(const std::string& name,
   tensor.plan.logical_size = encoded.size();
   tensor.plan.gpu_resident = true;
   tensor.stats.uploaded_bytes = encoded.size();
-  tensor.buffer = std::make_unique<nexa::cuda::DeviceBuffer>(encoded.size(), 0);
+  tensor.buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(encoded.size(), 0);
   tensor.buffer->copy_from_host(encoded.data(), encoded.size());
   return tensor;
 }
 
-nexa::runtime::LoadedCudaTensor make_f32_tensor(const std::string& name,
+cubulate::runtime::LoadedCudaTensor make_f32_tensor(const std::string& name,
                                                 const std::vector<float>& values) {
   std::vector<std::uint8_t> encoded(values.size() * sizeof(float));
   std::memcpy(encoded.data(), values.data(), encoded.size());
   return make_tensor(name, "F32", {static_cast<std::uint64_t>(values.size())}, encoded);
 }
 
-void add_binding(nexa::runtime::LoadedCudaModel& model, std::size_t loaded_index,
+void add_binding(cubulate::runtime::LoadedCudaModel& model, std::size_t loaded_index,
                  std::size_t catalog_index, std::uint64_t layer_index, const std::string& role) {
   const auto& tensor = model.loaded_tensors.at(loaded_index);
-  nexa::runtime::WeightBindingEntry binding;
+  cubulate::runtime::WeightBindingEntry binding;
   binding.catalog_index = catalog_index;
   binding.name = tensor.plan.name;
   binding.type_name = tensor.plan.type_name;
@@ -190,8 +190,8 @@ void add_binding(nexa::runtime::LoadedCudaModel& model, std::size_t loaded_index
   ++model.weight_bindings.bound_weight_count;
 }
 
-nexa::runtime::LoadedCudaModel make_loaded_model() {
-  nexa::runtime::LoadedCudaModel model;
+cubulate::runtime::LoadedCudaModel make_loaded_model() {
+  cubulate::runtime::LoadedCudaModel model;
   model.options.device_index = 0;
   model.loaded_tensors.push_back(make_f32_tensor("blk.0.attn_norm.weight",
                                                  std::vector<float>(64, 1.0F)));
@@ -211,8 +211,8 @@ nexa::runtime::LoadedCudaModel make_loaded_model() {
   return model;
 }
 
-nexa::runtime::AllocatedCudaKvCache make_cache(std::uint64_t bytes_per_element = sizeof(float)) {
-  nexa::runtime::AllocatedCudaKvCache cache;
+cubulate::runtime::AllocatedCudaKvCache make_cache(std::uint64_t bytes_per_element = sizeof(float)) {
+  cubulate::runtime::AllocatedCudaKvCache cache;
   cache.options.device_index = 0;
   cache.plan.plan_ready = true;
   cache.plan.layer_count = 1;
@@ -223,16 +223,16 @@ nexa::runtime::AllocatedCudaKvCache make_cache(std::uint64_t bytes_per_element =
   cache.plan.head_dim = 4;
   cache.plan.bytes_per_element = bytes_per_element;
 
-  nexa::runtime::CudaKvCacheLayer layer;
+  cubulate::runtime::CudaKvCacheLayer layer;
   layer.plan.layer_index = 0;
   layer.plan.kv_head_count = 2;
   layer.plan.head_dim = cache.plan.head_dim;
   layer.plan.key_bytes = 4 * layer.plan.kv_head_count * layer.plan.head_dim * bytes_per_element;
   layer.plan.value_bytes = 4 * layer.plan.kv_head_count * layer.plan.head_dim * bytes_per_element;
   layer.plan.total_bytes = layer.plan.key_bytes + layer.plan.value_bytes;
-  layer.key_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(
+  layer.key_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(
       static_cast<std::size_t>(layer.plan.key_bytes), 0);
-  layer.value_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(
+  layer.value_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(
       static_cast<std::size_t>(layer.plan.value_bytes), 0);
   std::vector<float> key_cache(4 * 8, 0.0F);
   std::vector<float> value_cache(4 * 8, 0.0F);
@@ -271,8 +271,8 @@ std::vector<float> make_hidden_values(std::size_t hidden_size) {
   return input;
 }
 
-nexa::cuda::DeviceBuffer make_hidden(const std::vector<float>& input) {
-  nexa::cuda::DeviceBuffer buffer(input.size() * sizeof(float), 0);
+cubulate::cuda::DeviceBuffer make_hidden(const std::vector<float>& input) {
+  cubulate::cuda::DeviceBuffer buffer(input.size() * sizeof(float), 0);
   buffer.copy_from_host(input.data(), input.size() * sizeof(float));
   return buffer;
 }
@@ -381,14 +381,14 @@ void test_attention_block_success() {
   auto cache = make_cache();
   const auto input = make_hidden_values(64);
   auto input_buffer = make_hidden(input);
-  nexa::cuda::DeviceBuffer output_buffer(input.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer output_buffer(input.size() * sizeof(float), 0);
 
-  nexa::runtime::CudaLayerAttentionBlockOptions options;
+  cubulate::runtime::CudaLayerAttentionBlockOptions options;
   options.layer_index = 0;
   options.token_index = 2;
   options.epsilon = 1e-5F;
   options.score_scale = 0.5F;
-  auto result = nexa::runtime::compute_cuda_layer_attention_block(model, cache, options,
+  auto result = cubulate::runtime::compute_cuda_layer_attention_block(model, cache, options,
                                                                   input_buffer, output_buffer);
 
   expect(result.device_index == 0, "unexpected attention block device");
@@ -415,8 +415,8 @@ void test_attention_block_success() {
          "unexpected attention output bytes");
   expect(result.residual.add.output_bytes == 256, "unexpected residual bytes");
 
-  nexa::cuda::DeviceBuffer* q_workspace = nullptr;
-  nexa::cuda::DeviceBuffer* attention_output_workspace = nullptr;
+  cubulate::cuda::DeviceBuffer* q_workspace = nullptr;
+  cubulate::cuda::DeviceBuffer* attention_output_workspace = nullptr;
   for (auto& buffer : result.attention.context.scores.qk.workspace.buffers) {
     if (buffer.name == "attention_q") {
       q_workspace = buffer.buffer.get();
@@ -433,7 +433,7 @@ void test_attention_block_success() {
   std::vector<float> value_cache(4 * 8);
   std::vector<float> attention_output_cuda(64);
   std::vector<float> output_cuda(64);
-  nexa::cuda::DeviceBuffer* norm_output = nullptr;
+  cubulate::cuda::DeviceBuffer* norm_output = nullptr;
   for (auto& buffer : result.norm.workspace.buffers) {
     if (buffer.name == "norm_output") {
       norm_output = buffer.buffer.get();
@@ -465,7 +465,7 @@ void test_attention_block_success() {
       cpu_values(weights_cpu, value_cache, 4, 4, 2, result.visible_context_length);
   const auto output_encoded = repeat_block(q5_k_sample_block(), 4);
   const auto output_weight =
-      nexa::gguf::dequantize_to_f32(13, output_encoded, 16 * 64, 16 * 64);
+      cubulate::gguf::dequantize_to_f32(13, output_encoded, 16 * 64, 16 * 64);
   expect(output_weight.ok, "attention block output dequant failed");
   const auto attention_output_cpu = cpu_matvec(output_weight.values, 64, 16, context_cpu);
   for (std::size_t i = 0; i < attention_output_cpu.size(); ++i) {
@@ -484,14 +484,14 @@ void test_attention_block_f16_success() {
   auto cache = make_cache(2);
   const auto input = make_hidden_values(64);
   auto input_buffer = make_hidden(input);
-  nexa::cuda::DeviceBuffer output_buffer(input.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer output_buffer(input.size() * sizeof(float), 0);
 
-  nexa::runtime::CudaLayerAttentionBlockOptions options;
+  cubulate::runtime::CudaLayerAttentionBlockOptions options;
   options.layer_index = 0;
   options.token_index = 2;
   options.epsilon = 1e-5F;
   options.score_scale = 0.5F;
-  auto result = nexa::runtime::compute_cuda_layer_attention_block(model, cache, options,
+  auto result = cubulate::runtime::compute_cuda_layer_attention_block(model, cache, options,
                                                                   input_buffer, output_buffer);
 
   expect(result.kv_write.bytes_per_element == 2, "unexpected FP16 block bytes_per_element");
@@ -506,8 +506,8 @@ void test_attention_block_f16_success() {
   expect(result.attention.context.values_step.value_cache_bytes_per_element == 2,
          "unexpected FP16 block value cache bytes_per_element");
 
-  nexa::cuda::DeviceBuffer* q_workspace = nullptr;
-  nexa::cuda::DeviceBuffer* attention_output_workspace = nullptr;
+  cubulate::cuda::DeviceBuffer* q_workspace = nullptr;
+  cubulate::cuda::DeviceBuffer* attention_output_workspace = nullptr;
   for (auto& buffer : result.attention.context.scores.qk.workspace.buffers) {
     if (buffer.name == "attention_q") {
       q_workspace = buffer.buffer.get();
@@ -538,7 +538,7 @@ void test_attention_block_f16_success() {
       cpu_values(weights_cpu, value_cache, 4, 4, 2, result.visible_context_length);
   const auto output_encoded = repeat_block(q5_k_sample_block(), 4);
   const auto output_weight =
-      nexa::gguf::dequantize_to_f32(13, output_encoded, 16 * 64, 16 * 64);
+      cubulate::gguf::dequantize_to_f32(13, output_encoded, 16 * 64, 16 * 64);
   expect(output_weight.ok, "FP16 attention block output dequant failed");
   const auto attention_output_cpu = cpu_matvec(output_weight.values, 64, 16, context_cpu);
   for (std::size_t i = 0; i < attention_output_cpu.size(); ++i) {
@@ -555,13 +555,13 @@ void test_attention_block_validation_errors() {
     auto cache = make_cache();
     const auto input = make_hidden_values(64);
     auto input_buffer = make_hidden(input);
-    nexa::cuda::DeviceBuffer output_buffer(input.size() * sizeof(float), 0);
-    nexa::runtime::CudaLayerAttentionBlockOptions options;
+    cubulate::cuda::DeviceBuffer output_buffer(input.size() * sizeof(float), 0);
+    cubulate::runtime::CudaLayerAttentionBlockOptions options;
     options.layer_index = 0;
     options.token_index = 4;
     options.epsilon = 1e-5F;
     expect_throws("bad token index", [&]() {
-      (void)nexa::runtime::compute_cuda_layer_attention_block(model, cache, options, input_buffer,
+      (void)cubulate::runtime::compute_cuda_layer_attention_block(model, cache, options, input_buffer,
                                                               output_buffer);
     });
   }
@@ -571,13 +571,13 @@ void test_attention_block_validation_errors() {
     cache.plan.bytes_per_element = 1;
     const auto input = make_hidden_values(64);
     auto input_buffer = make_hidden(input);
-    nexa::cuda::DeviceBuffer output_buffer(input.size() * sizeof(float), 0);
-    nexa::runtime::CudaLayerAttentionBlockOptions options;
+    cubulate::cuda::DeviceBuffer output_buffer(input.size() * sizeof(float), 0);
+    cubulate::runtime::CudaLayerAttentionBlockOptions options;
     options.layer_index = 0;
     options.token_index = 0;
     options.epsilon = 1e-5F;
     expect_throws("invalid KV cache bytes", [&]() {
-      (void)nexa::runtime::compute_cuda_layer_attention_block(model, cache, options, input_buffer,
+      (void)cubulate::runtime::compute_cuda_layer_attention_block(model, cache, options, input_buffer,
                                                               output_buffer);
     });
   }

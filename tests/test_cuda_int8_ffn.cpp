@@ -12,12 +12,12 @@
 #include <utility>
 #include <vector>
 
-#include "nexa/cuda/buffer.hpp"
-#include "nexa/cuda/timing.hpp"
-#include "nexa/gguf/quantization.hpp"
-#include "nexa/gguf/reader.hpp"
-#include "nexa/runtime/cuda_int8_ffn.hpp"
-#include "nexa/runtime/int8_execution.hpp"
+#include "cubulate/cuda/buffer.hpp"
+#include "cubulate/cuda/timing.hpp"
+#include "cubulate/gguf/quantization.hpp"
+#include "cubulate/gguf/reader.hpp"
+#include "cubulate/runtime/cuda_int8_ffn.hpp"
+#include "cubulate/runtime/int8_execution.hpp"
 
 namespace {
 
@@ -129,7 +129,7 @@ std::vector<std::uint8_t> f32_payload(std::uint64_t element_count) {
 }
 
 std::vector<std::uint8_t> opaque_payload(std::uint32_t ggml_type, std::uint64_t element_count) {
-  const auto layout = nexa::gguf::ggml_type_layout(ggml_type);
+  const auto layout = cubulate::gguf::ggml_type_layout(ggml_type);
   if (!layout.has_value()) {
     throw std::runtime_error("unsupported opaque fixture tensor type");
   }
@@ -180,7 +180,7 @@ TensorFixtureSpec make_tensor_spec(const std::string& name, std::uint32_t ggml_t
   spec.name = name;
   spec.ggml_type = ggml_type;
   spec.dimensions = std::move(dimensions);
-  const auto element_count = nexa::gguf::tensor_element_count(spec.dimensions, spec.name);
+  const auto element_count = cubulate::gguf::tensor_element_count(spec.dimensions, spec.name);
   switch (ggml_type) {
     case 12:
       spec.payload =
@@ -283,7 +283,7 @@ std::vector<float> cpu_rms_norm(const std::vector<float>& input, const std::vect
   return output;
 }
 
-const nexa::gguf::TensorInfo& find_tensor_or_throw(const nexa::gguf::ModelInfo& info,
+const cubulate::gguf::TensorInfo& find_tensor_or_throw(const cubulate::gguf::ModelInfo& info,
                                                    const std::string& tensor_name,
                                                    const std::string& context) {
   const auto found = std::find_if(info.tensors.begin(), info.tensors.end(),
@@ -294,8 +294,8 @@ const nexa::gguf::TensorInfo& find_tensor_or_throw(const nexa::gguf::ModelInfo& 
   return *found;
 }
 
-std::vector<std::uint8_t> read_tensor_bytes(const nexa::gguf::ModelInfo& info,
-                                            const nexa::gguf::TensorInfo& tensor,
+std::vector<std::uint8_t> read_tensor_bytes(const cubulate::gguf::ModelInfo& info,
+                                            const cubulate::gguf::TensorInfo& tensor,
                                             std::uint64_t bytes) {
   std::vector<std::uint8_t> encoded(static_cast<std::size_t>(bytes));
   std::ifstream input(info.path, std::ios::binary);
@@ -311,26 +311,26 @@ std::vector<std::uint8_t> read_tensor_bytes(const nexa::gguf::ModelInfo& info,
 }
 
 struct CpuInt8Tensor {
-  nexa::runtime::Int8WeightMatrix packed;
+  cubulate::runtime::Int8WeightMatrix packed;
   std::uint64_t required_encoded_bytes{};
 };
 
-CpuInt8Tensor load_cpu_int8_tensor(const nexa::gguf::ModelInfo& info,
+CpuInt8Tensor load_cpu_int8_tensor(const cubulate::gguf::ModelInfo& info,
                                    const std::string& tensor_name, const std::string& context) {
   const auto& tensor = find_tensor_or_throw(info, tensor_name, context);
-  const auto element_count = nexa::gguf::tensor_element_count(tensor.dimensions, tensor.name);
-  nexa::gguf::QuantContractRequest request;
+  const auto element_count = cubulate::gguf::tensor_element_count(tensor.dimensions, tensor.name);
+  cubulate::gguf::QuantContractRequest request;
   request.tensor_name = tensor.name;
   request.ggml_type = tensor.ggml_type;
   request.element_count = element_count;
   request.encoded_span_bytes = tensor.logical_size.value_or(tensor.physical_size);
-  const auto contract = nexa::gguf::validate_quant_contract(request);
+  const auto contract = cubulate::gguf::validate_quant_contract(request);
   if (!contract.ok) {
     throw std::runtime_error(context + " quant contract failed");
   }
 
   const auto encoded = read_tensor_bytes(info, tensor, contract.required_encoded_bytes);
-  const auto dequantized = nexa::gguf::dequantize_to_f32(tensor.ggml_type, encoded, element_count,
+  const auto dequantized = cubulate::gguf::dequantize_to_f32(tensor.ggml_type, encoded, element_count,
                                                          static_cast<std::size_t>(element_count));
   if (!dequantized.ok) {
     throw std::runtime_error(context + " dequantize failed: " + dequantized.error);
@@ -338,7 +338,7 @@ CpuInt8Tensor load_cpu_int8_tensor(const nexa::gguf::ModelInfo& info,
 
   CpuInt8Tensor result;
   result.required_encoded_bytes = contract.required_encoded_bytes;
-  result.packed = nexa::runtime::repack_weights_to_int8_rowwise(
+  result.packed = cubulate::runtime::repack_weights_to_int8_rowwise(
       dequantized.values, tensor.dimensions[1], tensor.dimensions[0]);
   return result;
 }
@@ -372,12 +372,12 @@ void test_executor_success() {
                                  make_tensor_spec("blk.0.ffn_up.weight", 14, {64, 8}),
                                  make_tensor_spec("blk.0.ffn_down.weight", 12, {8, 64}));
 
-  nexa::runtime::CudaInt8FfnOptions options;
+  cubulate::runtime::CudaInt8FfnOptions options;
   options.model_path = model.path.string();
   options.device_index = 0;
   options.layer_index = 0;
 
-  nexa::runtime::CudaInt8FfnExecutor executor(options);
+  cubulate::runtime::CudaInt8FfnExecutor executor(options);
   expect(executor.device_index() == 0, "unexpected device index");
   expect(executor.hidden_size() == 64, "unexpected hidden size");
   expect(executor.ffn_intermediate_size() == 8, "unexpected intermediate size");
@@ -391,24 +391,24 @@ void test_executor_success() {
   expect(executor.fused_output_buffer().size_bytes() == 32, "unexpected fused output buffer size");
   expect(executor.fused_quant_buffer().size_bytes() == 8, "unexpected fused quant buffer size");
 
-  nexa::gguf::Reader reader;
+  cubulate::gguf::Reader reader;
   const auto info = reader.read(model.path.string());
   const auto gate_cpu = load_cpu_int8_tensor(info, "blk.0.ffn_gate.weight", "gate cpu reference");
   const auto up_cpu = load_cpu_int8_tensor(info, "blk.0.ffn_up.weight", "up cpu reference");
   const auto down_cpu = load_cpu_int8_tensor(info, "blk.0.ffn_down.weight", "down cpu reference");
 
   const auto hidden = make_hidden_input(64);
-  const auto input_activation = nexa::runtime::quantize_activation_to_int8(hidden);
-  const auto gate_result = nexa::runtime::matvec_int8_rowwise(gate_cpu.packed, input_activation, 8);
-  const auto up_result = nexa::runtime::matvec_int8_rowwise(up_cpu.packed, input_activation, 8);
+  const auto input_activation = cubulate::runtime::quantize_activation_to_int8(hidden);
+  const auto gate_result = cubulate::runtime::matvec_int8_rowwise(gate_cpu.packed, input_activation, 8);
+  const auto up_result = cubulate::runtime::matvec_int8_rowwise(up_cpu.packed, input_activation, 8);
   const auto fused_cpu = silu_gate_reference(gate_result.output, up_result.output);
-  const auto fused_activation = nexa::runtime::quantize_activation_to_int8(fused_cpu);
+  const auto fused_activation = cubulate::runtime::quantize_activation_to_int8(fused_cpu);
   const auto down_result =
-      nexa::runtime::matvec_int8_rowwise(down_cpu.packed, fused_activation, 64);
+      cubulate::runtime::matvec_int8_rowwise(down_cpu.packed, fused_activation, 64);
 
-  nexa::cuda::DeviceBuffer hidden_buffer(hidden.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer hidden_buffer(hidden.size() * sizeof(float), 0);
   hidden_buffer.copy_from_host(hidden.data(), hidden.size() * sizeof(float));
-  nexa::cuda::DeviceBuffer output_buffer(down_result.output.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer output_buffer(down_result.output.size() * sizeof(float), 0);
 
   const auto execution = executor.run(hidden_buffer, output_buffer);
   expect(execution.hidden_size == 64, "unexpected execution hidden size");
@@ -457,9 +457,9 @@ void test_executor_success() {
   const auto output_compare = compare_f32(output_cuda, down_result.output, 0.0001F);
   expect(output_compare.first == 0, "output mismatch");
 
-  nexa::runtime::CudaInt8FfnExecutionResult fast_execution;
+  cubulate::runtime::CudaInt8FfnExecutionResult fast_execution;
   {
-    nexa::cuda::ScopedKernelTiming timing(false);
+    cubulate::cuda::ScopedKernelTiming timing(false);
     fast_execution = executor.run(hidden_buffer, output_buffer);
   }
   expect(fast_execution.input_quant.scale_device_resident,
@@ -483,12 +483,12 @@ void test_executor_success_f32_source() {
                                  make_tensor_spec("blk.0.ffn_up.weight", 0, {64, 8}),
                                  make_tensor_spec("blk.0.ffn_down.weight", 0, {8, 64}));
 
-  nexa::runtime::CudaInt8FfnOptions options;
+  cubulate::runtime::CudaInt8FfnOptions options;
   options.model_path = model.path.string();
   options.device_index = 0;
   options.layer_index = 0;
 
-  nexa::runtime::CudaInt8FfnExecutor executor(options);
+  cubulate::runtime::CudaInt8FfnExecutor executor(options);
   expect(executor.gate().ggml_type == 0, "unexpected F32 gate type");
   expect(executor.up().ggml_type == 0, "unexpected F32 up type");
   expect(executor.down().ggml_type == 0, "unexpected F32 down type");
@@ -499,24 +499,24 @@ void test_executor_success_f32_source() {
   expect(executor.down().required_encoded_bytes == 8U * 64U * sizeof(float),
          "unexpected F32 down bytes");
 
-  nexa::gguf::Reader reader;
+  cubulate::gguf::Reader reader;
   const auto info = reader.read(model.path.string());
   const auto gate_cpu = load_cpu_int8_tensor(info, "blk.0.ffn_gate.weight", "gate cpu reference");
   const auto up_cpu = load_cpu_int8_tensor(info, "blk.0.ffn_up.weight", "up cpu reference");
   const auto down_cpu = load_cpu_int8_tensor(info, "blk.0.ffn_down.weight", "down cpu reference");
 
   const auto hidden = make_hidden_input(64);
-  const auto input_activation = nexa::runtime::quantize_activation_to_int8(hidden);
-  const auto gate_result = nexa::runtime::matvec_int8_rowwise(gate_cpu.packed, input_activation, 8);
-  const auto up_result = nexa::runtime::matvec_int8_rowwise(up_cpu.packed, input_activation, 8);
+  const auto input_activation = cubulate::runtime::quantize_activation_to_int8(hidden);
+  const auto gate_result = cubulate::runtime::matvec_int8_rowwise(gate_cpu.packed, input_activation, 8);
+  const auto up_result = cubulate::runtime::matvec_int8_rowwise(up_cpu.packed, input_activation, 8);
   const auto fused_cpu = silu_gate_reference(gate_result.output, up_result.output);
-  const auto fused_activation = nexa::runtime::quantize_activation_to_int8(fused_cpu);
+  const auto fused_activation = cubulate::runtime::quantize_activation_to_int8(fused_cpu);
   const auto down_result =
-      nexa::runtime::matvec_int8_rowwise(down_cpu.packed, fused_activation, 64);
+      cubulate::runtime::matvec_int8_rowwise(down_cpu.packed, fused_activation, 64);
 
-  nexa::cuda::DeviceBuffer hidden_buffer(hidden.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer hidden_buffer(hidden.size() * sizeof(float), 0);
   hidden_buffer.copy_from_host(hidden.data(), hidden.size() * sizeof(float));
-  nexa::cuda::DeviceBuffer output_buffer(down_result.output.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer output_buffer(down_result.output.size() * sizeof(float), 0);
   const auto execution = executor.run(hidden_buffer, output_buffer);
   expect(execution.execution_format == "ExecW8A8RowwiseSymmetric",
          "unexpected F32 FFN execution format");
@@ -533,13 +533,13 @@ void test_executor_balanced_w6_profile() {
                                  make_tensor_spec("blk.0.ffn_up.weight", 14, {64, 8}),
                                  make_tensor_spec("blk.0.ffn_down.weight", 12, {8, 64}));
 
-  nexa::runtime::CudaInt8FfnOptions options;
+  cubulate::runtime::CudaInt8FfnOptions options;
   options.model_path = model.path.string();
   options.device_index = 0;
   options.layer_index = 0;
   options.int8_weight_bits = 6;
 
-  nexa::runtime::CudaInt8FfnExecutor executor(options);
+  cubulate::runtime::CudaInt8FfnExecutor executor(options);
   expect(executor.execution_format() == "MixedW4W8A8RowwiseSymmetric",
          "unexpected balanced W6 execution format");
   expect(executor.gate().requested_weight_bits == 6, "unexpected balanced W6 gate request");
@@ -556,26 +556,26 @@ void test_executor_balanced_w6_profile() {
   expect(executor.up().weight_value_bytes == 256, "balanced W6 up was not packed to W4");
   expect(executor.down().weight_value_bytes == 512, "balanced W6 down was not kept at W8");
 
-  nexa::gguf::Reader reader;
+  cubulate::gguf::Reader reader;
   const auto info = reader.read(model.path.string());
   const auto gate_w8 = load_cpu_int8_tensor(info, "blk.0.ffn_gate.weight", "balanced W6 gate");
   const auto up_w8 = load_cpu_int8_tensor(info, "blk.0.ffn_up.weight", "balanced W6 up");
   const auto down_w8 = load_cpu_int8_tensor(info, "blk.0.ffn_down.weight", "balanced W6 down");
-  const auto gate_w4 = nexa::runtime::repack_int8_rowwise_weights_to_int4(gate_w8.packed);
-  const auto up_w4 = nexa::runtime::repack_int8_rowwise_weights_to_int4(up_w8.packed);
+  const auto gate_w4 = cubulate::runtime::repack_int8_rowwise_weights_to_int4(gate_w8.packed);
+  const auto up_w4 = cubulate::runtime::repack_int8_rowwise_weights_to_int4(up_w8.packed);
 
   const auto hidden = make_hidden_input(64);
-  const auto input_activation = nexa::runtime::quantize_activation_to_int8(hidden);
-  const auto gate_reference = nexa::runtime::matvec_int8_rowwise(gate_w4, input_activation, 8);
-  const auto up_reference = nexa::runtime::matvec_int8_rowwise(up_w4, input_activation, 8);
+  const auto input_activation = cubulate::runtime::quantize_activation_to_int8(hidden);
+  const auto gate_reference = cubulate::runtime::matvec_int8_rowwise(gate_w4, input_activation, 8);
+  const auto up_reference = cubulate::runtime::matvec_int8_rowwise(up_w4, input_activation, 8);
   const auto fused_reference = silu_gate_reference(gate_reference.output, up_reference.output);
-  const auto fused_activation = nexa::runtime::quantize_activation_to_int8(fused_reference);
+  const auto fused_activation = cubulate::runtime::quantize_activation_to_int8(fused_reference);
   const auto output_reference =
-      nexa::runtime::matvec_int8_rowwise(down_w8.packed, fused_activation, 64);
+      cubulate::runtime::matvec_int8_rowwise(down_w8.packed, fused_activation, 64);
 
-  nexa::cuda::DeviceBuffer input_buffer(hidden.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer input_buffer(hidden.size() * sizeof(float), 0);
   input_buffer.copy_from_host(hidden.data(), hidden.size() * sizeof(float));
-  nexa::cuda::DeviceBuffer output_buffer(output_reference.output.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer output_buffer(output_reference.output.size() * sizeof(float), 0);
   const auto execution = executor.run(input_buffer, output_buffer);
   expect(execution.requested_weight_bits == 6, "unexpected balanced W6 result request");
   expect(execution.quantization_profile == "balanced-w6", "unexpected balanced W6 result profile");
@@ -596,9 +596,9 @@ void test_executor_balanced_w6_profile() {
   expect(compare_f32(output_cuda, output_reference.output, 0.0001F).first == 0,
          "balanced W6 output mismatch");
 
-  nexa::runtime::CudaInt8FfnExecutionResult fast_execution;
+  cubulate::runtime::CudaInt8FfnExecutionResult fast_execution;
   {
-    nexa::cuda::ScopedKernelTiming timing(false);
+    cubulate::cuda::ScopedKernelTiming timing(false);
     fast_execution = executor.run(input_buffer, output_buffer);
   }
   expect(fast_execution.gate_projection.input_scale_device_resident,
@@ -616,13 +616,13 @@ void test_executor_fused_rmsnorm_quantized_input() {
                                  make_tensor_spec("blk.0.ffn_up.weight", 14, {64, 8}),
                                  make_tensor_spec("blk.0.ffn_down.weight", 12, {8, 64}));
 
-  nexa::runtime::CudaInt8FfnOptions options;
+  cubulate::runtime::CudaInt8FfnOptions options;
   options.model_path = model.path.string();
   options.device_index = 0;
   options.layer_index = 0;
-  nexa::runtime::CudaInt8FfnExecutor executor(options);
+  cubulate::runtime::CudaInt8FfnExecutor executor(options);
 
-  nexa::gguf::Reader reader;
+  cubulate::gguf::Reader reader;
   const auto info = reader.read(model.path.string());
   const auto gate_cpu = load_cpu_int8_tensor(info, "blk.0.ffn_gate.weight", "fused gate reference");
   const auto up_cpu = load_cpu_int8_tensor(info, "blk.0.ffn_up.weight", "fused up reference");
@@ -635,27 +635,27 @@ void test_executor_fused_rmsnorm_quantized_input() {
   }
   constexpr float kEpsilon = 1e-5F;
   const auto norm_reference = cpu_rms_norm(input, norm_weight, kEpsilon);
-  const auto input_activation = nexa::runtime::quantize_activation_to_int8(norm_reference);
+  const auto input_activation = cubulate::runtime::quantize_activation_to_int8(norm_reference);
   const auto gate_reference =
-      nexa::runtime::matvec_int8_rowwise(gate_cpu.packed, input_activation, 8);
-  const auto up_reference = nexa::runtime::matvec_int8_rowwise(up_cpu.packed, input_activation, 8);
+      cubulate::runtime::matvec_int8_rowwise(gate_cpu.packed, input_activation, 8);
+  const auto up_reference = cubulate::runtime::matvec_int8_rowwise(up_cpu.packed, input_activation, 8);
   const auto fused_reference = silu_gate_reference(gate_reference.output, up_reference.output);
-  const auto fused_activation = nexa::runtime::quantize_activation_to_int8(fused_reference);
+  const auto fused_activation = cubulate::runtime::quantize_activation_to_int8(fused_reference);
   const auto output_reference =
-      nexa::runtime::matvec_int8_rowwise(down_cpu.packed, fused_activation, 64);
+      cubulate::runtime::matvec_int8_rowwise(down_cpu.packed, fused_activation, 64);
 
-  nexa::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer norm_weight_buffer(norm_weight.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer norm_reference_buffer(norm_reference.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer output_buffer(output_reference.output.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer norm_weight_buffer(norm_weight.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer norm_reference_buffer(norm_reference.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer output_buffer(output_reference.output.size() * sizeof(float), 0);
   input_buffer.copy_from_host(input.data(), input.size() * sizeof(float));
   norm_weight_buffer.copy_from_host(norm_weight.data(), norm_weight.size() * sizeof(float));
   norm_reference_buffer.copy_from_host(norm_reference.data(),
                                        norm_reference.size() * sizeof(float));
 
-  nexa::runtime::CudaInt8FfnExecutionResult fused_execution;
+  cubulate::runtime::CudaInt8FfnExecutionResult fused_execution;
   {
-    nexa::cuda::ScopedKernelTiming timing(false);
+    cubulate::cuda::ScopedKernelTiming timing(false);
     fused_execution = executor.run_fused_rmsnorm_quantized(input_buffer, norm_weight_buffer,
                                                            kEpsilon, output_buffer);
   }
@@ -677,9 +677,9 @@ void test_executor_fused_rmsnorm_quantized_input() {
   expect(compare_f32(output_cuda, output_reference.output, 0.0001F).first == 0,
          "fused RMSNorm FFN output mismatch");
 
-  nexa::runtime::CudaInt8FfnExecutionResult unfused_execution;
+  cubulate::runtime::CudaInt8FfnExecutionResult unfused_execution;
   {
-    nexa::cuda::ScopedKernelTiming timing(false);
+    cubulate::cuda::ScopedKernelTiming timing(false);
     unfused_execution = executor.run(norm_reference_buffer, output_buffer);
   }
   std::vector<float> unfused_output(output_reference.output.size());
@@ -696,29 +696,29 @@ void test_executor_fused_rmsnorm_quantized_input() {
   const auto residual_norm_reference =
       cpu_rms_norm(attention_residual_reference, norm_weight, kEpsilon);
   const auto residual_activation =
-      nexa::runtime::quantize_activation_to_int8(residual_norm_reference);
+      cubulate::runtime::quantize_activation_to_int8(residual_norm_reference);
   const auto residual_gate =
-      nexa::runtime::matvec_int8_rowwise(gate_cpu.packed, residual_activation, 8);
+      cubulate::runtime::matvec_int8_rowwise(gate_cpu.packed, residual_activation, 8);
   const auto residual_up =
-      nexa::runtime::matvec_int8_rowwise(up_cpu.packed, residual_activation, 8);
+      cubulate::runtime::matvec_int8_rowwise(up_cpu.packed, residual_activation, 8);
   const auto residual_fused = silu_gate_reference(residual_gate.output, residual_up.output);
   const auto residual_fused_activation =
-      nexa::runtime::quantize_activation_to_int8(residual_fused);
+      cubulate::runtime::quantize_activation_to_int8(residual_fused);
   const auto residual_ffn =
-      nexa::runtime::matvec_int8_rowwise(down_cpu.packed, residual_fused_activation, 64);
+      cubulate::runtime::matvec_int8_rowwise(down_cpu.packed, residual_fused_activation, 64);
   std::vector<float> final_reference(input.size());
   for (std::size_t index = 0; index < final_reference.size(); ++index) {
     final_reference[index] = attention_residual_reference[index] + residual_ffn.output[index];
   }
 
-  nexa::cuda::DeviceBuffer update_buffer(update.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer attention_residual_buffer(input.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer final_output_buffer(input.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer update_buffer(update.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer attention_residual_buffer(input.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer final_output_buffer(input.size() * sizeof(float), 0);
   update_buffer.copy_from_host(update.data(), update.size() * sizeof(float));
   expect(executor.supports_fused_output_residual_add_fast(),
          "W8 FFN should support fused output residual add");
   {
-    nexa::cuda::ScopedKernelTiming timing(false);
+    cubulate::cuda::ScopedKernelTiming timing(false);
     executor.run_fused_residual_rmsnorm_quantized_add_fast(
         input_buffer, update_buffer, attention_residual_buffer, norm_weight_buffer, kEpsilon,
         final_output_buffer);
@@ -745,11 +745,11 @@ void test_executor_batched_prefill_ffn() {
                                  make_tensor_spec("blk.0.ffn_gate.weight", 13, {64, 8}),
                                  make_tensor_spec("blk.0.ffn_up.weight", 14, {64, 8}),
                                  make_tensor_spec("blk.0.ffn_down.weight", 12, {8, 64}));
-  nexa::runtime::CudaInt8FfnOptions options;
+  cubulate::runtime::CudaInt8FfnOptions options;
   options.model_path = model.path.string();
   options.device_index = 0;
   options.layer_index = 0;
-  nexa::runtime::CudaInt8FfnExecutor executor(options);
+  cubulate::runtime::CudaInt8FfnExecutor executor(options);
   constexpr std::uint64_t kBatch = 4;
   constexpr std::uint64_t kHidden = 64;
   std::vector<float> norm_weight(kHidden);
@@ -761,13 +761,13 @@ void test_executor_batched_prefill_ffn() {
   for (std::size_t i = 0; i < input.size(); ++i) {
     input[i] = static_cast<float>(static_cast<int>(i % 23U) - 11) * 0.03125F;
   }
-  nexa::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer norm_buffer(norm_weight.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer output_buffer(input.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer norm_buffer(norm_weight.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer output_buffer(input.size() * sizeof(float), 0);
   input_buffer.copy_from_host(input.data(), input.size() * sizeof(float));
   norm_buffer.copy_from_host(norm_weight.data(), norm_weight.size() * sizeof(float));
   {
-    nexa::cuda::ScopedKernelTiming timing(false);
+    cubulate::cuda::ScopedKernelTiming timing(false);
     executor.run_fused_rmsnorm_quantized_batched_fast(input_buffer, norm_buffer, 1e-5F, kBatch,
                                                       output_buffer);
   }
@@ -777,11 +777,11 @@ void test_executor_batched_prefill_ffn() {
     std::vector<float> row(static_cast<std::size_t>(kHidden));
     std::copy_n(input.begin() + static_cast<std::ptrdiff_t>(token * kHidden),
                 static_cast<std::ptrdiff_t>(kHidden), row.begin());
-    nexa::cuda::DeviceBuffer row_buffer(row.size() * sizeof(float), 0);
-    nexa::cuda::DeviceBuffer row_output(row.size() * sizeof(float), 0);
+    cubulate::cuda::DeviceBuffer row_buffer(row.size() * sizeof(float), 0);
+    cubulate::cuda::DeviceBuffer row_output(row.size() * sizeof(float), 0);
     row_buffer.copy_from_host(row.data(), row.size() * sizeof(float));
     {
-      nexa::cuda::ScopedKernelTiming timing(false);
+      cubulate::cuda::ScopedKernelTiming timing(false);
       executor.run_fused_rmsnorm_quantized_fast(row_buffer, norm_buffer, 1e-5F, row_output);
     }
     std::vector<float> expected(row.size());
@@ -797,30 +797,30 @@ void test_executor_batched_prefill_ffn() {
 
 void test_constructor_validation_errors() {
   {
-    nexa::runtime::CudaInt8FfnOptions options;
+    cubulate::runtime::CudaInt8FfnOptions options;
     options.device_index = 0;
-    expect_throws("empty model path", [&]() { (void)nexa::runtime::CudaInt8FfnExecutor(options); });
+    expect_throws("empty model path", [&]() { (void)cubulate::runtime::CudaInt8FfnExecutor(options); });
   }
   {
     auto model = write_ffn_fixture("nexallm_cuda_int8_ffn_bad_shape",
                                    make_tensor_spec("blk.0.ffn_gate.weight", 13, {64, 8}),
                                    make_tensor_spec("blk.0.ffn_up.weight", 14, {64, 8}),
                                    make_tensor_spec("blk.0.ffn_down.weight", 12, {64, 8}));
-    nexa::runtime::CudaInt8FfnOptions options;
+    cubulate::runtime::CudaInt8FfnOptions options;
     options.model_path = model.path.string();
     options.device_index = 0;
-    expect_throws("bad down shape", [&]() { (void)nexa::runtime::CudaInt8FfnExecutor(options); });
+    expect_throws("bad down shape", [&]() { (void)cubulate::runtime::CudaInt8FfnExecutor(options); });
   }
   {
     auto model = write_ffn_fixture("nexallm_cuda_int8_ffn_bad_type",
                                    make_tensor_spec("blk.0.ffn_gate.weight", 10, {64, 8}),
                                    make_tensor_spec("blk.0.ffn_up.weight", 14, {64, 8}),
                                    make_tensor_spec("blk.0.ffn_down.weight", 12, {8, 64}));
-    nexa::runtime::CudaInt8FfnOptions options;
+    cubulate::runtime::CudaInt8FfnOptions options;
     options.model_path = model.path.string();
     options.device_index = 0;
     expect_throws("unsupported gate type",
-                  [&]() { (void)nexa::runtime::CudaInt8FfnExecutor(options); });
+                  [&]() { (void)cubulate::runtime::CudaInt8FfnExecutor(options); });
   }
 }
 
@@ -830,22 +830,22 @@ void test_run_validation_errors() {
                                  make_tensor_spec("blk.0.ffn_up.weight", 14, {64, 8}),
                                  make_tensor_spec("blk.0.ffn_down.weight", 12, {8, 64}));
 
-  nexa::runtime::CudaInt8FfnOptions options;
+  cubulate::runtime::CudaInt8FfnOptions options;
   options.model_path = model.path.string();
   options.device_index = 0;
-  nexa::runtime::CudaInt8FfnExecutor executor(options);
+  cubulate::runtime::CudaInt8FfnExecutor executor(options);
 
   const auto hidden = make_hidden_input(64);
-  nexa::cuda::DeviceBuffer valid_hidden(hidden.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer valid_hidden(hidden.size() * sizeof(float), 0);
   valid_hidden.copy_from_host(hidden.data(), hidden.size() * sizeof(float));
-  nexa::cuda::DeviceBuffer valid_output(hidden.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer valid_output(hidden.size() * sizeof(float), 0);
 
   {
-    nexa::cuda::DeviceBuffer small_hidden((hidden.size() - 1) * sizeof(float), 0);
+    cubulate::cuda::DeviceBuffer small_hidden((hidden.size() - 1) * sizeof(float), 0);
     expect_throws("small input buffer", [&]() { (void)executor.run(small_hidden, valid_output); });
   }
   {
-    nexa::cuda::DeviceBuffer small_output((hidden.size() - 1) * sizeof(float), 0);
+    cubulate::cuda::DeviceBuffer small_output((hidden.size() - 1) * sizeof(float), 0);
     expect_throws("small output buffer", [&]() { (void)executor.run(valid_hidden, small_output); });
   }
 }

@@ -1,4 +1,4 @@
-#include "nexa/runtime/cuda_session.hpp"
+#include "cubulate/runtime/cuda_session.hpp"
 
 #include <cuda_runtime.h>
 
@@ -9,10 +9,10 @@
 #include <string>
 #include <utility>
 
-#include "nexa/gguf/reader.hpp"
-#include "nexa/runtime/cuda_session_decode.hpp"
+#include "cubulate/gguf/reader.hpp"
+#include "cubulate/runtime/cuda_session_decode.hpp"
 
-namespace nexa::runtime {
+namespace cubulate::runtime {
 
 void CudaSessionRequestContext::invalidate_graph_captures() noexcept {
   for (auto& [layer_index, state] : qwen35_hybrid_layers) {
@@ -131,14 +131,14 @@ bool int8_execution_prewarm_enabled(std::uint8_t weight_bits) noexcept {
   return weight_bits == 4 || weight_bits == 6 || weight_bits == 8;
 }
 
-const nexa::gguf::TensorInfo* find_tensor(const nexa::gguf::ModelInfo& info,
+const cubulate::gguf::TensorInfo* find_tensor(const cubulate::gguf::ModelInfo& info,
                                           const std::string& name) {
   const auto found = std::find_if(info.tensors.begin(), info.tensors.end(),
                                   [&](const auto& tensor) { return tensor.name == name; });
   return found == info.tensors.end() ? nullptr : &*found;
 }
 
-bool has_tensor(const nexa::gguf::ModelInfo& info, const std::string& name) {
+bool has_tensor(const cubulate::gguf::ModelInfo& info, const std::string& name) {
   return find_tensor(info, name) != nullptr;
 }
 
@@ -448,7 +448,7 @@ PreparedCudaSession prepare_cuda_session(const CudaSessionPrepareOptions& option
   kv_options.model_path = options.model_path;
   load_options.execution_contract_options.kv_cache_options = kv_options.plan_options;
 
-  nexa::gguf::Reader reader;
+  cubulate::gguf::Reader reader;
   const auto info = reader.read(options.model_path);
   tokenizer::EncodedPrompt encoded;
   if (synthetic_prompt_requested) {
@@ -916,4 +916,4 @@ void CudaSessionRequestDispatchAdapter::rollback_dispatch(
   }
 }
 
-}  // namespace nexa::runtime
+}  // namespace cubulate::runtime

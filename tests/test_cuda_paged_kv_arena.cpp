@@ -1,5 +1,5 @@
-#include "nexa/runtime/cuda_paged_kv_arena.hpp"
-#include "nexa/runtime/execution_coordinator.hpp"
+#include "cubulate/runtime/cuda_paged_kv_arena.hpp"
+#include "cubulate/runtime/execution_coordinator.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -9,12 +9,12 @@
 #include <string>
 #include <vector>
 
-#include "nexa/cuda/attention.hpp"
-#include "nexa/cuda/softmax.hpp"
+#include "cubulate/cuda/attention.hpp"
+#include "cubulate/cuda/softmax.hpp"
 
 namespace {
 
-using namespace nexa::runtime;
+using namespace cubulate::runtime;
 
 void expect(bool condition, const char* message) {
   if (!condition) {
@@ -99,7 +99,7 @@ ExecutionBatchDispatch dispatch(const std::vector<KvBlockAllocation>& allocation
                                              std::move(ownerships), "paged-test-v1");
 }
 
-std::vector<std::uint8_t> read_page(const nexa::cuda::DeviceBuffer& buffer,
+std::vector<std::uint8_t> read_page(const cubulate::cuda::DeviceBuffer& buffer,
                                     std::size_t page_bytes, std::size_t block_id) {
   std::vector<std::uint8_t> all(buffer.size_bytes());
   buffer.copy_to_host(all.data(), all.size());
@@ -293,7 +293,7 @@ void test_rollback_restores_existing_committed_page() {
   arena.commit(first_lease);
 
   const auto& layer = arena.layers().front();
-  const auto write_page = [&](nexa::cuda::DeviceBuffer& buffer, std::size_t page_bytes,
+  const auto write_page = [&](cubulate::cuda::DeviceBuffer& buffer, std::size_t page_bytes,
                               std::uint8_t value) {
     std::vector<std::uint8_t> data(page_bytes, value);
     buffer.copy_from_host_at_offset(data.data(), data.size(), page_bytes);
@@ -323,7 +323,7 @@ void test_rollback_restores_existing_committed_page() {
   arena.rollback(continuation_lease);
   allocator.rollback(continuation_lease);
 
-  const auto expect_page_value = [&](const nexa::cuda::DeviceBuffer& buffer,
+  const auto expect_page_value = [&](const cubulate::cuda::DeviceBuffer& buffer,
                                      std::size_t page_bytes, std::uint8_t value,
                                      const char* message) {
     const auto page = read_page(buffer, page_bytes, allocation.block_ids.back());
@@ -375,18 +375,18 @@ void test_paged_attention_matches_contiguous() {
     key_host[i] = static_cast<float>((i % 11) + 1) * 0.05F;
     value_host[i] = static_cast<float>((i % 13) + 1) * 0.04F - 0.2F;
   }
-  nexa::cuda::DeviceBuffer query(query_host.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer key(key_host.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer value(value_host.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer query(query_host.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer key(key_host.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer value(value_host.size() * sizeof(float), 0);
   query.copy_from_host(query_host.data(), query_host.size() * sizeof(float));
   key.copy_from_host(key_host.data(), key_host.size() * sizeof(float));
   value.copy_from_host(value_host.data(), value_host.size() * sizeof(float));
 
-  nexa::cuda::DeviceBuffer contiguous_key(kv_count, 0);
-  nexa::cuda::DeviceBuffer contiguous_value(kv_count, 0);
-  nexa::cuda::DeviceBuffer contiguous_key_scales(kContext * kKvHeads * kGroups * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer contiguous_value_scales(kContext * kKvHeads * kGroups * sizeof(float), 0);
-  (void)nexa::cuda::write_f32_to_int8_kv_cache_batched_device_into(
+  cubulate::cuda::DeviceBuffer contiguous_key(kv_count, 0);
+  cubulate::cuda::DeviceBuffer contiguous_value(kv_count, 0);
+  cubulate::cuda::DeviceBuffer contiguous_key_scales(kContext * kKvHeads * kGroups * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer contiguous_value_scales(kContext * kKvHeads * kGroups * sizeof(float), 0);
+  (void)cubulate::cuda::write_f32_to_int8_kv_cache_batched_device_into(
       key, value, contiguous_key, contiguous_value, contiguous_key_scales,
       contiguous_value_scales, 0, kContext, kKvHeads, kHeadSize, kContext, kGroups);
 
@@ -405,11 +405,11 @@ void test_paged_attention_matches_contiguous() {
                                      contiguous_key_scales_host.size());
   contiguous_value_scales.copy_to_host(contiguous_value_scales_host.data(),
                                        contiguous_value_scales_host.size());
-  (void)nexa::cuda::write_f32_to_int8_kv_cache_paged_device_into(
+  (void)cubulate::cuda::write_f32_to_int8_kv_cache_paged_device_into(
       key, value, *table.device_slots, *layer.keys, *layer.values, *layer.key_scales,
       *layer.value_scales, 0, kContext, kPageSize, table.physical_slots.size(),
       kKvHeads, kHeadSize, kGroups);
-  const auto expect_page_bytes = [&](const nexa::cuda::DeviceBuffer& pages,
+  const auto expect_page_bytes = [&](const cubulate::cuda::DeviceBuffer& pages,
                                      const std::vector<std::uint8_t>& contiguous,
                                      std::size_t page_bytes, const char* message) {
     for (std::size_t page = 0; page < 2; ++page) {
@@ -427,25 +427,25 @@ void test_paged_attention_matches_contiguous() {
   expect_page_bytes(*layer.value_scales, contiguous_value_scales_host, page_value_scale_bytes,
                     "paged value scale write differs from contiguous INT8 reference");
 
-  nexa::cuda::DeviceBuffer query_quant(query_count, 0);
-  nexa::cuda::DeviceBuffer query_scales(kQHeads * sizeof(float), 0);
-  (void)nexa::cuda::quantize_f32_to_int8_per_head_device_into(
+  cubulate::cuda::DeviceBuffer query_quant(query_count, 0);
+  cubulate::cuda::DeviceBuffer query_scales(kQHeads * sizeof(float), 0);
+  (void)cubulate::cuda::quantize_f32_to_int8_per_head_device_into(
       query, query_quant, query_scales, kQHeads, kHeadSize);
-  nexa::cuda::DeviceBuffer contiguous_scores(kQHeads * kContext * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer contiguous_weights(kQHeads * kContext * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer contiguous_output(query_count * sizeof(float), 0);
-  (void)nexa::cuda::attention_kcache_scores_int8_device_into(
+  cubulate::cuda::DeviceBuffer contiguous_scores(kQHeads * kContext * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer contiguous_weights(kQHeads * kContext * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer contiguous_output(query_count * sizeof(float), 0);
+  (void)cubulate::cuda::attention_kcache_scores_int8_device_into(
       query, contiguous_key, contiguous_key_scales, query_quant, query_scales,
       contiguous_scores, kHeadSize, kQHeads, kKvHeads, kContext, kScale, kGroups);
-  (void)nexa::cuda::softmax_rows_f32_device_into(contiguous_scores, contiguous_weights, kQHeads,
+  (void)cubulate::cuda::softmax_rows_f32_device_into(contiguous_scores, contiguous_weights, kQHeads,
                                                  kContext);
-  (void)nexa::cuda::attention_values_int8_device_into(
+  (void)cubulate::cuda::attention_values_int8_device_into(
       contiguous_weights, contiguous_value, contiguous_value_scales, contiguous_output,
       kHeadSize, kQHeads, kKvHeads, kContext);
 
-  nexa::cuda::DeviceBuffer paged_scores(kQHeads * kContext * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer paged_output(query_count * sizeof(float), 0);
-  const auto paged_result = nexa::cuda::attention_causal_f32_int8kv_paged_device_into(
+  cubulate::cuda::DeviceBuffer paged_scores(kQHeads * kContext * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer paged_output(query_count * sizeof(float), 0);
+  const auto paged_result = cubulate::cuda::attention_causal_f32_int8kv_paged_device_into(
       query, *layer.keys, *layer.values, *layer.key_scales, *layer.value_scales,
       *table.device_slots, paged_scores, paged_output, kPageSize, table.physical_slots.size(),
       kContext, kHeadSize, kQHeads, kKvHeads, kScale, kGroups);
@@ -462,13 +462,13 @@ void test_paged_attention_matches_contiguous() {
   }
 
   const std::vector<std::uint32_t> reversed_slots{1, 0};
-  nexa::cuda::DeviceBuffer reversed_table(reversed_slots.size() * sizeof(std::uint32_t), 0);
+  cubulate::cuda::DeviceBuffer reversed_table(reversed_slots.size() * sizeof(std::uint32_t), 0);
   reversed_table.copy_from_host(reversed_slots.data(), reversed_table.size_bytes());
-  (void)nexa::cuda::write_f32_to_int8_kv_cache_paged_device_into(
+  (void)cubulate::cuda::write_f32_to_int8_kv_cache_paged_device_into(
       key, value, reversed_table, *layer.keys, *layer.values, *layer.key_scales,
       *layer.value_scales, 0, kContext, kPageSize, reversed_slots.size(),
       kKvHeads, kHeadSize, kGroups);
-  (void)nexa::cuda::attention_causal_f32_int8kv_paged_device_into(
+  (void)cubulate::cuda::attention_causal_f32_int8kv_paged_device_into(
       query, *layer.keys, *layer.values, *layer.key_scales, *layer.value_scales,
       reversed_table, paged_scores, paged_output, kPageSize, reversed_slots.size(),
       kContext, kHeadSize, kQHeads, kKvHeads, kScale, kGroups);
@@ -483,7 +483,7 @@ void test_paged_attention_matches_contiguous() {
   bool write_rejected = false;
   bool attention_rejected = false;
   try {
-    (void)nexa::cuda::write_f32_to_int8_kv_cache_paged_device_into(
+    (void)cubulate::cuda::write_f32_to_int8_kv_cache_paged_device_into(
         key, value, reversed_table, *layer.keys, *layer.values, *layer.key_scales,
         *layer.value_scales, 0, kContext, kPageSize, invalid_slots.size(),
         kKvHeads, kHeadSize, kGroups);
@@ -491,7 +491,7 @@ void test_paged_attention_matches_contiguous() {
     write_rejected = true;
   }
   try {
-    (void)nexa::cuda::attention_causal_f32_int8kv_paged_device_into(
+    (void)cubulate::cuda::attention_causal_f32_int8kv_paged_device_into(
         query, *layer.keys, *layer.values, *layer.key_scales, *layer.value_scales,
         reversed_table, paged_scores, paged_output, kPageSize, invalid_slots.size(),
         kContext, kHeadSize, kQHeads, kKvHeads, kScale, kGroups);
@@ -535,13 +535,13 @@ class PagedAttentionExecutor final : public ExecutionBatchExecutor {
     for (std::size_t i = 0; i < query_host.size(); ++i) {
       query_host[i] = static_cast<float>((i % 7) + 1) * 0.07F;
     }
-    nexa::cuda::DeviceBuffer key(key_host.size() * sizeof(float), 0);
-    nexa::cuda::DeviceBuffer value(value_host.size() * sizeof(float), 0);
-    nexa::cuda::DeviceBuffer query(query_host.size() * sizeof(float), 0);
+    cubulate::cuda::DeviceBuffer key(key_host.size() * sizeof(float), 0);
+    cubulate::cuda::DeviceBuffer value(value_host.size() * sizeof(float), 0);
+    cubulate::cuda::DeviceBuffer query(query_host.size() * sizeof(float), 0);
     key.copy_from_host(key_host.data(), key.size_bytes());
     value.copy_from_host(value_host.data(), value.size_bytes());
     query.copy_from_host(query_host.data(), query.size_bytes());
-    (void)nexa::cuda::write_f32_to_int8_kv_cache_paged_device_into(
+    (void)cubulate::cuda::write_f32_to_int8_kv_cache_paged_device_into(
         key, value, *table.device_slots, *layer.keys, *layer.values,
         *layer.key_scales, *layer.value_scales, 0, kContext, 2,
         table.physical_slots.size(), kKvHeads, kHeadSize, kGroups);
@@ -549,35 +549,35 @@ class PagedAttentionExecutor final : public ExecutionBatchExecutor {
       throw std::runtime_error("injected failure after paged KV write");
     }
 
-    nexa::cuda::DeviceBuffer paged_scores(kQHeads * kContext * sizeof(float), 0);
-    nexa::cuda::DeviceBuffer paged_output(query.size_bytes(), 0);
-    (void)nexa::cuda::attention_causal_f32_int8kv_paged_device_into(
+    cubulate::cuda::DeviceBuffer paged_scores(kQHeads * kContext * sizeof(float), 0);
+    cubulate::cuda::DeviceBuffer paged_output(query.size_bytes(), 0);
+    (void)cubulate::cuda::attention_causal_f32_int8kv_paged_device_into(
         query, *layer.keys, *layer.values, *layer.key_scales, *layer.value_scales,
         *table.device_slots, paged_scores, paged_output, 2, table.physical_slots.size(),
         kContext, kHeadSize, kQHeads, kKvHeads, 0.5F, kGroups);
 
-    nexa::cuda::DeviceBuffer contiguous_key(key_host.size(), 0);
-    nexa::cuda::DeviceBuffer contiguous_value(value_host.size(), 0);
-    nexa::cuda::DeviceBuffer contiguous_key_scales(
+    cubulate::cuda::DeviceBuffer contiguous_key(key_host.size(), 0);
+    cubulate::cuda::DeviceBuffer contiguous_value(value_host.size(), 0);
+    cubulate::cuda::DeviceBuffer contiguous_key_scales(
         kContext * kKvHeads * kGroups * sizeof(float), 0);
-    nexa::cuda::DeviceBuffer contiguous_value_scales(
+    cubulate::cuda::DeviceBuffer contiguous_value_scales(
         kContext * kKvHeads * sizeof(float), 0);
-    nexa::cuda::DeviceBuffer query_quant(query_host.size(), 0);
-    nexa::cuda::DeviceBuffer query_scales(kQHeads * sizeof(float), 0);
-    nexa::cuda::DeviceBuffer contiguous_scores(paged_scores.size_bytes(), 0);
-    nexa::cuda::DeviceBuffer contiguous_weights(paged_scores.size_bytes(), 0);
-    nexa::cuda::DeviceBuffer contiguous_output(query.size_bytes(), 0);
-    (void)nexa::cuda::write_f32_to_int8_kv_cache_batched_device_into(
+    cubulate::cuda::DeviceBuffer query_quant(query_host.size(), 0);
+    cubulate::cuda::DeviceBuffer query_scales(kQHeads * sizeof(float), 0);
+    cubulate::cuda::DeviceBuffer contiguous_scores(paged_scores.size_bytes(), 0);
+    cubulate::cuda::DeviceBuffer contiguous_weights(paged_scores.size_bytes(), 0);
+    cubulate::cuda::DeviceBuffer contiguous_output(query.size_bytes(), 0);
+    (void)cubulate::cuda::write_f32_to_int8_kv_cache_batched_device_into(
         key, value, contiguous_key, contiguous_value, contiguous_key_scales,
         contiguous_value_scales, 0, kContext, kKvHeads, kHeadSize, kContext, kGroups);
-    (void)nexa::cuda::quantize_f32_to_int8_per_head_device_into(
+    (void)cubulate::cuda::quantize_f32_to_int8_per_head_device_into(
         query, query_quant, query_scales, kQHeads, kHeadSize);
-    (void)nexa::cuda::attention_kcache_scores_int8_device_into(
+    (void)cubulate::cuda::attention_kcache_scores_int8_device_into(
         query, contiguous_key, contiguous_key_scales, query_quant, query_scales,
         contiguous_scores, kHeadSize, kQHeads, kKvHeads, kContext, 0.5F, kGroups);
-    (void)nexa::cuda::softmax_rows_f32_device_into(
+    (void)cubulate::cuda::softmax_rows_f32_device_into(
         contiguous_scores, contiguous_weights, kQHeads, kContext);
-    (void)nexa::cuda::attention_values_int8_device_into(
+    (void)cubulate::cuda::attention_values_int8_device_into(
         contiguous_weights, contiguous_value, contiguous_value_scales,
         contiguous_output, kHeadSize, kQHeads, kKvHeads, kContext);
     std::vector<float> actual(query_host.size());

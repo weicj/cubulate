@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-#include "nexa/runtime/cuda_layer_norm.hpp"
+#include "cubulate/runtime/cuda_layer_norm.hpp"
 
 namespace {
 
@@ -24,10 +24,10 @@ void expect_throws(const char* label, const auto& callable) {
   throw std::runtime_error(std::string("expected failure: ") + label);
 }
 
-nexa::runtime::LoadedCudaTensor make_tensor(const std::string& name,
+cubulate::runtime::LoadedCudaTensor make_tensor(const std::string& name,
                                             const std::vector<std::uint64_t>& dimensions,
                                             const std::vector<float>& values) {
-  nexa::runtime::LoadedCudaTensor tensor;
+  cubulate::runtime::LoadedCudaTensor tensor;
   tensor.plan.name = name;
   tensor.plan.type_name = "F32";
   tensor.plan.dimensions = dimensions;
@@ -36,15 +36,15 @@ nexa::runtime::LoadedCudaTensor make_tensor(const std::string& name,
   tensor.plan.logical_size = tensor.plan.planned_size;
   tensor.plan.gpu_resident = true;
   tensor.stats.uploaded_bytes = tensor.plan.planned_size;
-  tensor.buffer = std::make_unique<nexa::cuda::DeviceBuffer>(tensor.plan.planned_size, 0);
+  tensor.buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(tensor.plan.planned_size, 0);
   tensor.buffer->copy_from_host(values.data(), tensor.plan.planned_size);
   return tensor;
 }
 
-void add_binding(nexa::runtime::LoadedCudaModel& model, std::size_t loaded_index,
+void add_binding(cubulate::runtime::LoadedCudaModel& model, std::size_t loaded_index,
                  std::size_t catalog_index, std::uint64_t layer_index, const std::string& role) {
   const auto& tensor = model.loaded_tensors.at(loaded_index);
-  nexa::runtime::WeightBindingEntry binding;
+  cubulate::runtime::WeightBindingEntry binding;
   binding.catalog_index = catalog_index;
   binding.name = tensor.plan.name;
   binding.type_name = tensor.plan.type_name;
@@ -64,9 +64,9 @@ void add_binding(nexa::runtime::LoadedCudaModel& model, std::size_t loaded_index
   ++model.weight_bindings.bound_weight_count;
 }
 
-nexa::runtime::LoadedCudaModel make_loaded_model(std::vector<std::uint64_t> attn_dims = {8},
+cubulate::runtime::LoadedCudaModel make_loaded_model(std::vector<std::uint64_t> attn_dims = {8},
                                                  std::vector<std::uint64_t> ffn_dims = {8}) {
-  nexa::runtime::LoadedCudaModel model;
+  cubulate::runtime::LoadedCudaModel model;
   model.options.device_index = 0;
   model.loaded_tensors.push_back(
       make_tensor("blk.0.attn_norm.weight", attn_dims,
@@ -79,12 +79,12 @@ nexa::runtime::LoadedCudaModel make_loaded_model(std::vector<std::uint64_t> attn
   return model;
 }
 
-nexa::cuda::DeviceBuffer make_hidden(std::size_t hidden_size) {
+cubulate::cuda::DeviceBuffer make_hidden(std::size_t hidden_size) {
   std::vector<float> input(hidden_size);
   for (std::size_t i = 0; i < input.size(); ++i) {
     input[i] = static_cast<float>((static_cast<int>(i % 23) - 11)) * 0.0625F;
   }
-  nexa::cuda::DeviceBuffer buffer(input.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer buffer(input.size() * sizeof(float), 0);
   buffer.copy_from_host(input.data(), input.size() * sizeof(float));
   return buffer;
 }
@@ -92,10 +92,10 @@ nexa::cuda::DeviceBuffer make_hidden(std::size_t hidden_size) {
 void test_default_and_explicit_norms() {
   auto model = make_loaded_model();
   auto hidden = make_hidden(8);
-  nexa::runtime::CudaLayerRmsNormOptions options;
+  cubulate::runtime::CudaLayerRmsNormOptions options;
   options.layer_index = 0;
   options.epsilon = 1e-5F;
-  auto result = nexa::runtime::compute_cuda_layer_rmsnorm(model, options, hidden);
+  auto result = cubulate::runtime::compute_cuda_layer_rmsnorm(model, options, hidden);
 
   expect(result.device_index == 0, "unexpected device index");
   expect(result.layer_index == 0, "unexpected layer index");
@@ -113,16 +113,16 @@ void test_default_and_explicit_norms() {
   expect(result.output_workspace.allocated_bytes == 32, "unexpected workspace bytes");
   expect(result.norm.output_bytes == 32, "unexpected output bytes");
 
-  const auto& default_weight = nexa::runtime::resolve_cuda_layer_rmsnorm_weight(model, options, 8);
+  const auto& default_weight = cubulate::runtime::resolve_cuda_layer_rmsnorm_weight(model, options, 8);
   expect(default_weight.data() == model.loaded_tensors.at(0).buffer->data(),
          "unexpected default resolved norm weight");
 
   options.tensor_name = "blk.0.ffn_norm.weight";
-  auto explicit_result = nexa::runtime::compute_cuda_layer_rmsnorm(model, options, hidden);
+  auto explicit_result = cubulate::runtime::compute_cuda_layer_rmsnorm(model, options, hidden);
   expect(explicit_result.tensor.tensor_name == "blk.0.ffn_norm.weight", "unexpected explicit norm");
   expect(explicit_result.tensor.role == "ffn_norm.weight", "unexpected explicit role");
 
-  const auto& explicit_weight = nexa::runtime::resolve_cuda_layer_rmsnorm_weight(model, options, 8);
+  const auto& explicit_weight = cubulate::runtime::resolve_cuda_layer_rmsnorm_weight(model, options, 8);
   expect(explicit_weight.data() == model.loaded_tensors.at(1).buffer->data(),
          "unexpected explicit resolved norm weight");
 }
@@ -132,39 +132,39 @@ void test_runtime_validation_errors() {
     auto model = make_loaded_model();
     auto hidden = make_hidden(7);
     expect_throws("small hidden input",
-                  [&]() { (void)nexa::runtime::compute_cuda_layer_rmsnorm(model, {}, hidden); });
+                  [&]() { (void)cubulate::runtime::compute_cuda_layer_rmsnorm(model, {}, hidden); });
   }
   {
     auto model = make_loaded_model();
     auto hidden = make_hidden(8);
-    nexa::runtime::CudaLayerRmsNormOptions options;
+    cubulate::runtime::CudaLayerRmsNormOptions options;
     options.epsilon = 0.0F;
     expect_throws("bad epsilon", [&]() {
-      (void)nexa::runtime::compute_cuda_layer_rmsnorm(model, options, hidden);
+      (void)cubulate::runtime::compute_cuda_layer_rmsnorm(model, options, hidden);
     });
   }
   {
     auto model = make_loaded_model({8}, {4});
     auto hidden = make_hidden(8);
-    nexa::runtime::CudaLayerRmsNormOptions options;
+    cubulate::runtime::CudaLayerRmsNormOptions options;
     options.tensor_name = "blk.0.ffn_norm.weight";
     expect_throws("bad explicit norm shape", [&]() {
-      (void)nexa::runtime::compute_cuda_layer_rmsnorm(model, options, hidden);
+      (void)cubulate::runtime::compute_cuda_layer_rmsnorm(model, options, hidden);
     });
     expect_throws("bad explicit resolved norm shape", [&]() {
-      (void)nexa::runtime::resolve_cuda_layer_rmsnorm_weight(model, options, 8);
+      (void)cubulate::runtime::resolve_cuda_layer_rmsnorm_weight(model, options, 8);
     });
   }
   {
     auto model = make_loaded_model();
     auto hidden = make_hidden(8);
-    nexa::runtime::CudaLayerRmsNormOptions options;
+    cubulate::runtime::CudaLayerRmsNormOptions options;
     options.tensor_name = "missing.weight";
     expect_throws("missing explicit norm", [&]() {
-      (void)nexa::runtime::compute_cuda_layer_rmsnorm(model, options, hidden);
+      (void)cubulate::runtime::compute_cuda_layer_rmsnorm(model, options, hidden);
     });
     expect_throws("missing explicit resolved norm", [&]() {
-      (void)nexa::runtime::resolve_cuda_layer_rmsnorm_weight(model, options, 8);
+      (void)cubulate::runtime::resolve_cuda_layer_rmsnorm_weight(model, options, 8);
     });
   }
 }

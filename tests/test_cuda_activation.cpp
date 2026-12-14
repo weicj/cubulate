@@ -4,10 +4,10 @@
 #include <stdexcept>
 #include <vector>
 
-#include "nexa/cuda/activation.hpp"
-#include "nexa/cuda/buffer.hpp"
-#include "nexa/cuda/timing.hpp"
-#include "nexa/runtime/int8_execution.hpp"
+#include "cubulate/cuda/activation.hpp"
+#include "cubulate/cuda/buffer.hpp"
+#include "cubulate/cuda/timing.hpp"
+#include "cubulate/runtime/int8_execution.hpp"
 
 namespace {
 
@@ -34,9 +34,9 @@ std::vector<float> cpu_add(const std::vector<float>& left, const std::vector<flo
   return output;
 }
 
-nexa::runtime::Int8ActivationVector cpu_silu_gate_quantize(const std::vector<float>& gate,
+cubulate::runtime::Int8ActivationVector cpu_silu_gate_quantize(const std::vector<float>& gate,
                                                            const std::vector<float>& input) {
-  return nexa::runtime::quantize_activation_to_int8(cpu_silu_gate(gate, input));
+  return cubulate::runtime::quantize_activation_to_int8(cpu_silu_gate(gate, input));
 }
 
 void expect_close(const std::vector<float>& actual, const std::vector<float>& expected,
@@ -60,13 +60,13 @@ void compare_silu_gate(std::size_t width) {
   }
   const auto expected = cpu_silu_gate(gate, up);
 
-  nexa::cuda::DeviceBuffer gate_buffer(gate.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer up_buffer(up.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer gate_buffer(gate.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer up_buffer(up.size() * sizeof(float), 0);
   gate_buffer.copy_from_host(gate.data(), gate.size() * sizeof(float));
   up_buffer.copy_from_host(up.data(), up.size() * sizeof(float));
 
   const auto result =
-      nexa::cuda::silu_gate_f32_device(gate_buffer, up_buffer, static_cast<std::uint64_t>(width));
+      cubulate::cuda::silu_gate_f32_device(gate_buffer, up_buffer, static_cast<std::uint64_t>(width));
   expect(result.device_index == 0, "unexpected SiLU gate device");
   expect(result.width == width, "unexpected SiLU gate width");
   expect(result.gate_bytes == width * sizeof(float), "unexpected SiLU gate input bytes");
@@ -78,8 +78,8 @@ void compare_silu_gate(std::size_t width) {
   result.output->copy_to_host(actual.data(), result.output_bytes);
   expect_close(actual, expected, "CUDA SiLU gate mismatch");
 
-  nexa::cuda::DeviceBuffer output_buffer(width * sizeof(float), 0);
-  const auto into_result = nexa::cuda::silu_gate_f32_device_into(
+  cubulate::cuda::DeviceBuffer output_buffer(width * sizeof(float), 0);
+  const auto into_result = cubulate::cuda::silu_gate_f32_device_into(
       gate_buffer, up_buffer, output_buffer, static_cast<std::uint64_t>(width));
   expect(into_result.device_index == 0, "unexpected SiLU gate into device");
   expect(into_result.width == width, "unexpected SiLU gate into width");
@@ -101,13 +101,13 @@ void compare_add(std::size_t width) {
   }
   const auto expected = cpu_add(left, right);
 
-  nexa::cuda::DeviceBuffer left_buffer(left.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer right_buffer(right.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer left_buffer(left.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer right_buffer(right.size() * sizeof(float), 0);
   left_buffer.copy_from_host(left.data(), left.size() * sizeof(float));
   right_buffer.copy_from_host(right.data(), right.size() * sizeof(float));
 
   const auto result =
-      nexa::cuda::add_f32_device(left_buffer, right_buffer, static_cast<std::uint64_t>(width));
+      cubulate::cuda::add_f32_device(left_buffer, right_buffer, static_cast<std::uint64_t>(width));
   expect(result.device_index == 0, "unexpected add device");
   expect(result.width == width, "unexpected add width");
   expect(result.left_bytes == width * sizeof(float), "unexpected add left bytes");
@@ -119,8 +119,8 @@ void compare_add(std::size_t width) {
   result.output->copy_to_host(actual.data(), result.output_bytes);
   expect_close(actual, expected, "CUDA add mismatch");
 
-  nexa::cuda::DeviceBuffer output_buffer(width * sizeof(float), 0);
-  const auto into_result = nexa::cuda::add_f32_device_into(left_buffer, right_buffer, output_buffer,
+  cubulate::cuda::DeviceBuffer output_buffer(width * sizeof(float), 0);
+  const auto into_result = cubulate::cuda::add_f32_device_into(left_buffer, right_buffer, output_buffer,
                                                            static_cast<std::uint64_t>(width));
   expect(into_result.device_index == 0, "unexpected add into device");
   expect(into_result.width == width, "unexpected add into width");
@@ -133,7 +133,7 @@ void compare_add(std::size_t width) {
   expect_close(actual_into, expected, "CUDA add into mismatch");
 
   left_buffer.copy_from_host(left.data(), left.size() * sizeof(float));
-  const auto inplace_left_result = nexa::cuda::add_f32_device_into(
+  const auto inplace_left_result = cubulate::cuda::add_f32_device_into(
       left_buffer, right_buffer, left_buffer, static_cast<std::uint64_t>(width));
   expect(inplace_left_result.output_bytes == width * sizeof(float),
          "unexpected add inplace output bytes");
@@ -143,7 +143,7 @@ void compare_add(std::size_t width) {
 
   left_buffer.copy_from_host(left.data(), left.size() * sizeof(float));
   right_buffer.copy_from_host(right.data(), right.size() * sizeof(float));
-  const auto inplace_right_result = nexa::cuda::add_f32_device_into(
+  const auto inplace_right_result = cubulate::cuda::add_f32_device_into(
       left_buffer, right_buffer, right_buffer, static_cast<std::uint64_t>(width));
   expect(inplace_right_result.output_bytes == width * sizeof(float),
          "unexpected add inplace-right output bytes");
@@ -154,24 +154,24 @@ void compare_add(std::size_t width) {
 
 void compare_validation() {
   std::vector<float> values(8, 1.0F);
-  nexa::cuda::DeviceBuffer gate_buffer(values.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer up_buffer(values.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer output_buffer(values.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer gate_buffer(values.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer up_buffer(values.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer output_buffer(values.size() * sizeof(float), 0);
   gate_buffer.copy_from_host(values.data(), values.size() * sizeof(float));
   up_buffer.copy_from_host(values.data(), values.size() * sizeof(float));
 
   bool rejected_width = false;
   try {
-    (void)nexa::cuda::silu_gate_f32_device(gate_buffer, up_buffer, 0);
+    (void)cubulate::cuda::silu_gate_f32_device(gate_buffer, up_buffer, 0);
   } catch (const std::exception&) {
     rejected_width = true;
   }
   expect(rejected_width, "SiLU gate should reject zero width");
 
-  nexa::cuda::DeviceBuffer small_output(sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer small_output(sizeof(float), 0);
   bool rejected_output = false;
   try {
-    (void)nexa::cuda::silu_gate_f32_device_into(gate_buffer, up_buffer, small_output, 8);
+    (void)cubulate::cuda::silu_gate_f32_device_into(gate_buffer, up_buffer, small_output, 8);
   } catch (const std::exception&) {
     rejected_output = true;
   }
@@ -179,7 +179,7 @@ void compare_validation() {
 
   bool rejected_add_width = false;
   try {
-    (void)nexa::cuda::add_f32_device(gate_buffer, up_buffer, 0);
+    (void)cubulate::cuda::add_f32_device(gate_buffer, up_buffer, 0);
   } catch (const std::exception&) {
     rejected_add_width = true;
   }
@@ -187,7 +187,7 @@ void compare_validation() {
 
   bool rejected_add_output = false;
   try {
-    (void)nexa::cuda::add_f32_device_into(gate_buffer, up_buffer, small_output, 8);
+    (void)cubulate::cuda::add_f32_device_into(gate_buffer, up_buffer, small_output, 8);
   } catch (const std::exception&) {
     rejected_add_output = true;
   }
@@ -199,12 +199,12 @@ void compare_quantize(std::size_t count) {
   for (std::size_t i = 0; i < count; ++i) {
     input[i] = static_cast<float>((static_cast<int>(i % 23) - 11)) * 0.125F;
   }
-  const auto expected = nexa::runtime::quantize_activation_to_int8(input);
+  const auto expected = cubulate::runtime::quantize_activation_to_int8(input);
 
-  nexa::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), 0);
   input_buffer.copy_from_host(input.data(), input.size() * sizeof(float));
 
-  const auto result = nexa::cuda::quantize_f32_to_int8_symmetric_device(
+  const auto result = cubulate::cuda::quantize_f32_to_int8_symmetric_device(
       input_buffer, static_cast<std::uint64_t>(count));
   expect(result.device_index == 0, "unexpected quantize device");
   expect(result.element_count == count, "unexpected quantize count");
@@ -225,8 +225,8 @@ void compare_quantize(std::size_t count) {
     }
   }
 
-  nexa::cuda::DeviceBuffer output_buffer(count, 0);
-  const auto into_result = nexa::cuda::quantize_f32_to_int8_symmetric_device_into(
+  cubulate::cuda::DeviceBuffer output_buffer(count, 0);
+  const auto into_result = cubulate::cuda::quantize_f32_to_int8_symmetric_device_into(
       input_buffer, output_buffer, static_cast<std::uint64_t>(count));
   expect(into_result.device_index == 0, "unexpected quantize into device");
   expect(into_result.element_count == count, "unexpected quantize into count");
@@ -249,14 +249,14 @@ void compare_quantize(std::size_t count) {
   }
 
   const auto partial_count =
-      nexa::cuda::symmetric_int8_quantize_partial_count(static_cast<std::uint64_t>(count));
-  nexa::cuda::DeviceBuffer device_scale_output(count, 0);
-  nexa::cuda::DeviceBuffer device_partials(partial_count * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer device_scale(sizeof(float) + sizeof(std::int32_t), 0);
-  nexa::cuda::CudaQuantizeF32ToInt8IntoResult device_scale_result;
+      cubulate::cuda::symmetric_int8_quantize_partial_count(static_cast<std::uint64_t>(count));
+  cubulate::cuda::DeviceBuffer device_scale_output(count, 0);
+  cubulate::cuda::DeviceBuffer device_partials(partial_count * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer device_scale(sizeof(float) + sizeof(std::int32_t), 0);
+  cubulate::cuda::CudaQuantizeF32ToInt8IntoResult device_scale_result;
   {
-    nexa::cuda::ScopedKernelTiming timing(false);
-    device_scale_result = nexa::cuda::quantize_f32_to_int8_symmetric_device_scale_into(
+    cubulate::cuda::ScopedKernelTiming timing(false);
+    device_scale_result = cubulate::cuda::quantize_f32_to_int8_symmetric_device_scale_into(
         input_buffer, device_scale_output, device_partials, device_scale,
         static_cast<std::uint64_t>(count));
   }
@@ -287,12 +287,12 @@ void compare_silu_gate_quantize(std::size_t width) {
   }
   const auto expected = cpu_silu_gate_quantize(gate, input);
 
-  nexa::cuda::DeviceBuffer gate_buffer(gate.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer gate_buffer(gate.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), 0);
   gate_buffer.copy_from_host(gate.data(), gate.size() * sizeof(float));
   input_buffer.copy_from_host(input.data(), input.size() * sizeof(float));
 
-  const auto result = nexa::cuda::silu_gate_quantize_f32_to_int8_symmetric_device(
+  const auto result = cubulate::cuda::silu_gate_quantize_f32_to_int8_symmetric_device(
       gate_buffer, input_buffer, static_cast<std::uint64_t>(width));
   expect(result.device_index == 0, "unexpected SiLU-gate quantize device");
   expect(result.width == width, "unexpected SiLU-gate quantize width");
@@ -317,8 +317,8 @@ void compare_silu_gate_quantize(std::size_t width) {
     }
   }
 
-  nexa::cuda::DeviceBuffer output_buffer(width, 0);
-  const auto into_result = nexa::cuda::silu_gate_quantize_f32_to_int8_symmetric_device_into(
+  cubulate::cuda::DeviceBuffer output_buffer(width, 0);
+  const auto into_result = cubulate::cuda::silu_gate_quantize_f32_to_int8_symmetric_device_into(
       gate_buffer, input_buffer, output_buffer, static_cast<std::uint64_t>(width));
   expect(into_result.device_index == 0, "unexpected SiLU-gate quantize into device");
   expect(into_result.width == width, "unexpected SiLU-gate quantize into width");
@@ -344,14 +344,14 @@ void compare_silu_gate_quantize(std::size_t width) {
   }
 
   const auto partial_count =
-      nexa::cuda::symmetric_int8_quantize_partial_count(static_cast<std::uint64_t>(width));
-  nexa::cuda::DeviceBuffer device_scale_output(width, 0);
-  nexa::cuda::DeviceBuffer device_partials(partial_count * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer device_scale(sizeof(float) + sizeof(std::int32_t), 0);
-  nexa::cuda::CudaSiluGateQuantizeF32ToInt8IntoResult device_scale_result;
+      cubulate::cuda::symmetric_int8_quantize_partial_count(static_cast<std::uint64_t>(width));
+  cubulate::cuda::DeviceBuffer device_scale_output(width, 0);
+  cubulate::cuda::DeviceBuffer device_partials(partial_count * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer device_scale(sizeof(float) + sizeof(std::int32_t), 0);
+  cubulate::cuda::CudaSiluGateQuantizeF32ToInt8IntoResult device_scale_result;
   {
-    nexa::cuda::ScopedKernelTiming timing(false);
-    device_scale_result = nexa::cuda::silu_gate_quantize_f32_to_int8_symmetric_device_scale_into(
+    cubulate::cuda::ScopedKernelTiming timing(false);
+    device_scale_result = cubulate::cuda::silu_gate_quantize_f32_to_int8_symmetric_device_scale_into(
         gate_buffer, input_buffer, device_scale_output, device_partials, device_scale,
         static_cast<std::uint64_t>(width));
   }
@@ -385,16 +385,16 @@ void compare_silu_gate_quantize_batched() {
       up[index] = static_cast<float>((token + col) % 17 + 1) * 0.0625F;
     }
   }
-  nexa::cuda::DeviceBuffer gate_buffer(gate.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer up_buffer(up.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer output_buffer(gate.size(), 0);
-  nexa::cuda::DeviceBuffer scale_buffer(kBatch * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer gate_buffer(gate.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer up_buffer(up.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer output_buffer(gate.size(), 0);
+  cubulate::cuda::DeviceBuffer scale_buffer(kBatch * sizeof(float), 0);
   gate_buffer.copy_from_host(gate.data(), gate.size() * sizeof(float));
   up_buffer.copy_from_host(up.data(), up.size() * sizeof(float));
   {
-    nexa::cuda::ScopedKernelTiming timing(false);
+    cubulate::cuda::ScopedKernelTiming timing(false);
     const auto result =
-        nexa::cuda::silu_gate_quantize_f32_to_int8_symmetric_batched_device_scale_into(
+        cubulate::cuda::silu_gate_quantize_f32_to_int8_symmetric_batched_device_scale_into(
             gate_buffer, up_buffer, output_buffer, scale_buffer, kBatch, kWidth);
     expect(result.batch == kBatch && result.width == kWidth,
            "unexpected batched SiLU quantize shape");
@@ -430,16 +430,16 @@ void compare_silu_gate_quantize_batched() {
 void compare_device_scale_zero_quantize() {
   constexpr std::size_t kCount = 257;
   const std::vector<float> zeros(kCount, 0.0F);
-  nexa::cuda::DeviceBuffer input_buffer(zeros.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer output_buffer(zeros.size(), 0);
-  const auto partial_count = nexa::cuda::symmetric_int8_quantize_partial_count(kCount);
-  nexa::cuda::DeviceBuffer partials(partial_count * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer scale(sizeof(float) + sizeof(std::int32_t), 0);
+  cubulate::cuda::DeviceBuffer input_buffer(zeros.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer output_buffer(zeros.size(), 0);
+  const auto partial_count = cubulate::cuda::symmetric_int8_quantize_partial_count(kCount);
+  cubulate::cuda::DeviceBuffer partials(partial_count * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer scale(sizeof(float) + sizeof(std::int32_t), 0);
   input_buffer.copy_from_host(zeros.data(), zeros.size() * sizeof(float));
 
   {
-    nexa::cuda::ScopedKernelTiming timing(false);
-    (void)nexa::cuda::quantize_f32_to_int8_symmetric_device_scale_into(
+    cubulate::cuda::ScopedKernelTiming timing(false);
+    (void)cubulate::cuda::quantize_f32_to_int8_symmetric_device_scale_into(
         input_buffer, output_buffer, partials, scale, kCount);
   }
   float device_scale = 0.0F;
@@ -454,22 +454,22 @@ void compare_device_scale_zero_quantize() {
 
 void compare_quantize_validation() {
   std::vector<float> input(8, 1.0F);
-  nexa::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), 0);
   input_buffer.copy_from_host(input.data(), input.size() * sizeof(float));
-  nexa::cuda::DeviceBuffer output_buffer(input.size(), 0);
+  cubulate::cuda::DeviceBuffer output_buffer(input.size(), 0);
 
   bool rejected_zero = false;
   try {
-    (void)nexa::cuda::quantize_f32_to_int8_symmetric_device(input_buffer, 0);
+    (void)cubulate::cuda::quantize_f32_to_int8_symmetric_device(input_buffer, 0);
   } catch (const std::exception&) {
     rejected_zero = true;
   }
   expect(rejected_zero, "quantize should reject zero element count");
 
-  nexa::cuda::DeviceBuffer small_output(4, 0);
+  cubulate::cuda::DeviceBuffer small_output(4, 0);
   bool rejected_small_output = false;
   try {
-    (void)nexa::cuda::quantize_f32_to_int8_symmetric_device_into(input_buffer, small_output, 8);
+    (void)cubulate::cuda::quantize_f32_to_int8_symmetric_device_into(input_buffer, small_output, 8);
   } catch (const std::exception&) {
     rejected_small_output = true;
   }
@@ -477,7 +477,7 @@ void compare_quantize_validation() {
 
   bool rejected_silu_gate_quantize_zero = false;
   try {
-    (void)nexa::cuda::silu_gate_quantize_f32_to_int8_symmetric_device(input_buffer, input_buffer,
+    (void)cubulate::cuda::silu_gate_quantize_f32_to_int8_symmetric_device(input_buffer, input_buffer,
                                                                       0);
   } catch (const std::exception&) {
     rejected_silu_gate_quantize_zero = true;
@@ -486,7 +486,7 @@ void compare_quantize_validation() {
 
   bool rejected_silu_gate_quantize_small_output = false;
   try {
-    (void)nexa::cuda::silu_gate_quantize_f32_to_int8_symmetric_device_into(
+    (void)cubulate::cuda::silu_gate_quantize_f32_to_int8_symmetric_device_into(
         input_buffer, input_buffer, small_output, 8);
   } catch (const std::exception&) {
     rejected_silu_gate_quantize_small_output = true;
@@ -494,21 +494,21 @@ void compare_quantize_validation() {
   expect(rejected_silu_gate_quantize_small_output,
          "SiLU-gate quantize into should reject too-small output");
 
-  nexa::cuda::DeviceBuffer small_workspace(3, 0);
-  nexa::cuda::DeviceBuffer device_scale(sizeof(float) + sizeof(std::int32_t), 0);
+  cubulate::cuda::DeviceBuffer small_workspace(3, 0);
+  cubulate::cuda::DeviceBuffer device_scale(sizeof(float) + sizeof(std::int32_t), 0);
   bool rejected_small_partials = false;
   try {
-    (void)nexa::cuda::quantize_f32_to_int8_symmetric_device_scale_into(
+    (void)cubulate::cuda::quantize_f32_to_int8_symmetric_device_scale_into(
         input_buffer, output_buffer, small_workspace, device_scale, 8);
   } catch (const std::exception&) {
     rejected_small_partials = true;
   }
   expect(rejected_small_partials, "device-scale quantize should reject too-small partials");
 
-  nexa::cuda::DeviceBuffer partials(sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer partials(sizeof(float), 0);
   bool rejected_small_scale = false;
   try {
-    (void)nexa::cuda::silu_gate_quantize_f32_to_int8_symmetric_device_scale_into(
+    (void)cubulate::cuda::silu_gate_quantize_f32_to_int8_symmetric_device_scale_into(
         input_buffer, input_buffer, output_buffer, partials, small_workspace, 8);
   } catch (const std::exception&) {
     rejected_small_scale = true;

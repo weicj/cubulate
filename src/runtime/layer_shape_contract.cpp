@@ -1,4 +1,4 @@
-#include "nexa/runtime/layer_shape_contract.hpp"
+#include "cubulate/runtime/layer_shape_contract.hpp"
 
 #include <algorithm>
 #include <limits>
@@ -7,7 +7,7 @@
 #include <string_view>
 #include <utility>
 
-namespace nexa::runtime {
+namespace cubulate::runtime {
 namespace {
 
 constexpr std::uint64_t kF32Bytes = 4;
@@ -567,4 +567,4 @@ LayerShapeContract build_layer_shape_contract(const LayerExecutionPlan& plan) {
   return contract;
 }
 
-}  // namespace nexa::runtime
+}  // namespace cubulate::runtime

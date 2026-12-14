@@ -1,4 +1,4 @@
-#include "nexa/runtime/execution_plan.hpp"
+#include "cubulate/runtime/execution_plan.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -10,7 +10,7 @@
 #include <string>
 #include <utility>
 
-namespace nexa::runtime {
+namespace cubulate::runtime {
 namespace {
 
 constexpr std::uint64_t kFnvOffset = 1469598103934665603ULL;
@@ -630,4 +630,4 @@ std::uint64_t QualityBudget::hash() const noexcept {
 
 std::string QualityBudget::debug_json() const { return to_debug_json(*this); }
 
-}  // namespace nexa::runtime
+}  // namespace cubulate::runtime

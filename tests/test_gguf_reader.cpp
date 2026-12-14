@@ -9,11 +9,11 @@
 #include <stdexcept>
 #include <string>
 
-#include "nexa/gguf/quantization.hpp"
-#include "nexa/gguf/reader.hpp"
-#include "nexa/runtime/kv_cache_plan.hpp"
-#include "nexa/runtime/model_plan.hpp"
-#include "nexa/runtime/tensor_catalog.hpp"
+#include "cubulate/gguf/quantization.hpp"
+#include "cubulate/gguf/reader.hpp"
+#include "cubulate/runtime/kv_cache_plan.hpp"
+#include "cubulate/runtime/model_plan.hpp"
+#include "cubulate/runtime/tensor_catalog.hpp"
 
 namespace {
 
@@ -218,7 +218,7 @@ void expect_chat_template_family(const std::string& label, const std::string& ch
                                  const std::string& chat_template,
                                  const std::string& expected_family, bool expected_present = true) {
   const auto path = write_tokenizer_only_gguf(label, chat_template_key, chat_template);
-  nexa::gguf::Reader reader;
+  cubulate::gguf::Reader reader;
   const auto info = reader.read(path);
   expect(info.tokenizer.metadata_present, label + " should report tokenizer metadata");
   expect(info.tokenizer.chat_template_present == expected_present,
@@ -298,27 +298,27 @@ void expect(bool condition, const std::string& message) {
   }
 }
 
-nexa::gguf::MetadataEntry string_metadata(const std::string& key, const std::string& value) {
-  nexa::gguf::MetadataEntry entry;
+cubulate::gguf::MetadataEntry string_metadata(const std::string& key, const std::string& value) {
+  cubulate::gguf::MetadataEntry entry;
   entry.key = key;
-  entry.type = nexa::gguf::MetadataType::String;
+  entry.type = cubulate::gguf::MetadataType::String;
   entry.type_name = "string";
   entry.value_string = value;
   return entry;
 }
 
-nexa::gguf::MetadataEntry uint_metadata(const std::string& key, std::uint64_t value) {
-  nexa::gguf::MetadataEntry entry;
+cubulate::gguf::MetadataEntry uint_metadata(const std::string& key, std::uint64_t value) {
+  cubulate::gguf::MetadataEntry entry;
   entry.key = key;
-  entry.type = nexa::gguf::MetadataType::UInt64;
+  entry.type = cubulate::gguf::MetadataType::UInt64;
   entry.type_name = "uint64";
   entry.value_uint = value;
   entry.value_int = static_cast<std::int64_t>(value);
   return entry;
 }
 
-nexa::gguf::ModelInfo scalar_kv_model_info() {
-  nexa::gguf::ModelInfo info;
+cubulate::gguf::ModelInfo scalar_kv_model_info() {
+  cubulate::gguf::ModelInfo info;
   info.path = "scalar_kv_metadata.gguf";
   info.metadata = {
       string_metadata("general.architecture", "llama"),
@@ -331,8 +331,8 @@ nexa::gguf::ModelInfo scalar_kv_model_info() {
   return info;
 }
 
-nexa::gguf::ModelInfo key_length_kv_model_info() {
-  nexa::gguf::ModelInfo info;
+cubulate::gguf::ModelInfo key_length_kv_model_info() {
+  cubulate::gguf::ModelInfo info;
   info.path = "key_length_kv_metadata.gguf";
   info.metadata = {
       string_metadata("general.architecture", "gemma4"),
@@ -347,9 +347,9 @@ nexa::gguf::ModelInfo key_length_kv_model_info() {
   return info;
 }
 
-nexa::gguf::TensorInfo tensor_info(const std::string& name, std::vector<std::uint64_t> dimensions,
+cubulate::gguf::TensorInfo tensor_info(const std::string& name, std::vector<std::uint64_t> dimensions,
                                    std::uint64_t planned_size) {
-  nexa::gguf::TensorInfo tensor;
+  cubulate::gguf::TensorInfo tensor;
   tensor.name = name;
   tensor.dimensions = std::move(dimensions);
   tensor.ggml_type = 0;
@@ -358,8 +358,8 @@ nexa::gguf::TensorInfo tensor_info(const std::string& name, std::vector<std::uin
   return tensor;
 }
 
-nexa::gguf::ModelInfo qwen35_mixed_residency_model_info() {
-  nexa::gguf::ModelInfo info;
+cubulate::gguf::ModelInfo qwen35_mixed_residency_model_info() {
+  cubulate::gguf::ModelInfo info;
   info.path = "qwen35_mixed_residency.gguf";
   info.metadata = {
       string_metadata("general.architecture", "qwen35"),
@@ -392,7 +392,7 @@ void write_le_u16(std::vector<std::uint8_t>& bytes, std::size_t offset, std::uin
 }
 
 void run_quantization_contract_tests() {
-  const auto f32 = nexa::gguf::ggml_type_layout(0);
+  const auto f32 = cubulate::gguf::ggml_type_layout(0);
   expect(f32.has_value(), "expected F32 layout");
   expect(f32->name == "F32", "unexpected F32 layout name");
   expect(f32->block_size == 1, "unexpected F32 block size");
@@ -400,7 +400,7 @@ void run_quantization_contract_tests() {
   expect(!f32->quantized, "F32 should not be quantized");
   expect(f32->dequantize_supported, "F32 dequant contract should be supported");
 
-  const auto q4k = nexa::gguf::ggml_type_layout(12);
+  const auto q4k = cubulate::gguf::ggml_type_layout(12);
   expect(q4k.has_value(), "expected Q4_K layout");
   expect(q4k->name == "Q4_K", "unexpected Q4_K layout name");
   expect(q4k->block_size == 256, "unexpected Q4_K block size");
@@ -408,23 +408,23 @@ void run_quantization_contract_tests() {
   expect(q4k->quantized, "Q4_K should be marked quantized");
   expect(q4k->dequantize_supported, "Q4_K dequant reference should be implemented");
 
-  expect(nexa::gguf::tensor_element_count({2, 3, 4}, "shape.weight") == 24,
+  expect(cubulate::gguf::tensor_element_count({2, 3, 4}, "shape.weight") == 24,
          "unexpected tensor element count");
-  expect(nexa::gguf::logical_tensor_size(12, {257}, "q4k.tail").value() == 288,
+  expect(cubulate::gguf::logical_tensor_size(12, {257}, "q4k.tail").value() == 288,
          "unexpected Q4_K tail logical size");
-  expect(nexa::gguf::logical_tensor_size(13, {256}, "q5k").value() == 176,
+  expect(cubulate::gguf::logical_tensor_size(13, {256}, "q5k").value() == 176,
          "unexpected Q5_K logical size");
-  expect(nexa::gguf::logical_tensor_size(14, {512}, "q6k").value() == 420,
+  expect(cubulate::gguf::logical_tensor_size(14, {512}, "q6k").value() == 420,
          "unexpected Q6_K logical size");
-  expect(!nexa::gguf::logical_tensor_size(16, {256}, "iq2").has_value(),
+  expect(!cubulate::gguf::logical_tensor_size(16, {256}, "iq2").has_value(),
          "IQ2_XXS should not have a logical size contract yet");
 
-  nexa::gguf::QuantContractRequest request;
+  cubulate::gguf::QuantContractRequest request;
   request.tensor_name = "blk.0.ffn_gate.weight";
   request.ggml_type = 12;
   request.element_count = 257;
   request.encoded_span_bytes = 288;
-  const auto contract = nexa::gguf::validate_quant_contract(request);
+  const auto contract = cubulate::gguf::validate_quant_contract(request);
   expect(contract.ok, "Q4_K dequant operation should be implemented");
   expect(contract.supported_type, "Q4_K contract should know the type");
   expect(contract.supported_operation, "Q4_K dequant operation should be supported");
@@ -434,7 +434,7 @@ void run_quantization_contract_tests() {
   expect(contract.tail_elements == 1, "unexpected Q4_K tail elements");
 
   request.encoded_span_bytes = 287;
-  const auto short_contract = nexa::gguf::validate_quant_contract(request);
+  const auto short_contract = cubulate::gguf::validate_quant_contract(request);
   expect(!short_contract.ok, "short Q4_K encoded span should fail");
   expect(short_contract.error.find("encoded span") != std::string::npos,
          "expected encoded span diagnostic");
@@ -442,7 +442,7 @@ void run_quantization_contract_tests() {
   request.ggml_type = 2;
   request.element_count = 32;
   request.encoded_span_bytes = 18;
-  const auto q4_0_contract = nexa::gguf::validate_quant_contract(request);
+  const auto q4_0_contract = cubulate::gguf::validate_quant_contract(request);
   expect(q4_0_contract.ok, "Q4_0 dequant contract should pass");
   expect(q4_0_contract.supported_operation, "Q4_0 dequant should be implemented");
   expect(q4_0_contract.required_encoded_bytes == 18, "unexpected Q4_0 required bytes");
@@ -452,7 +452,7 @@ void run_quantization_contract_tests() {
   const float second = -2.0F;
   std::memcpy(f32_bytes.data(), &first, sizeof(first));
   std::memcpy(f32_bytes.data() + sizeof(first), &second, sizeof(second));
-  const auto f32_dequant = nexa::gguf::dequantize_to_f32(0, f32_bytes, 2, 2);
+  const auto f32_dequant = cubulate::gguf::dequantize_to_f32(0, f32_bytes, 2, 2);
   expect(f32_dequant.ok, "expected F32 dequant to pass");
   expect(f32_dequant.values.size() == 2, "unexpected F32 dequant output count");
   expect(f32_dequant.values.at(0) == 1.5F, "unexpected F32 dequant[0]");
@@ -465,7 +465,7 @@ void run_quantization_contract_tests() {
   q4_0_bytes[3] = 0xF8;
   q4_0_bytes[4] = 0x88;
   q4_0_bytes[5] = 0x88;
-  const auto q4_0_dequant = nexa::gguf::dequantize_to_f32(2, q4_0_bytes, 32, 4);
+  const auto q4_0_dequant = cubulate::gguf::dequantize_to_f32(2, q4_0_bytes, 32, 4);
   expect(q4_0_dequant.ok, "expected Q4_0 dequant to pass");
   expect(q4_0_dequant.values.size() == 4, "unexpected Q4_0 dequant output count");
   expect(q4_0_dequant.values.at(0) == -8.0F, "unexpected Q4_0 dequant[0]");
@@ -481,7 +481,7 @@ void run_quantization_contract_tests() {
   q4_k_bytes[17] = 0x02;
   q4_k_bytes[18] = 0x03;
   q4_k_bytes[19] = 0x04;
-  const auto q4_k_dequant = nexa::gguf::dequantize_to_f32(12, q4_k_bytes, 256, 4);
+  const auto q4_k_dequant = cubulate::gguf::dequantize_to_f32(12, q4_k_bytes, 256, 4);
   expect(q4_k_dequant.ok, "expected Q4_K dequant to pass");
   expect(q4_k_dequant.values.size() == 4, "unexpected Q4_K dequant output count");
   expect(q4_k_dequant.values.at(0) == 1.0F, "unexpected Q4_K dequant[0]");
@@ -498,7 +498,7 @@ void run_quantization_contract_tests() {
   q5_k_bytes[49] = 0x02;
   q5_k_bytes[50] = 0x03;
   q5_k_bytes[51] = 0x04;
-  const auto q5_k_dequant = nexa::gguf::dequantize_to_f32(13, q5_k_bytes, 256, 4);
+  const auto q5_k_dequant = cubulate::gguf::dequantize_to_f32(13, q5_k_bytes, 256, 4);
   expect(q5_k_dequant.ok, "expected Q5_K dequant to pass");
   expect(q5_k_dequant.values.size() == 4, "unexpected Q5_K dequant output count");
   expect(q5_k_dequant.values.at(0) == 17.0F, "unexpected Q5_K dequant[0]");
@@ -518,7 +518,7 @@ void run_quantization_contract_tests() {
   q6_k_bytes[196] = -1;
   q6_k_bytes[198] = 4;
   write_le_u16(q6_k_bytes, 208, 0x3C00);  // fp16 1.0
-  const auto q6_k_dequant = nexa::gguf::dequantize_to_f32(14, q6_k_bytes, 256, 4);
+  const auto q6_k_dequant = cubulate::gguf::dequantize_to_f32(14, q6_k_bytes, 256, 4);
   expect(q6_k_dequant.ok, "expected Q6_K dequant to pass");
   expect(q6_k_dequant.values.size() == 4, "unexpected Q6_K dequant output count");
   expect(q6_k_dequant.values.at(0) == 32.0F, "unexpected Q6_K dequant[0]");
@@ -536,7 +536,7 @@ int main() {
     run_quantization_contract_tests();
 
     const auto path = write_minimal_gguf();
-    nexa::gguf::Reader reader;
+    cubulate::gguf::Reader reader;
     const auto info = reader.read(path);
 
     expect(info.version == 3, "expected GGUF version 3");
@@ -568,7 +568,7 @@ int main() {
     expect(info.tensors.at(0).logical_size.has_value() && *info.tensors.at(0).logical_size == 4096,
            "unexpected tensor logical size");
     expect(info.tensors.at(0).padding_size == 0, "unexpected tensor padding size");
-    expect(nexa::gguf::ggml_type_name(info.tensors.at(0).ggml_type) == "F32",
+    expect(cubulate::gguf::ggml_type_name(info.tensors.at(0).ggml_type) == "F32",
            "unexpected tensor type name");
     expect(info.tokenizer.metadata_present, "expected tokenizer metadata to be detected");
     expect(info.tokenizer.model == "gpt2", "unexpected tokenizer model");
@@ -607,10 +607,10 @@ int main() {
     expect_chat_template_family("nexallm_empty_chat_template_test", "tokenizer.chat_template", "",
                                 "none", false);
 
-    nexa::runtime::KvCachePlanOptions kv_options;
+    cubulate::runtime::KvCachePlanOptions kv_options;
     kv_options.context_length_override = 128;
     kv_options.bytes_per_element = 2;
-    const auto kv_plan = nexa::runtime::build_kv_cache_plan(info, kv_options);
+    const auto kv_plan = cubulate::runtime::build_kv_cache_plan(info, kv_options);
     expect(kv_plan.plan_ready, "expected KV cache plan to be ready");
     expect(kv_plan.architecture == "llama", "unexpected KV cache architecture");
     expect(kv_plan.layer_count == 2, "unexpected KV cache layer count");
@@ -634,11 +634,11 @@ int main() {
     expect(kv_plan.value_bytes_total == 393216, "unexpected KV cache total value bytes");
     expect(kv_plan.kv_bytes_total == 786432, "unexpected KV cache total bytes");
 
-    nexa::runtime::KvCachePlanOptions scalar_kv_options;
+    cubulate::runtime::KvCachePlanOptions scalar_kv_options;
     scalar_kv_options.context_length_override = 128;
     scalar_kv_options.bytes_per_element = 2;
     const auto scalar_kv_plan =
-        nexa::runtime::build_kv_cache_plan(scalar_kv_model_info(), scalar_kv_options);
+        cubulate::runtime::build_kv_cache_plan(scalar_kv_model_info(), scalar_kv_options);
     expect(scalar_kv_plan.plan_ready, "expected scalar KV cache plan to be ready");
     expect(scalar_kv_plan.layer_count == 3, "unexpected scalar KV cache layer count");
     expect(scalar_kv_plan.context_length == 128, "unexpected scalar KV cache context length");
@@ -657,11 +657,11 @@ int main() {
            "unexpected scalar KV cache total value bytes");
     expect(scalar_kv_plan.kv_bytes_total == 393216, "unexpected scalar KV cache total bytes");
 
-    nexa::runtime::KvCachePlanOptions key_length_kv_options;
+    cubulate::runtime::KvCachePlanOptions key_length_kv_options;
     key_length_kv_options.context_length_override = 128;
     key_length_kv_options.bytes_per_element = 4;
     const auto key_length_kv_plan =
-        nexa::runtime::build_kv_cache_plan(key_length_kv_model_info(), key_length_kv_options);
+        cubulate::runtime::build_kv_cache_plan(key_length_kv_model_info(), key_length_kv_options);
     expect(key_length_kv_plan.plan_ready, "expected key-length KV cache plan to be ready");
     expect(key_length_kv_plan.head_count == 8, "unexpected key-length KV cache head count");
     expect(key_length_kv_plan.head_dim == 256, "unexpected key-length KV cache head dimension");
@@ -702,12 +702,12 @@ int main() {
                *padded_info.tensors.at(0).logical_size == 4096,
            "unexpected padded tensor logical size");
     expect(padded_info.tensors.at(0).padding_size == 64, "unexpected padded tensor padding size");
-    const auto padded_plan = nexa::runtime::build_model_plan(padded_info, 4096);
+    const auto padded_plan = cubulate::runtime::build_model_plan(padded_info, 4096);
     expect(padded_plan.planned_gpu_tensor_count == 1,
            "expected logical-size planning to fit padded tensor in GPU budget");
     expect(padded_plan.planned_gpu_bytes == 4096, "unexpected planned GPU bytes for padded tensor");
 
-    const auto catalog = nexa::runtime::build_tensor_catalog(info);
+    const auto catalog = cubulate::runtime::build_tensor_catalog(info);
     expect(catalog.tensor_count == 1, "unexpected tensor catalog count");
     expect(catalog.named_tensor_count == 1, "unexpected tensor catalog named count");
     expect(catalog.duplicate_name_count == 0, "unexpected duplicate tensor name count");
@@ -722,23 +722,23 @@ int main() {
            "unexpected tensor catalog layer index");
     expect(catalog.layers.at(0).tensor_indices.size() == 1,
            "unexpected tensor catalog layer tensor count");
-    const auto* q_tensor = nexa::runtime::find_tensor(catalog, "blk.0.attn_q.weight");
+    const auto* q_tensor = cubulate::runtime::find_tensor(catalog, "blk.0.attn_q.weight");
     expect(q_tensor != nullptr, "expected tensor lookup by name");
     expect(q_tensor->index == 0, "unexpected looked-up tensor index");
     expect(q_tensor->layer_index.has_value() && *q_tensor->layer_index == 0,
            "unexpected looked-up tensor layer index");
     expect(q_tensor->role == "attn_q.weight", "unexpected looked-up tensor role");
-    expect(nexa::runtime::find_tensor(catalog, "missing.weight") == nullptr,
+    expect(cubulate::runtime::find_tensor(catalog, "missing.weight") == nullptr,
            "unexpected lookup hit for missing tensor");
 
-    const auto model_plan = nexa::runtime::build_model_plan(info, 4096);
+    const auto model_plan = cubulate::runtime::build_model_plan(info, 4096);
     expect(model_plan.architecture == "llama", "unexpected model plan architecture");
     expect(model_plan.block_count_key == "llama.block_count",
            "unexpected model plan block_count key");
     expect(model_plan.block_count_ready, "expected model plan block_count readiness");
     expect(model_plan.block_count == 2, "unexpected model plan block_count");
     const auto loaded_catalog =
-        nexa::runtime::build_tensor_catalog(model_plan, {"blk.0.attn_q.weight"});
+        cubulate::runtime::build_tensor_catalog(model_plan, {"blk.0.attn_q.weight"});
     expect(loaded_catalog.cuda_resident_tensor_count == 1,
            "unexpected CUDA resident tensor catalog count");
     expect(loaded_catalog.cuda_resident_bytes_total == 4096,
@@ -747,7 +747,7 @@ int main() {
            "unexpected CUDA resident tensor layer count");
 
     const auto qwen35_plan =
-        nexa::runtime::build_model_plan(qwen35_mixed_residency_model_info(), 65536);
+        cubulate::runtime::build_model_plan(qwen35_mixed_residency_model_info(), 65536);
     const auto tensor_resident = [&](const std::string& name) {
       const auto found =
           std::find_if(qwen35_plan.tensors.begin(), qwen35_plan.tensors.end(),

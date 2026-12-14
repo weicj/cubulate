@@ -1,4 +1,4 @@
-#include "nexa/runtime/request_scheduler.hpp"
+#include "cubulate/runtime/request_scheduler.hpp"
 
 #include <algorithm>
 #include <limits>
@@ -6,7 +6,7 @@
 #include <string_view>
 #include <utility>
 
-namespace nexa::runtime {
+namespace cubulate::runtime {
 namespace {
 
 void require(bool condition, const std::string& message) {
@@ -620,4 +620,4 @@ std::uint64_t RequestScheduler::hash() const noexcept {
   }
 }
 
-}  // namespace nexa::runtime
+}  // namespace cubulate::runtime

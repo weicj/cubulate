@@ -1,4 +1,4 @@
-#include "nexa/runtime/request_state.hpp"
+#include "cubulate/runtime/request_state.hpp"
 
 #include <iostream>
 #include <stdexcept>
@@ -6,12 +6,12 @@
 
 namespace {
 
-using nexa::runtime::BatchWorkKind;
-using nexa::runtime::GraphKey;
-using nexa::runtime::KvCacheFormat;
-using nexa::runtime::RequestLifecycle;
-using nexa::runtime::RequestState;
-using nexa::runtime::RequestTransition;
+using cubulate::runtime::BatchWorkKind;
+using cubulate::runtime::GraphKey;
+using cubulate::runtime::KvCacheFormat;
+using cubulate::runtime::RequestLifecycle;
+using cubulate::runtime::RequestState;
+using cubulate::runtime::RequestTransition;
 
 void expect(bool condition, const char* message) {
   if (!condition) {
@@ -72,7 +72,7 @@ void test_prefill_decode_progression_builds_execution_plans() {
   expect(first_prefill.computed_token_count == 0,
          "prefill plan should start at zero computed tokens");
   const auto prefill_plan = state.to_execution_batch_plan(
-      3, 2, make_kv_format(), {}, nexa::runtime::ResidencyMode::kDevicePreferred);
+      3, 2, make_kv_format(), {}, cubulate::runtime::ResidencyMode::kDevicePreferred);
   expect(prefill_plan.work_kind == BatchWorkKind::kPrefill,
          "request did not produce a prefill execution plan");
   expect(prefill_plan.total_token_count() == 2, "prefill execution token count is incorrect");
@@ -93,7 +93,7 @@ void test_prefill_decode_progression_builds_execution_plans() {
   expect(decode_plan.graph_key.request_count == 1, "graph request count was not derived");
   expect(decode_plan.graph_key.uniform, "single-request graph should be uniform");
 
-  nexa::runtime::RequestExecutionOptions dispatch_options;
+  cubulate::runtime::RequestExecutionOptions dispatch_options;
   dispatch_options.step_id = 4;
   dispatch_options.token_budget = 0;
   dispatch_options.kv_cache_format = make_kv_format();
@@ -101,7 +101,7 @@ void test_prefill_decode_progression_builds_execution_plans() {
   dispatch_options.placement.device_profile = "sm86";
   dispatch_options.placement.device_index = 0;
   dispatch_options.placement.residency_mode =
-      nexa::runtime::ResidencyMode::kDevicePreferred;
+      cubulate::runtime::ResidencyMode::kDevicePreferred;
   dispatch_options.selected_kernel_abi = "test-v1";
   dispatch_options.route = "cuda_graph";
   dispatch_options.graph_key = make_graph_key();

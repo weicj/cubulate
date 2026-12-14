@@ -1,4 +1,4 @@
-#include "nexa/runtime/request_context_coordinator.hpp"
+#include "cubulate/runtime/request_context_coordinator.hpp"
 
 #include <iostream>
 #include <memory>
@@ -9,7 +9,7 @@
 
 namespace {
 
-using namespace nexa::runtime;
+using namespace cubulate::runtime;
 
 void expect(bool condition, const char* message) {
   if (!condition) {

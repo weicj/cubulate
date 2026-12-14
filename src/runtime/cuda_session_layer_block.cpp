@@ -1,4 +1,4 @@
-#include "nexa/runtime/cuda_session_layer_block.hpp"
+#include "cubulate/runtime/cuda_session_layer_block.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -8,9 +8,9 @@
 #include <string>
 #include <utility>
 
-#include "nexa/cuda/timing.hpp"
+#include "cubulate/cuda/timing.hpp"
 
-namespace nexa::runtime {
+namespace cubulate::runtime {
 namespace {
 
 std::uint64_t checked_add_u64(std::uint64_t left, std::uint64_t right,
@@ -101,7 +101,7 @@ void validate_prompt_token(const PreparedCudaSession& session, std::size_t promp
 
 CudaSessionFfnBlockResult compute_cuda_session_ffn_block(
     PreparedCudaSession& session, const CudaSessionFfnBlockOptions& options,
-    const nexa::cuda::DeviceBuffer& residual_input, nexa::cuda::DeviceBuffer& residual_output) {
+    const cubulate::cuda::DeviceBuffer& residual_input, cubulate::cuda::DeviceBuffer& residual_output) {
   if (session.encoded_prompt.token_ids.empty()) {
     throw std::runtime_error("CUDA session FFN block requires at least one encoded prompt token");
   }
@@ -119,7 +119,7 @@ CudaSessionFfnBlockResult compute_cuda_session_ffn_block(
 
 CudaSessionShortconvResult compute_cuda_session_shortconv(
     PreparedCudaSession& session, const CudaSessionShortconvOptions& options,
-    const nexa::cuda::DeviceBuffer& hidden) {
+    const cubulate::cuda::DeviceBuffer& hidden) {
   if (session.encoded_prompt.token_ids.empty()) {
     throw std::runtime_error("CUDA session shortconv requires at least one encoded prompt token");
   }
@@ -137,7 +137,7 @@ CudaSessionShortconvResult compute_cuda_session_shortconv(
 
 CudaSessionTokenFfnBlockResult compute_cuda_session_token_ffn_block(
     PreparedCudaSession& session, const CudaSessionTokenFfnBlockOptions& options,
-    nexa::cuda::DeviceBuffer& residual_output) {
+    cubulate::cuda::DeviceBuffer& residual_output) {
   if (session.encoded_prompt.token_ids.empty()) {
     throw std::runtime_error(
         "CUDA session token FFN block requires at least one encoded prompt token");
@@ -166,7 +166,7 @@ CudaSessionTokenFfnBlockResult compute_cuda_session_token_ffn_block(
 
 CudaSessionTokenFfnLogitsResult compute_cuda_session_token_ffn_logits(
     PreparedCudaSession& session, const CudaSessionTokenFfnLogitsOptions& options,
-    nexa::cuda::DeviceBuffer& residual_output) {
+    cubulate::cuda::DeviceBuffer& residual_output) {
   auto preview_plan = build_session_layer_execution_plan(
       session, options.token_ffn_options.ffn_block_options.block_options.layer_index);
   auto preview_contract = build_layer_shape_contract(preview_plan);
@@ -191,7 +191,7 @@ CudaSessionTokenFfnLogitsResult compute_cuda_session_token_ffn_logits(
 
 CudaSessionInt8FfnBlockResult compute_cuda_session_int8_ffn_block(
     const CudaSessionExecutionView& view, const CudaSessionInt8FfnBlockOptions& options,
-    const nexa::cuda::DeviceBuffer& residual_input, nexa::cuda::DeviceBuffer& residual_output) {
+    const cubulate::cuda::DeviceBuffer& residual_input, cubulate::cuda::DeviceBuffer& residual_output) {
   constexpr const char* kContext = "CUDA session INT8 FFN block";
   view.validate();
   auto& session = view.shared();
@@ -230,7 +230,7 @@ CudaSessionInt8FfnBlockResult compute_cuda_session_int8_ffn_block(
 
   const auto hidden_bytes = to_size(
       checked_multiply_u64(preview_contract.hidden_size, sizeof(float), kContext), kContext);
-  nexa::cuda::DeviceBuffer ffn_output(hidden_bytes, session.model.options.device_index);
+  cubulate::cuda::DeviceBuffer ffn_output(hidden_bytes, session.model.options.device_index);
   std::unique_ptr<CudaInt8FfnExecutor> local_executor;
   CudaInt8FfnExecutor* executor = nullptr;
   if (session.layer_block_runner != nullptr) {
@@ -239,7 +239,7 @@ CudaSessionInt8FfnBlockResult compute_cuda_session_int8_ffn_block(
     local_executor = std::make_unique<CudaInt8FfnExecutor>(int8_options);
     executor = local_executor.get();
   }
-  const auto fuse_rmsnorm_to_int8 = !nexa::cuda::kernel_timing_enabled();
+  const auto fuse_rmsnorm_to_int8 = !cubulate::cuda::kernel_timing_enabled();
   CudaLayerRmsNormResult norm;
   CudaInt8FfnExecutionResult ffn;
   if (fuse_rmsnorm_to_int8) {
@@ -294,7 +294,7 @@ CudaSessionInt8FfnBlockResult compute_cuda_session_int8_ffn_block(
 
 CudaSessionInt8FfnBlockResult compute_cuda_session_int8_ffn_block(
     PreparedCudaSession& session, const CudaSessionInt8FfnBlockOptions& options,
-    const nexa::cuda::DeviceBuffer& residual_input, nexa::cuda::DeviceBuffer& residual_output) {
+    const cubulate::cuda::DeviceBuffer& residual_input, cubulate::cuda::DeviceBuffer& residual_output) {
   return compute_cuda_session_int8_ffn_block(
       make_cuda_session_execution_view(session, session.request_context()), options,
       residual_input, residual_output);
@@ -302,8 +302,8 @@ CudaSessionInt8FfnBlockResult compute_cuda_session_int8_ffn_block(
 
 CudaLayerAttentionBlockResult compute_cuda_session_attention_block_int8_qkv(
     const CudaSessionExecutionView& view, const CudaLayerAttentionBlockOptions& options,
-    const nexa::cuda::DeviceBuffer& residual_input,
-    nexa::cuda::DeviceBuffer& residual_output) {
+    const cubulate::cuda::DeviceBuffer& residual_input,
+    cubulate::cuda::DeviceBuffer& residual_output) {
   view.validate();
   auto& shared = view.shared();
   auto& request = view.request();
@@ -314,7 +314,7 @@ CudaLayerAttentionBlockResult compute_cuda_session_attention_block_int8_qkv(
 
 CudaSessionTokenInt8FfnBlockResult compute_cuda_session_token_int8_ffn_block(
     PreparedCudaSession& session, const CudaSessionTokenInt8FfnBlockOptions& options,
-    nexa::cuda::DeviceBuffer& residual_output) {
+    cubulate::cuda::DeviceBuffer& residual_output) {
   constexpr const char* kContext = "CUDA session token INT8 FFN block";
   validate_prompt_token(session, options.prompt_token_index, kContext);
 
@@ -341,7 +341,7 @@ CudaSessionTokenInt8FfnBlockResult compute_cuda_session_token_int8_ffn_block(
 
 CudaSessionTokenInt8FfnLogitsResult compute_cuda_session_token_int8_ffn_logits(
     PreparedCudaSession& session, const CudaSessionTokenInt8FfnLogitsOptions& options,
-    nexa::cuda::DeviceBuffer& residual_output) {
+    cubulate::cuda::DeviceBuffer& residual_output) {
   const auto preview_plan = build_session_layer_execution_plan(
       session, options.token_int8_ffn_options.int8_ffn_options.layer_index);
   const auto preview_contract = build_layer_shape_contract(preview_plan);
@@ -370,7 +370,7 @@ CudaSessionTokenInt8FfnLogitsResult compute_cuda_session_token_int8_ffn_logits(
 CudaSessionTokenStandardBlockInt8FfnResult compute_cuda_session_token_standard_block_int8_ffn(
     const CudaSessionExecutionView& view,
     const CudaSessionTokenStandardBlockInt8FfnOptions& options,
-    nexa::cuda::DeviceBuffer& residual_output) {
+    cubulate::cuda::DeviceBuffer& residual_output) {
   constexpr const char* kContext = "CUDA session token standard block INT8 FFN";
   view.validate();
   auto& session = view.shared();
@@ -409,7 +409,7 @@ CudaSessionTokenStandardBlockInt8FfnResult compute_cuda_session_token_standard_b
 
   const auto hidden_bytes = to_size(
       checked_multiply_u64(preview_contract.hidden_size, sizeof(float), kContext), kContext);
-  auto attention_residual = std::make_unique<nexa::cuda::DeviceBuffer>(
+  auto attention_residual = std::make_unique<cubulate::cuda::DeviceBuffer>(
       hidden_bytes, session.model.options.device_index);
 
   auto attention_options = options.attention_block_options;
@@ -443,7 +443,7 @@ CudaSessionTokenStandardBlockInt8FfnResult compute_cuda_session_token_standard_b
 
 CudaSessionTokenStandardBlockInt8FfnResult compute_cuda_session_token_standard_block_int8_ffn(
     PreparedCudaSession& session, const CudaSessionTokenStandardBlockInt8FfnOptions& options,
-    nexa::cuda::DeviceBuffer& residual_output) {
+    cubulate::cuda::DeviceBuffer& residual_output) {
   return compute_cuda_session_token_standard_block_int8_ffn(
       make_cuda_session_execution_view(session, session.request_context()), options,
       residual_output);
@@ -452,7 +452,7 @@ CudaSessionTokenStandardBlockInt8FfnResult compute_cuda_session_token_standard_b
 CudaSessionTokenStandardBlockInt8FfnLogitsResult
 compute_cuda_session_token_standard_block_int8_ffn_logits(
     PreparedCudaSession& session, const CudaSessionTokenStandardBlockInt8FfnLogitsOptions& options,
-    nexa::cuda::DeviceBuffer& residual_output) {
+    cubulate::cuda::DeviceBuffer& residual_output) {
   auto token_standard_int8_ffn = compute_cuda_session_token_standard_block_int8_ffn(
       session, options.token_standard_int8_ffn_options, residual_output);
   auto logits = compute_cuda_hidden_logits_int8_output(
@@ -471,7 +471,7 @@ compute_cuda_session_token_standard_block_int8_ffn_logits(
 CudaSessionPrefillStandardBlockInt8FfnLogitsResult
 compute_cuda_session_prefill_standard_block_int8_ffn_logits(
     PreparedCudaSession& session, const CudaSessionPrefillStandardBlockInt8FfnLogitsOptions& options,
-    nexa::cuda::DeviceBuffer& residual_output) {
+    cubulate::cuda::DeviceBuffer& residual_output) {
   constexpr const char* kContext = "CUDA session prefill standard block INT8 FFN logits";
   if (session.encoded_prompt.token_ids.empty()) {
     throw std::runtime_error(std::string(kContext) +
@@ -530,7 +530,7 @@ compute_cuda_session_prefill_standard_block_int8_ffn_logits(
 
 CudaSessionTokenStandardBlockResult compute_cuda_session_token_standard_block(
     PreparedCudaSession& session, const CudaSessionTokenStandardBlockOptions& options,
-    nexa::cuda::DeviceBuffer& residual_output) {
+    cubulate::cuda::DeviceBuffer& residual_output) {
   constexpr const char* kContext = "CUDA session token standard block";
   validate_prompt_token(session, options.prompt_token_index, kContext);
 
@@ -560,7 +560,7 @@ CudaSessionTokenStandardBlockResult compute_cuda_session_token_standard_block(
 
 CudaSessionTokenStandardBlockLogitsResult compute_cuda_session_token_standard_block_logits(
     PreparedCudaSession& session, const CudaSessionTokenStandardBlockLogitsOptions& options,
-    nexa::cuda::DeviceBuffer& residual_output) {
+    cubulate::cuda::DeviceBuffer& residual_output) {
   const auto preview_plan = build_session_layer_execution_plan(
       session, options.token_standard_options.block_options.layer_index);
   const auto preview_contract = build_layer_shape_contract(preview_plan);
@@ -658,7 +658,7 @@ CudaSessionTokenShortconvLogitsResult compute_cuda_session_token_shortconv_logit
 
 CudaSessionTokenShortconvFfnLogitsResult compute_cuda_session_token_shortconv_ffn_logits(
     PreparedCudaSession& session, const CudaSessionTokenShortconvFfnLogitsOptions& options,
-    nexa::cuda::DeviceBuffer& residual_output) {
+    cubulate::cuda::DeviceBuffer& residual_output) {
   const auto shortconv_layer =
       options.token_shortconv_options.shortconv_options.shortconv_options.layer_index;
   const auto ffn_layer = options.ffn_block_options.block_options.layer_index;
@@ -701,7 +701,7 @@ CudaSessionTokenShortconvFfnLogitsResult compute_cuda_session_token_shortconv_ff
 
 CudaSessionTokenLayerPipelineResult compute_cuda_session_token_layer_pipeline(
     PreparedCudaSession& session, const CudaSessionTokenLayerPipelineOptions& options,
-    nexa::cuda::DeviceBuffer& residual_output) {
+    cubulate::cuda::DeviceBuffer& residual_output) {
   const auto shortconv_layer = options.shortconv_ffn_logits_options.token_shortconv_options
                                    .shortconv_options.shortconv_options.layer_index;
   const auto ffn_layer =
@@ -766,11 +766,11 @@ CudaSessionTokenLayerSequencePipelineResult compute_cuda_session_token_layer_seq
   const auto hidden_bytes_u64 =
       checked_multiply_u64(hidden.hidden_size, sizeof(float), kContext);
   const auto hidden_bytes = to_size(hidden_bytes_u64, kContext);
-  nexa::cuda::DeviceBuffer residual_a(hidden_bytes, session.options.load_options.device_index);
-  nexa::cuda::DeviceBuffer residual_b(hidden_bytes, session.options.load_options.device_index);
+  cubulate::cuda::DeviceBuffer residual_a(hidden_bytes, session.options.load_options.device_index);
+  cubulate::cuda::DeviceBuffer residual_b(hidden_bytes, session.options.load_options.device_index);
 
-  const nexa::cuda::DeviceBuffer* current = hidden.hidden.output.get();
-  nexa::cuda::DeviceBuffer* next = &residual_a;
+  const cubulate::cuda::DeviceBuffer* current = hidden.hidden.output.get();
+  cubulate::cuda::DeviceBuffer* next = &residual_a;
 
   CudaSessionTokenLayerSequencePipelineResult result;
   result.layers.reserve(options.layer_count);
@@ -813,11 +813,11 @@ CudaSessionTokenLayerSequencePipelineResult compute_cuda_session_token_layer_seq
     next = (next == &residual_a) ? &residual_b : &residual_a;
   }
 
-  std::unique_ptr<nexa::cuda::DeviceBuffer> final_hidden_output;
+  std::unique_ptr<cubulate::cuda::DeviceBuffer> final_hidden_output;
   if (current == &residual_a) {
-    final_hidden_output = std::make_unique<nexa::cuda::DeviceBuffer>(std::move(residual_a));
+    final_hidden_output = std::make_unique<cubulate::cuda::DeviceBuffer>(std::move(residual_a));
   } else if (current == &residual_b) {
-    final_hidden_output = std::make_unique<nexa::cuda::DeviceBuffer>(std::move(residual_b));
+    final_hidden_output = std::make_unique<cubulate::cuda::DeviceBuffer>(std::move(residual_b));
   } else {
     throw std::runtime_error(
         "CUDA session token layer sequence pipeline did not produce a residual output");
@@ -847,4 +847,4 @@ CudaSessionTokenLayerSequencePipelineResult compute_cuda_session_token_layer_seq
   return result;
 }
 
-}  // namespace nexa::runtime
+}  // namespace cubulate::runtime

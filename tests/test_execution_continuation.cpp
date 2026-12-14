@@ -1,12 +1,12 @@
-#include "nexa/runtime/execution_continuation.hpp"
+#include "cubulate/runtime/execution_continuation.hpp"
 
 #include <iostream>
 #include <stdexcept>
 
 namespace {
 
-using nexa::runtime::ExecutionContinuationState;
-using nexa::runtime::SequenceBatchPlan;
+using cubulate::runtime::ExecutionContinuationState;
+using cubulate::runtime::SequenceBatchPlan;
 
 void expect(bool condition, const char* message) {
   if (!condition) {

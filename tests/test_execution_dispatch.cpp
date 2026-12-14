@@ -1,5 +1,5 @@
-#include "nexa/runtime/execution_dispatch.hpp"
-#include "nexa/runtime/request_state.hpp"
+#include "cubulate/runtime/execution_dispatch.hpp"
+#include "cubulate/runtime/request_state.hpp"
 
 #include <iostream>
 #include <stdexcept>
@@ -9,17 +9,17 @@
 
 namespace {
 
-using nexa::runtime::BatchWorkKind;
-using nexa::runtime::ExecutionBatchPlan;
-using nexa::runtime::ExecutionBatchDispatch;
-using nexa::runtime::ExecutionPlan;
-using nexa::runtime::ExecutionPlanIdentity;
-using nexa::runtime::ExecutionPlacement;
-using nexa::runtime::GraphKey;
-using nexa::runtime::KvCacheFormat;
-using nexa::runtime::KvOwnership;
-using nexa::runtime::ResidencyMode;
-using nexa::runtime::SequenceBatchPlan;
+using cubulate::runtime::BatchWorkKind;
+using cubulate::runtime::ExecutionBatchPlan;
+using cubulate::runtime::ExecutionBatchDispatch;
+using cubulate::runtime::ExecutionPlan;
+using cubulate::runtime::ExecutionPlanIdentity;
+using cubulate::runtime::ExecutionPlacement;
+using cubulate::runtime::GraphKey;
+using cubulate::runtime::KvCacheFormat;
+using cubulate::runtime::KvOwnership;
+using cubulate::runtime::ResidencyMode;
+using cubulate::runtime::SequenceBatchPlan;
 
 void expect(bool condition, const char* message) {
   if (!condition) {
@@ -134,11 +134,11 @@ void test_valid_dispatch_and_stable_identity() {
 }
 
 void test_request_state_can_be_wrapped() {
-  nexa::runtime::RequestState state;
+  cubulate::runtime::RequestState state;
   state.request_id = "request-2";
   state.sequence_id = 3;
   state.progress.prompt_token_count = 0;
-  state.transition(nexa::runtime::RequestTransition::kBeginDecode);
+  state.transition(cubulate::runtime::RequestTransition::kBeginDecode);
   state.schedule_tokens({99}, {0});
   auto batch = state.to_execution_batch_plan(1, 1, make_kv_format());
   auto placement = make_placement();

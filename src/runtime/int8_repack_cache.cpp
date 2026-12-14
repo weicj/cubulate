@@ -1,4 +1,4 @@
-#include "nexa/runtime/int8_repack_cache.hpp"
+#include "cubulate/runtime/int8_repack_cache.hpp"
 
 #include <algorithm>
 #include <array>
@@ -18,7 +18,7 @@
 #include <sys/stat.h>
 #endif
 
-namespace nexa::runtime {
+namespace cubulate::runtime {
 namespace {
 
 constexpr std::array<char, 8> kInt8RepackCacheMagic{{'N', 'X', 'I', '8', 'C', '0', '0', '1'}};
@@ -143,10 +143,10 @@ void update_optional_string_hash(Fnv1a64Hasher& hasher,
 }
 
 void update_optional_metadata_type_hash(
-    Fnv1a64Hasher& hasher, const std::optional<nexa::gguf::MetadataType>& value) {
+    Fnv1a64Hasher& hasher, const std::optional<cubulate::gguf::MetadataType>& value) {
   hasher.update_bool(value.has_value());
   if (value.has_value()) {
-    const auto encoded = static_cast<std::underlying_type_t<nexa::gguf::MetadataType>>(*value);
+    const auto encoded = static_cast<std::underlying_type_t<cubulate::gguf::MetadataType>>(*value);
     hasher.update_pod(encoded);
   }
 }
@@ -413,7 +413,7 @@ std::shared_ptr<SharedInt8RepackCache> get_or_load_int8_repack_cache(
 }
 
 std::string validate_int8_repack_cache_attach_compatibility(
-    const SharedInt8RepackCache& cache, const nexa::gguf::ModelInfo& info,
+    const SharedInt8RepackCache& cache, const cubulate::gguf::ModelInfo& info,
     const std::string& model_path) {
   if (cache.execution_format != "ExecW8A8RowwiseSymmetric") {
     return "int8-repack-cache execution format mismatch";
@@ -434,7 +434,7 @@ std::string validate_int8_repack_cache_attach_compatibility(
     return "int8-repack-cache source model path mismatch";
   }
 
-  std::unordered_map<std::string, const nexa::gguf::TensorInfo*> tensor_lookup;
+  std::unordered_map<std::string, const cubulate::gguf::TensorInfo*> tensor_lookup;
   tensor_lookup.reserve(info.tensors.size());
   for (const auto& tensor : info.tensors) {
     tensor_lookup.emplace(tensor.name, &tensor);
@@ -529,7 +529,7 @@ std::shared_ptr<const Int8RowwiseWeightReference> load_int8_repack_cache_tensor(
 
 }  // namespace
 
-std::string build_int8_repack_cache_model_contract_fingerprint(const nexa::gguf::ModelInfo& info) {
+std::string build_int8_repack_cache_model_contract_fingerprint(const cubulate::gguf::ModelInfo& info) {
   Fnv1a64Hasher hasher;
   hasher.update_string("nexallm_int8_repack_cache_model_contract_v1");
   hasher.update_pod(info.version);
@@ -611,7 +611,7 @@ std::filesystem::path resolve_existing_int8_repack_cache_auto_path(
 }
 
 Int8RepackCacheCatalog inspect_int8_repack_cache_catalog(
-    const nexa::gguf::ModelInfo& info, const std::string& model_path,
+    const cubulate::gguf::ModelInfo& info, const std::string& model_path,
     const std::string& requested_cache_path, bool cache_required) {
   Int8RepackCacheCatalog result;
   const auto resolved_path = requested_cache_path.empty()
@@ -676,7 +676,7 @@ Int8RepackCacheCatalog inspect_int8_repack_cache_catalog(
 }
 
 Int8RepackCacheTensorLoadResult load_int8_rowwise_weight_reference_from_repack_cache(
-    const nexa::gguf::ModelInfo& info, const std::string& model_path,
+    const cubulate::gguf::ModelInfo& info, const std::string& model_path,
     const std::string& requested_cache_path, bool cache_required,
     const std::string& tensor_name) {
   Int8RepackCacheTensorLoadResult result;
@@ -742,4 +742,4 @@ Int8RepackCacheTensorLoadResult load_int8_rowwise_weight_reference_from_repack_c
   return result;
 }
 
-}  // namespace nexa::runtime
+}  // namespace cubulate::runtime

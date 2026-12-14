@@ -7,10 +7,10 @@
 #include <stdexcept>
 #include <string>
 
-#include "nexa/cuda/qwen35_hybrid.hpp"
-#include "nexa/cuda/timing.hpp"
+#include "cubulate/cuda/qwen35_hybrid.hpp"
+#include "cubulate/cuda/timing.hpp"
 
-namespace nexa::cuda {
+namespace cubulate::cuda {
 namespace {
 
 void check(cudaError_t status, const char* context) {
@@ -2575,4 +2575,4 @@ CudaQwen35HeadwiseRmsNormIntoResult qwen35_headwise_rms_norm_f32_device_into(
   return result;
 }
 
-}  // namespace nexa::cuda
+}  // namespace cubulate::cuda

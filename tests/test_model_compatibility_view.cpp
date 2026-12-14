@@ -1,4 +1,4 @@
-#include "nexa/model/model_compatibility_view.hpp"
+#include "cubulate/model/model_compatibility_view.hpp"
 
 #include <cstdint>
 #include <iostream>
@@ -6,16 +6,16 @@
 
 namespace {
 
-using nexa::model::BlockKind;
-using nexa::model::BlockSpec;
-using nexa::model::DataType;
-using nexa::model::ModelSpec;
-using nexa::model::ModelSpecCompatibilityView;
-using nexa::model::ShapeDim;
-using nexa::model::StateSlotKind;
-using nexa::model::StateSlotSpec;
-using nexa::model::TensorBinding;
-using nexa::model::TensorRole;
+using cubulate::model::BlockKind;
+using cubulate::model::BlockSpec;
+using cubulate::model::DataType;
+using cubulate::model::ModelSpec;
+using cubulate::model::ModelSpecCompatibilityView;
+using cubulate::model::ShapeDim;
+using cubulate::model::StateSlotKind;
+using cubulate::model::StateSlotSpec;
+using cubulate::model::TensorBinding;
+using cubulate::model::TensorRole;
 
 void expect(bool condition, const char* message) {
   if (!condition) {
@@ -70,7 +70,7 @@ void test_view_exposes_semantic_block_facts() {
   expect(alpha != nullptr && alpha->source_name == "blk.0.ssm_alpha.weight",
          "compatibility view did not resolve semantic tensor binding");
   const auto* ssm_a = layer.tensor("ssm_a");
-  expect(ssm_a != nullptr && ssm_a->dtype == nexa::model::DataType::F32,
+  expect(ssm_a != nullptr && ssm_a->dtype == cubulate::model::DataType::F32,
          "compatibility view did not resolve auxiliary tensor binding");
 }
 

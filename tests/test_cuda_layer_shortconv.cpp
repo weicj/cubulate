@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-#include "nexa/runtime/cuda_layer_shortconv.hpp"
+#include "cubulate/runtime/cuda_layer_shortconv.hpp"
 
 namespace {
 
@@ -76,10 +76,10 @@ std::vector<std::uint8_t> float_bytes(const std::vector<float>& values) {
   return bytes;
 }
 
-nexa::runtime::LoadedCudaTensor make_tensor(const std::string& name, const std::string& type_name,
+cubulate::runtime::LoadedCudaTensor make_tensor(const std::string& name, const std::string& type_name,
                                             const std::vector<std::uint64_t>& dimensions,
                                             const std::vector<std::uint8_t>& encoded) {
-  nexa::runtime::LoadedCudaTensor tensor;
+  cubulate::runtime::LoadedCudaTensor tensor;
   tensor.plan.name = name;
   tensor.plan.type_name = type_name;
   tensor.plan.dimensions = dimensions;
@@ -88,15 +88,15 @@ nexa::runtime::LoadedCudaTensor make_tensor(const std::string& name, const std::
   tensor.plan.logical_size = encoded.size();
   tensor.plan.gpu_resident = true;
   tensor.stats.uploaded_bytes = encoded.size();
-  tensor.buffer = std::make_unique<nexa::cuda::DeviceBuffer>(encoded.size(), 0);
+  tensor.buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(encoded.size(), 0);
   tensor.buffer->copy_from_host(encoded.data(), encoded.size());
   return tensor;
 }
 
-void add_binding(nexa::runtime::LoadedCudaModel& model, std::size_t loaded_index,
+void add_binding(cubulate::runtime::LoadedCudaModel& model, std::size_t loaded_index,
                  std::size_t catalog_index, const std::string& role) {
   const auto& tensor = model.loaded_tensors.at(loaded_index);
-  nexa::runtime::WeightBindingEntry binding;
+  cubulate::runtime::WeightBindingEntry binding;
   binding.catalog_index = catalog_index;
   binding.name = tensor.plan.name;
   binding.type_name = tensor.plan.type_name;
@@ -116,7 +116,7 @@ void add_binding(nexa::runtime::LoadedCudaModel& model, std::size_t loaded_index
   ++model.weight_bindings.bound_weight_count;
 }
 
-nexa::runtime::LoadedCudaModel make_loaded_model(std::vector<std::uint64_t> in_proj_dimensions,
+cubulate::runtime::LoadedCudaModel make_loaded_model(std::vector<std::uint64_t> in_proj_dimensions,
                                                  std::vector<std::uint64_t> conv_dimensions,
                                                  std::vector<std::uint64_t> out_proj_dimensions,
                                                  const std::string& in_proj_type = "Q5_K",
@@ -124,7 +124,7 @@ nexa::runtime::LoadedCudaModel make_loaded_model(std::vector<std::uint64_t> in_p
                                                  const std::string& out_proj_type = "Q5_K") {
   constexpr std::size_t kHidden = 64;
   constexpr std::size_t kKernel = 3;
-  nexa::runtime::LoadedCudaModel model;
+  cubulate::runtime::LoadedCudaModel model;
   model.options.device_index = 0;
   model.loaded_tensors.push_back(make_tensor("blk.0.shortconv.in_proj.weight", in_proj_type,
                                              in_proj_dimensions,
@@ -141,12 +141,12 @@ nexa::runtime::LoadedCudaModel make_loaded_model(std::vector<std::uint64_t> in_p
   return model;
 }
 
-nexa::cuda::DeviceBuffer make_hidden(std::size_t hidden_size) {
+cubulate::cuda::DeviceBuffer make_hidden(std::size_t hidden_size) {
   std::vector<float> input(hidden_size);
   for (std::size_t i = 0; i < input.size(); ++i) {
     input[i] = static_cast<float>((i % 17) + 1) / 17.0F;
   }
-  nexa::cuda::DeviceBuffer buffer(input.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer buffer(input.size() * sizeof(float), 0);
   buffer.copy_from_host(input.data(), input.size() * sizeof(float));
   return buffer;
 }
@@ -154,9 +154,9 @@ nexa::cuda::DeviceBuffer make_hidden(std::size_t hidden_size) {
 void test_runtime_success() {
   auto model = make_loaded_model({64, 192}, {3, 64}, {64, 64});
   auto hidden = make_hidden(64);
-  nexa::runtime::CudaLayerShortconvOptions options;
+  cubulate::runtime::CudaLayerShortconvOptions options;
   options.layer_index = 0;
-  auto result = nexa::runtime::compute_cuda_layer_shortconv(model, options, hidden);
+  auto result = cubulate::runtime::compute_cuda_layer_shortconv(model, options, hidden);
 
   expect(result.device_index == 0, "unexpected device index");
   expect(result.layer_index == 0, "unexpected layer index");
@@ -202,9 +202,9 @@ void test_runtime_success() {
 void test_executor_reuses_workspace_and_rolls_state() {
   auto model = make_loaded_model({64, 192}, {3, 64}, {64, 64});
   auto hidden = make_hidden(64);
-  nexa::runtime::CudaLayerShortconvOptions options;
+  cubulate::runtime::CudaLayerShortconvOptions options;
   options.layer_index = 0;
-  nexa::runtime::CudaLayerShortconvExecutor executor(model, options);
+  cubulate::runtime::CudaLayerShortconvExecutor executor(model, options);
 
   const auto* state_address = executor.state().buffer->data();
   const auto first = executor.run(hidden);
@@ -242,25 +242,25 @@ void test_runtime_validation_errors() {
     auto model = make_loaded_model({64, 191}, {3, 64}, {64, 64});
     auto hidden = make_hidden(64);
     expect_throws("bad projection width",
-                  [&]() { (void)nexa::runtime::compute_cuda_layer_shortconv(model, {}, hidden); });
+                  [&]() { (void)cubulate::runtime::compute_cuda_layer_shortconv(model, {}, hidden); });
   }
   {
     auto model = make_loaded_model({64, 192}, {3, 63}, {64, 64});
     auto hidden = make_hidden(64);
     expect_throws("bad conv channels",
-                  [&]() { (void)nexa::runtime::compute_cuda_layer_shortconv(model, {}, hidden); });
+                  [&]() { (void)cubulate::runtime::compute_cuda_layer_shortconv(model, {}, hidden); });
   }
   {
     auto model = make_loaded_model({64, 192}, {3, 64}, {64, 64}, "F32", "F32", "Q5_K");
     auto hidden = make_hidden(64);
     expect_throws("bad in proj type",
-                  [&]() { (void)nexa::runtime::compute_cuda_layer_shortconv(model, {}, hidden); });
+                  [&]() { (void)cubulate::runtime::compute_cuda_layer_shortconv(model, {}, hidden); });
   }
   {
     auto model = make_loaded_model({64, 192}, {3, 64}, {64, 64}, "Q5_K", "Q5_K", "Q5_K");
     auto hidden = make_hidden(64);
     expect_throws("bad conv type",
-                  [&]() { (void)nexa::runtime::compute_cuda_layer_shortconv(model, {}, hidden); });
+                  [&]() { (void)cubulate::runtime::compute_cuda_layer_shortconv(model, {}, hidden); });
   }
 }
 

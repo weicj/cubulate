@@ -1,11 +1,11 @@
-#include "nexa/runtime/int8_execution.hpp"
+#include "cubulate/runtime/int8_execution.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 
-namespace nexa::runtime {
+namespace cubulate::runtime {
 namespace {
 
 std::size_t checked_size_from_u64(std::uint64_t value, const std::string& context) {
@@ -267,4 +267,4 @@ Int8MatvecResult matvec_int8_rowwise(const Int8WeightMatrix& weights,
   return result;
 }
 
-}  // namespace nexa::runtime
+}  // namespace cubulate::runtime

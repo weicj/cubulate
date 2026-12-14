@@ -1,4 +1,4 @@
-#include "nexa/runtime/kv_cache_plan.hpp"
+#include "cubulate/runtime/kv_cache_plan.hpp"
 
 #include <charconv>
 #include <limits>
@@ -9,10 +9,10 @@
 #include <system_error>
 #include <vector>
 
-#include "nexa/model/gguf_source_adapter.hpp"
-#include "nexa/model/model_lowering.hpp"
+#include "cubulate/model/gguf_source_adapter.hpp"
+#include "cubulate/model/model_lowering.hpp"
 
-namespace nexa::runtime {
+namespace cubulate::runtime {
 namespace {
 
 std::string metadata_string(const gguf::ModelInfo& info, const std::string& key) {
@@ -312,7 +312,7 @@ KvCachePlan build_kv_cache_plan_from_descriptors(
 
 }  // namespace
 
-KvCachePlan build_kv_cache_plan(const nexa::model::ModelSpec& model,
+KvCachePlan build_kv_cache_plan(const cubulate::model::ModelSpec& model,
                                 KvCachePlanOptions options, std::string path) {
   const auto validation = model.validate();
   if (!validation.ok()) {
@@ -352,8 +352,8 @@ KvCachePlan build_kv_cache_plan(const nexa::model::ModelSpec& model,
 }
 
 KvCachePlan build_kv_cache_plan(const gguf::ModelInfo& info, KvCachePlanOptions options) {
-  const auto source = nexa::model::make_source_model_view(info);
-  if (const auto model_spec = nexa::model::lower_source_model(source); model_spec.has_value()) {
+  const auto source = cubulate::model::make_source_model_view(info);
+  if (const auto model_spec = cubulate::model::lower_source_model(source); model_spec.has_value()) {
     return build_kv_cache_plan(*model_spec, options, info.path.string());
   }
 
@@ -491,4 +491,4 @@ KvCachePlan build_kv_cache_plan(const gguf::ModelInfo& info, KvCachePlanOptions 
   return plan;
 }
 
-}  // namespace nexa::runtime
+}  // namespace cubulate::runtime

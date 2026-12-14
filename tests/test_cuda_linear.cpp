@@ -8,11 +8,11 @@
 #include <utility>
 #include <vector>
 
-#include "nexa/cuda/activation.hpp"
-#include "nexa/cuda/linear.hpp"
-#include "nexa/cuda/timing.hpp"
-#include "nexa/gguf/quantization.hpp"
-#include "nexa/runtime/int8_execution.hpp"
+#include "cubulate/cuda/activation.hpp"
+#include "cubulate/cuda/linear.hpp"
+#include "cubulate/cuda/timing.hpp"
+#include "cubulate/gguf/quantization.hpp"
+#include "cubulate/runtime/int8_execution.hpp"
 
 namespace {
 
@@ -108,7 +108,7 @@ void compare_cuda_matvec(std::uint32_t ggml_type, const char* type_name,
   constexpr std::uint64_t kRows = 8;
   constexpr std::uint64_t kElements = kCols * kRows;
   const auto encoded = repeat_block(block, 2);
-  const auto cpu_weights = nexa::gguf::dequantize_to_f32(ggml_type, encoded, kElements, kElements);
+  const auto cpu_weights = cubulate::gguf::dequantize_to_f32(ggml_type, encoded, kElements, kElements);
   expect(cpu_weights.ok, "CPU reference dequant failed");
   expect(cpu_weights.values.size() == kElements, "unexpected CPU dequant output count");
 
@@ -119,12 +119,12 @@ void compare_cuda_matvec(std::uint32_t ggml_type, const char* type_name,
 
   const auto cpu = cpu_matvec(cpu_weights.values, kRows, kCols, input);
 
-  nexa::cuda::DeviceBuffer encoded_buffer(encoded.size(), 0);
+  cubulate::cuda::DeviceBuffer encoded_buffer(encoded.size(), 0);
   encoded_buffer.copy_from_host(encoded.data(), encoded.size());
-  nexa::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), 0);
   input_buffer.copy_from_host(input.data(), input.size() * sizeof(float));
 
-  const auto cuda = nexa::cuda::kquant_matvec_f32_device(
+  const auto cuda = cubulate::cuda::kquant_matvec_f32_device(
       encoded_buffer, ggml_type, std::vector<std::uint64_t>{kCols, kRows}, input_buffer, kRows);
   expect(cuda.cols == kCols, "unexpected CUDA matvec cols");
   expect(cuda.rows == kRows, "unexpected CUDA matvec rows");
@@ -141,8 +141,8 @@ void compare_cuda_matvec(std::uint32_t ggml_type, const char* type_name,
     }
   }
 
-  nexa::cuda::DeviceBuffer output_buffer(static_cast<std::size_t>(kRows) * sizeof(float), 0);
-  const auto cuda_into = nexa::cuda::kquant_matvec_f32_device_into(
+  cubulate::cuda::DeviceBuffer output_buffer(static_cast<std::size_t>(kRows) * sizeof(float), 0);
+  const auto cuda_into = cubulate::cuda::kquant_matvec_f32_device_into(
       encoded_buffer, ggml_type, std::vector<std::uint64_t>{kCols, kRows}, input_buffer,
       output_buffer, kRows);
   expect(cuda_into.cols == kCols, "unexpected CUDA matvec into cols");
@@ -173,12 +173,12 @@ void compare_f32_resident_linear() {
 
   std::vector<std::uint8_t> weight_bytes(weights.size() * sizeof(float));
   std::memcpy(weight_bytes.data(), weights.data(), weight_bytes.size());
-  nexa::cuda::DeviceBuffer weight_buffer(weight_bytes.size(), 0);
+  cubulate::cuda::DeviceBuffer weight_buffer(weight_bytes.size(), 0);
   weight_buffer.copy_from_host(weight_bytes.data(), weight_bytes.size());
-  nexa::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), 0);
   input_buffer.copy_from_host(input.data(), input.size() * sizeof(float));
 
-  const auto cuda = nexa::cuda::f32_matvec_f32_device(
+  const auto cuda = cubulate::cuda::f32_matvec_f32_device(
       weight_buffer, std::vector<std::uint64_t>{kCols, kRows}, input_buffer, kRows);
   expect(cuda.ggml_type == 0, "unexpected CUDA F32 matvec ggml type");
   expect(cuda.cols == kCols, "unexpected CUDA F32 matvec cols");
@@ -196,8 +196,8 @@ void compare_f32_resident_linear() {
     }
   }
 
-  nexa::cuda::DeviceBuffer output_buffer(static_cast<std::size_t>(kRows) * sizeof(float), 0);
-  const auto cuda_into = nexa::cuda::f32_matvec_f32_device_into(
+  cubulate::cuda::DeviceBuffer output_buffer(static_cast<std::size_t>(kRows) * sizeof(float), 0);
+  const auto cuda_into = cubulate::cuda::f32_matvec_f32_device_into(
       weight_buffer, std::vector<std::uint64_t>{kCols, kRows}, input_buffer, output_buffer, kRows);
   expect(cuda_into.ggml_type == 0, "unexpected CUDA F32 matvec-into ggml type");
   expect(cuda_into.output_count == kRows, "unexpected CUDA F32 matvec-into output count");
@@ -212,7 +212,7 @@ void compare_f32_resident_linear() {
     }
   }
 
-  const auto row = nexa::cuda::f32_extract_row_f32_device(
+  const auto row = cubulate::cuda::f32_extract_row_f32_device(
       weight_buffer, std::vector<std::uint64_t>{kCols, kRows}, kRowIndex);
   expect(row.ggml_type == 0, "unexpected CUDA F32 row extract ggml type");
   expect(row.cols == kCols, "unexpected CUDA F32 row extract cols");
@@ -237,12 +237,12 @@ void compare_output_limit() {
   const auto encoded = repeat_block(q4_k_sample_block(), 2);
   std::vector<float> input(static_cast<std::size_t>(kCols), 1.0F);
 
-  nexa::cuda::DeviceBuffer encoded_buffer(encoded.size(), 0);
+  cubulate::cuda::DeviceBuffer encoded_buffer(encoded.size(), 0);
   encoded_buffer.copy_from_host(encoded.data(), encoded.size());
-  nexa::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), 0);
   input_buffer.copy_from_host(input.data(), input.size() * sizeof(float));
 
-  const auto cuda = nexa::cuda::kquant_matvec_f32_device(
+  const auto cuda = cubulate::cuda::kquant_matvec_f32_device(
       encoded_buffer, 12, std::vector<std::uint64_t>{kCols, kRows}, input_buffer, 3);
   expect(cuda.output_count == 3, "CUDA matvec output_limit was not honored");
   expect(cuda.output_bytes == 3 * sizeof(float), "unexpected limited output bytes");
@@ -254,13 +254,13 @@ void compare_row_extract() {
   constexpr std::uint64_t kElements = kCols * kRows;
   constexpr std::uint64_t kRowIndex = 3;
   const auto encoded = repeat_block(q5_k_sample_block(), 2);
-  const auto cpu_weights = nexa::gguf::dequantize_to_f32(13, encoded, kElements, kElements);
+  const auto cpu_weights = cubulate::gguf::dequantize_to_f32(13, encoded, kElements, kElements);
   expect(cpu_weights.ok, "CPU reference dequant failed for row extract");
 
-  nexa::cuda::DeviceBuffer encoded_buffer(encoded.size(), 0);
+  cubulate::cuda::DeviceBuffer encoded_buffer(encoded.size(), 0);
   encoded_buffer.copy_from_host(encoded.data(), encoded.size());
 
-  const auto row = nexa::cuda::kquant_extract_row_f32_device(
+  const auto row = cubulate::cuda::kquant_extract_row_f32_device(
       encoded_buffer, 13, std::vector<std::uint64_t>{kCols, kRows}, kRowIndex);
   expect(row.cols == kCols, "unexpected row extract cols");
   expect(row.rows == kRows, "unexpected row extract rows");
@@ -280,7 +280,7 @@ void compare_row_extract() {
     }
   }
 
-  const auto logits = nexa::cuda::kquant_matvec_f32_device(
+  const auto logits = cubulate::cuda::kquant_matvec_f32_device(
       encoded_buffer, 13, std::vector<std::uint64_t>{kCols, kRows}, *row.output, 5);
   const auto cpu_logits = cpu_matvec(cpu_weights.values, kRows, kCols, row_values);
   std::vector<float> cuda_logits(logits.output_count);
@@ -313,15 +313,15 @@ void compare_cuda_int8_rowwise_row_extract() {
     }
   }
 
-  nexa::cuda::DeviceBuffer weight_buffer(weights.size(), 0);
-  nexa::cuda::DeviceBuffer scale_buffer(scales.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer weight_buffer(weights.size(), 0);
+  cubulate::cuda::DeviceBuffer scale_buffer(scales.size() * sizeof(float), 0);
   weight_buffer.copy_from_host(weights.data(), weights.size());
   scale_buffer.copy_from_host(scales.data(), scales.size() * sizeof(float));
 
-  nexa::cuda::CudaInt8RowwiseRowExtractResult extracted;
+  cubulate::cuda::CudaInt8RowwiseRowExtractResult extracted;
   {
-    nexa::cuda::ScopedKernelTiming timing(false);
-    extracted = nexa::cuda::int8_rowwise_extract_row_f32_device(
+    cubulate::cuda::ScopedKernelTiming timing(false);
+    extracted = cubulate::cuda::int8_rowwise_extract_row_f32_device(
         weight_buffer, scale_buffer, kRows, kCols, kRowIndex);
   }
   expect(extracted.device_index == 0, "unexpected CUDA INT8 row extract device");
@@ -351,19 +351,19 @@ void compare_cuda_int8_rowwise_matvec() {
   };
   const std::vector<float> input = {0.25F, -0.5F, 0.75F, -1.25F, 0.5F, -0.25F, 1.0F};
 
-  const auto packed = nexa::runtime::repack_weights_to_int8_rowwise(weights, kRows, kCols);
-  const auto activation = nexa::runtime::quantize_activation_to_int8(input);
-  const auto cpu = nexa::runtime::matvec_int8_rowwise(packed, activation, kRows);
+  const auto packed = cubulate::runtime::repack_weights_to_int8_rowwise(weights, kRows, kCols);
+  const auto activation = cubulate::runtime::quantize_activation_to_int8(input);
+  const auto cpu = cubulate::runtime::matvec_int8_rowwise(packed, activation, kRows);
 
-  nexa::cuda::DeviceBuffer weight_buffer(packed.values.size(), 0);
+  cubulate::cuda::DeviceBuffer weight_buffer(packed.values.size(), 0);
   weight_buffer.copy_from_host(packed.values.data(), packed.values.size());
-  nexa::cuda::DeviceBuffer row_scale_buffer(packed.row_scales.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer row_scale_buffer(packed.row_scales.size() * sizeof(float), 0);
   row_scale_buffer.copy_from_host(packed.row_scales.data(),
                                   packed.row_scales.size() * sizeof(float));
-  nexa::cuda::DeviceBuffer input_buffer(activation.values.size(), 0);
+  cubulate::cuda::DeviceBuffer input_buffer(activation.values.size(), 0);
   input_buffer.copy_from_host(activation.values.data(), activation.values.size());
 
-  const auto cuda = nexa::cuda::int8_rowwise_matvec_f32_device(
+  const auto cuda = cubulate::cuda::int8_rowwise_matvec_f32_device(
       weight_buffer, row_scale_buffer, kRows, kCols, input_buffer, activation.scale, kRows);
   expect(cuda.rows == kRows, "unexpected CUDA INT8 matvec rows");
   expect(cuda.cols == kCols, "unexpected CUDA INT8 matvec cols");
@@ -387,8 +387,8 @@ void compare_cuda_int8_rowwise_matvec() {
     }
   }
 
-  nexa::cuda::DeviceBuffer output_buffer(2U * sizeof(float), 0);
-  const auto cuda_into = nexa::cuda::int8_rowwise_matvec_f32_device_into(
+  cubulate::cuda::DeviceBuffer output_buffer(2U * sizeof(float), 0);
+  const auto cuda_into = cubulate::cuda::int8_rowwise_matvec_f32_device_into(
       weight_buffer, row_scale_buffer, kRows, kCols, input_buffer, activation.scale, output_buffer,
       2);
   expect(cuda_into.output_count == 2, "unexpected CUDA INT8 matvec into output count");
@@ -404,23 +404,23 @@ void compare_cuda_int8_rowwise_matvec() {
     }
   }
 
-  nexa::cuda::DeviceBuffer f32_input_buffer(input.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer device_quant_input_buffer(input.size(), 0);
+  cubulate::cuda::DeviceBuffer f32_input_buffer(input.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer device_quant_input_buffer(input.size(), 0);
   const auto partial_count =
-      nexa::cuda::symmetric_int8_quantize_partial_count(static_cast<std::uint64_t>(input.size()));
-  nexa::cuda::DeviceBuffer device_partials(partial_count * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer device_scale_buffer(sizeof(float) + sizeof(std::int32_t), 0);
-  nexa::cuda::DeviceBuffer device_scale_output_buffer(
+      cubulate::cuda::symmetric_int8_quantize_partial_count(static_cast<std::uint64_t>(input.size()));
+  cubulate::cuda::DeviceBuffer device_partials(partial_count * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer device_scale_buffer(sizeof(float) + sizeof(std::int32_t), 0);
+  cubulate::cuda::DeviceBuffer device_scale_output_buffer(
       static_cast<std::size_t>(kRows) * sizeof(float), 0);
   f32_input_buffer.copy_from_host(input.data(), input.size() * sizeof(float));
-  nexa::cuda::CudaQuantizeF32ToInt8IntoResult device_quant;
-  nexa::cuda::CudaInt8RowwiseMatvecIntoResult device_projection;
+  cubulate::cuda::CudaQuantizeF32ToInt8IntoResult device_quant;
+  cubulate::cuda::CudaInt8RowwiseMatvecIntoResult device_projection;
   {
-    nexa::cuda::ScopedKernelTiming timing(false);
-    device_quant = nexa::cuda::quantize_f32_to_int8_symmetric_device_scale_into(
+    cubulate::cuda::ScopedKernelTiming timing(false);
+    device_quant = cubulate::cuda::quantize_f32_to_int8_symmetric_device_scale_into(
         f32_input_buffer, device_quant_input_buffer, device_partials, device_scale_buffer,
         static_cast<std::uint64_t>(input.size()));
-    device_projection = nexa::cuda::int8_rowwise_matvec_f32_device_scale_into(
+    device_projection = cubulate::cuda::int8_rowwise_matvec_f32_device_scale_into(
         weight_buffer, row_scale_buffer, kRows, kCols, device_quant_input_buffer,
         device_scale_buffer, device_scale_output_buffer, kRows);
   }
@@ -441,10 +441,10 @@ void compare_cuda_int8_rowwise_matvec() {
     }
   }
 
-  nexa::cuda::DeviceBuffer too_small_scale(3, 0);
+  cubulate::cuda::DeviceBuffer too_small_scale(3, 0);
   bool rejected_small_scale = false;
   try {
-    (void)nexa::cuda::int8_rowwise_matvec_f32_device_scale_into(
+    (void)cubulate::cuda::int8_rowwise_matvec_f32_device_scale_into(
         weight_buffer, row_scale_buffer, kRows, kCols, input_buffer, too_small_scale,
         device_scale_output_buffer, kRows);
   } catch (const std::exception&) {
@@ -460,7 +460,7 @@ void compare_cuda_int8_rowwise_batched_matmul() {
   constexpr std::uint64_t kRows = 7;
   constexpr std::uint64_t kCols = 64;
   const auto weights = dense_f32_values(kRows, kCols);
-  const auto packed = nexa::runtime::repack_weights_to_int8_rowwise(weights, kRows, kCols);
+  const auto packed = cubulate::runtime::repack_weights_to_int8_rowwise(weights, kRows, kCols);
 
   std::vector<std::int8_t> input_values;
   std::vector<float> input_scales;
@@ -474,24 +474,24 @@ void compare_cuda_int8_rowwise_batched_matmul() {
       row[static_cast<std::size_t>(col)] =
           static_cast<float>(static_cast<int>((token * 11 + col * 7) % 31) - 15) * 0.125F;
     }
-    const auto quantized = nexa::runtime::quantize_activation_to_int8(row);
+    const auto quantized = cubulate::runtime::quantize_activation_to_int8(row);
     input_rows.push_back(row);
     input_values.insert(input_values.end(), quantized.values.begin(), quantized.values.end());
     input_scales.push_back(quantized.scale);
   }
 
-  nexa::cuda::DeviceBuffer weight_buffer(packed.values.size(), 0);
-  nexa::cuda::DeviceBuffer row_scale_buffer(packed.row_scales.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer input_buffer(input_values.size(), 0);
-  nexa::cuda::DeviceBuffer input_scale_buffer(input_scales.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer output_buffer(static_cast<std::size_t>(kBatch * kRows) * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer weight_buffer(packed.values.size(), 0);
+  cubulate::cuda::DeviceBuffer row_scale_buffer(packed.row_scales.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer input_buffer(input_values.size(), 0);
+  cubulate::cuda::DeviceBuffer input_scale_buffer(input_scales.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer output_buffer(static_cast<std::size_t>(kBatch * kRows) * sizeof(float), 0);
   weight_buffer.copy_from_host(packed.values.data(), packed.values.size());
   row_scale_buffer.copy_from_host(packed.row_scales.data(),
                                   packed.row_scales.size() * sizeof(float));
   input_buffer.copy_from_host(input_values.data(), input_values.size());
   input_scale_buffer.copy_from_host(input_scales.data(), input_scales.size() * sizeof(float));
 
-  const auto result = nexa::cuda::int8_rowwise_batched_matmul_f32_device_scale_into(
+  const auto result = cubulate::cuda::int8_rowwise_batched_matmul_f32_device_scale_into(
       weight_buffer, row_scale_buffer, kRows, kCols, input_buffer, input_scale_buffer, kBatch,
       output_buffer);
   expect(result.batch == kBatch && result.rows == kRows && result.cols == kCols,
@@ -503,8 +503,8 @@ void compare_cuda_int8_rowwise_batched_matmul() {
   std::vector<float> actual(static_cast<std::size_t>(kBatch * kRows));
   output_buffer.copy_to_host(actual.data(), actual.size() * sizeof(float));
   for (std::uint64_t token = 0; token < kBatch; ++token) {
-    const auto quantized = nexa::runtime::quantize_activation_to_int8(input_rows[token]);
-    const auto expected = nexa::runtime::matvec_int8_rowwise(packed, quantized, kRows);
+    const auto quantized = cubulate::runtime::quantize_activation_to_int8(input_rows[token]);
+    const auto expected = cubulate::runtime::matvec_int8_rowwise(packed, quantized, kRows);
     for (std::uint64_t row = 0; row < kRows; ++row) {
       const auto index = static_cast<std::size_t>(token * kRows + row);
       if (std::fabs(actual[index] - expected.output[static_cast<std::size_t>(row)]) > 0.00001F) {
@@ -515,13 +515,13 @@ void compare_cuda_int8_rowwise_batched_matmul() {
 
   constexpr std::uint64_t kFirstRows = 3;
   constexpr std::uint64_t kSecondRows = kRows - kFirstRows;
-  nexa::cuda::DeviceBuffer first_output_buffer(
+  cubulate::cuda::DeviceBuffer first_output_buffer(
       static_cast<std::size_t>(kBatch * kFirstRows) * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer second_output_buffer(
+  cubulate::cuda::DeviceBuffer second_output_buffer(
       static_cast<std::size_t>(kBatch * kSecondRows) * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer accumulator_buffer(
+  cubulate::cuda::DeviceBuffer accumulator_buffer(
       static_cast<std::size_t>(kBatch * kRows) * sizeof(std::int32_t), 0);
-  (void)nexa::cuda::int8_rowwise_batched_matmul_f32_device_scale_scatter2_into(
+  (void)cubulate::cuda::int8_rowwise_batched_matmul_f32_device_scale_scatter2_into(
       weight_buffer, row_scale_buffer, kRows, kCols, input_buffer, input_scale_buffer, kBatch,
       kFirstRows, kSecondRows, first_output_buffer, second_output_buffer, accumulator_buffer);
   std::vector<float> first_actual(static_cast<std::size_t>(kBatch * kFirstRows));
@@ -557,19 +557,19 @@ void benchmark_cuda_int8_rowwise_batched_matmul_qwen_geometry() {
   for (std::size_t i = 0; i < input.size(); ++i) {
     input[i] = static_cast<std::int8_t>(static_cast<int>(i % 13U) - 6);
   }
-  nexa::cuda::DeviceBuffer weight_buffer(weights.size(), 0);
-  nexa::cuda::DeviceBuffer row_scale_buffer(row_scales.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer input_buffer(input.size(), 0);
-  nexa::cuda::DeviceBuffer input_scale_buffer(input_scales.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer output_buffer(static_cast<std::size_t>(kBatch * kRows) * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer weight_buffer(weights.size(), 0);
+  cubulate::cuda::DeviceBuffer row_scale_buffer(row_scales.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer input_buffer(input.size(), 0);
+  cubulate::cuda::DeviceBuffer input_scale_buffer(input_scales.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer output_buffer(static_cast<std::size_t>(kBatch * kRows) * sizeof(float), 0);
   weight_buffer.copy_from_host(weights.data(), weights.size());
   row_scale_buffer.copy_from_host(row_scales.data(), row_scales.size() * sizeof(float));
   input_buffer.copy_from_host(input.data(), input.size());
   input_scale_buffer.copy_from_host(input_scales.data(), input_scales.size() * sizeof(float));
-  nexa::cuda::CudaInt8RowwiseBatchedMatmulIntoResult result;
+  cubulate::cuda::CudaInt8RowwiseBatchedMatmulIntoResult result;
   {
-    nexa::cuda::ScopedKernelTiming timing(true);
-    result = nexa::cuda::int8_rowwise_batched_matmul_f32_device_scale_into(
+    cubulate::cuda::ScopedKernelTiming timing(true);
+    result = cubulate::cuda::int8_rowwise_batched_matmul_f32_device_scale_into(
         weight_buffer, row_scale_buffer, kRows, kCols, input_buffer, input_scale_buffer, kBatch,
         output_buffer);
   }
@@ -581,7 +581,7 @@ void compare_cuda_int4_rowwise_matvec() {
   constexpr std::uint64_t kRows = 4;
   constexpr std::uint64_t kCols = 8;
   constexpr float kInputScale = 0.03125F;
-  nexa::runtime::Int8WeightMatrix source;
+  cubulate::runtime::Int8WeightMatrix source;
   source.format = "ExecW8A8RowwiseSymmetric";
   source.rows = kRows;
   source.cols = kCols;
@@ -591,7 +591,7 @@ void compare_cuda_int4_rowwise_matvec() {
   };
   source.row_scales = {0.015F, 0.02F, 0.03F, 0.04F};
   const std::vector<std::int8_t> input = {11, -9, 7, -5, 3, -1, 13, -15};
-  const auto packed = nexa::runtime::repack_int8_rowwise_weights_to_int4(source);
+  const auto packed = cubulate::runtime::repack_int8_rowwise_weights_to_int4(source);
   expect(packed.format == "ExecW4A8RowwiseSymmetric", "unexpected packed INT4 format");
   expect(packed.values.size() == static_cast<std::size_t>(kRows * kCols / 2U),
          "unexpected packed INT4 byte count");
@@ -612,11 +612,11 @@ void compare_cuda_int4_rowwise_matvec() {
                                               kInputScale;
   }
 
-  nexa::cuda::DeviceBuffer weight_buffer(packed.values.size(), 0);
-  nexa::cuda::DeviceBuffer row_scale_buffer(packed.row_scales.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer input_buffer(input.size(), 0);
-  nexa::cuda::DeviceBuffer output_buffer(expected.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer device_scale_buffer(sizeof(float) + sizeof(std::int32_t), 0);
+  cubulate::cuda::DeviceBuffer weight_buffer(packed.values.size(), 0);
+  cubulate::cuda::DeviceBuffer row_scale_buffer(packed.row_scales.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer input_buffer(input.size(), 0);
+  cubulate::cuda::DeviceBuffer output_buffer(expected.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer device_scale_buffer(sizeof(float) + sizeof(std::int32_t), 0);
   weight_buffer.copy_from_host(packed.values.data(), packed.values.size());
   row_scale_buffer.copy_from_host(packed.row_scales.data(),
                                   packed.row_scales.size() * sizeof(float));
@@ -629,7 +629,7 @@ void compare_cuda_int4_rowwise_matvec() {
   const DeviceScaleAndSum scale_and_sum{kInputScale, input_sum};
   device_scale_buffer.copy_from_host(&scale_and_sum, sizeof(scale_and_sum));
 
-  const auto host_scale = nexa::cuda::int8_rowwise_matvec_f32_device_into(
+  const auto host_scale = cubulate::cuda::int8_rowwise_matvec_f32_device_into(
       weight_buffer, row_scale_buffer, kRows, kCols, input_buffer, kInputScale, output_buffer,
       expected.size());
   expect(host_scale.weight_value_bytes == packed.values.size(),
@@ -642,7 +642,7 @@ void compare_cuda_int4_rowwise_matvec() {
     }
   }
 
-  const auto device_scale = nexa::cuda::int8_rowwise_matvec_f32_device_scale_into(
+  const auto device_scale = cubulate::cuda::int8_rowwise_matvec_f32_device_scale_into(
       weight_buffer, row_scale_buffer, kRows, kCols, input_buffer, device_scale_buffer,
       output_buffer, expected.size());
   expect(device_scale.input_scale_device_resident,
@@ -659,7 +659,7 @@ void compare_cuda_int4_rowwise_non_vector_width() {
   constexpr std::uint64_t kRows = 3;
   constexpr std::uint64_t kCols = 6;
   constexpr float kInputScale = 0.0625F;
-  nexa::runtime::Int8WeightMatrix source;
+  cubulate::runtime::Int8WeightMatrix source;
   source.format = "ExecW8A8RowwiseSymmetric";
   source.rows = kRows;
   source.cols = kCols;
@@ -668,7 +668,7 @@ void compare_cuda_int4_rowwise_non_vector_width() {
   };
   source.row_scales = {0.015F, 0.025F, 0.035F};
   const std::vector<std::int8_t> input = {11, -9, 7, -5, 3, -1};
-  const auto packed = nexa::runtime::repack_int8_rowwise_weights_to_int4(source);
+  const auto packed = cubulate::runtime::repack_int8_rowwise_weights_to_int4(source);
   const auto packed_row_bytes = ((kCols + 3U) / 4U) * 2U;
   expect(packed.values.size() == static_cast<std::size_t>(kRows * packed_row_bytes),
          "unexpected CUDA non-vector INT4 byte count");
@@ -689,11 +689,11 @@ void compare_cuda_int4_rowwise_non_vector_width() {
                                               kInputScale;
   }
 
-  nexa::cuda::DeviceBuffer weight_buffer(packed.values.size(), 0);
-  nexa::cuda::DeviceBuffer row_scale_buffer(packed.row_scales.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer input_buffer(input.size(), 0);
-  nexa::cuda::DeviceBuffer output_buffer(expected.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer device_scale_buffer(sizeof(float) + sizeof(std::int32_t), 0);
+  cubulate::cuda::DeviceBuffer weight_buffer(packed.values.size(), 0);
+  cubulate::cuda::DeviceBuffer row_scale_buffer(packed.row_scales.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer input_buffer(input.size(), 0);
+  cubulate::cuda::DeviceBuffer output_buffer(expected.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer device_scale_buffer(sizeof(float) + sizeof(std::int32_t), 0);
   weight_buffer.copy_from_host(packed.values.data(), packed.values.size());
   row_scale_buffer.copy_from_host(packed.row_scales.data(),
                                   packed.row_scales.size() * sizeof(float));
@@ -706,7 +706,7 @@ void compare_cuda_int4_rowwise_non_vector_width() {
       kInputScale, std::accumulate(input.begin(), input.end(), std::int32_t{0})};
   device_scale_buffer.copy_from_host(&scale_and_sum, sizeof(scale_and_sum));
 
-  (void)nexa::cuda::int8_rowwise_matvec_f32_device_scale_into(
+  (void)cubulate::cuda::int8_rowwise_matvec_f32_device_scale_into(
       weight_buffer, row_scale_buffer, kRows, kCols, input_buffer, device_scale_buffer,
       output_buffer, expected.size());
   std::vector<float> output(expected.size());
@@ -721,7 +721,7 @@ void compare_cuda_int4_rowwise_non_vector_width() {
 void compare_cuda_int8_rowwise_repack_to_int4() {
   constexpr std::uint64_t kRows = 5;
   constexpr std::uint64_t kCols = 1027;
-  nexa::runtime::Int8WeightMatrix source;
+  cubulate::runtime::Int8WeightMatrix source;
   source.format = "ExecW8A8RowwiseSymmetric";
   source.rows = kRows;
   source.cols = kCols;
@@ -736,20 +736,20 @@ void compare_cuda_int8_rowwise_repack_to_int4() {
   for (std::uint64_t col = 0; col < kCols; ++col) {
     source.values[static_cast<std::size_t>((kRows - 1U) * kCols + col)] = 0;
   }
-  const auto expected = nexa::runtime::repack_int8_rowwise_weights_to_int4(source);
+  const auto expected = cubulate::runtime::repack_int8_rowwise_weights_to_int4(source);
 
-  nexa::cuda::DeviceBuffer source_values(source.values.size(), 0);
-  nexa::cuda::DeviceBuffer source_row_scales(source.row_scales.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer packed_values(expected.values.size(), 0);
-  nexa::cuda::DeviceBuffer packed_row_scales(expected.row_scales.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer source_values(source.values.size(), 0);
+  cubulate::cuda::DeviceBuffer source_row_scales(source.row_scales.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer packed_values(expected.values.size(), 0);
+  cubulate::cuda::DeviceBuffer packed_row_scales(expected.row_scales.size() * sizeof(float), 0);
   source_values.copy_from_host(source.values.data(), source.values.size());
   source_row_scales.copy_from_host(source.row_scales.data(),
                                    source.row_scales.size() * sizeof(float));
 
-  nexa::cuda::CudaInt8RowwiseRepackToInt4IntoResult conversion;
+  cubulate::cuda::CudaInt8RowwiseRepackToInt4IntoResult conversion;
   {
-    nexa::cuda::ScopedKernelTiming timing(false);
-    conversion = nexa::cuda::int8_rowwise_repack_to_int4_device_into(
+    cubulate::cuda::ScopedKernelTiming timing(false);
+    conversion = cubulate::cuda::int8_rowwise_repack_to_int4_device_into(
         source_values, source_row_scales, kRows, kCols, packed_values, packed_row_scales);
   }
   expect(conversion.rows == kRows && conversion.cols == kCols,
@@ -802,17 +802,17 @@ void compare_cuda_int8_rowwise_warp_per_row_matvec() {
         static_cast<float>(accumulator) * row_scales[static_cast<std::size_t>(row)] * kInputScale;
   }
 
-  nexa::cuda::DeviceBuffer weight_buffer(weights.size(), 0);
-  nexa::cuda::DeviceBuffer row_scale_buffer(row_scales.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer input_buffer(input.size(), 0);
-  nexa::cuda::DeviceBuffer output_buffer(expected.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer device_scale_buffer(sizeof(float) + sizeof(std::int32_t), 0);
+  cubulate::cuda::DeviceBuffer weight_buffer(weights.size(), 0);
+  cubulate::cuda::DeviceBuffer row_scale_buffer(row_scales.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer input_buffer(input.size(), 0);
+  cubulate::cuda::DeviceBuffer output_buffer(expected.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer device_scale_buffer(sizeof(float) + sizeof(std::int32_t), 0);
   weight_buffer.copy_from_host(weights.data(), weights.size());
   row_scale_buffer.copy_from_host(row_scales.data(), row_scales.size() * sizeof(float));
   input_buffer.copy_from_host(input.data(), input.size());
   device_scale_buffer.copy_from_host(&kInputScale, sizeof(kInputScale));
 
-  const auto host_scale = nexa::cuda::int8_rowwise_matvec_f32_device_into(
+  const auto host_scale = cubulate::cuda::int8_rowwise_matvec_f32_device_into(
       weight_buffer, row_scale_buffer, kRows, kCols, input_buffer, kInputScale, output_buffer,
       expected.size());
   expect(host_scale.output_count == expected.size(),
@@ -825,7 +825,7 @@ void compare_cuda_int8_rowwise_warp_per_row_matvec() {
     }
   }
 
-  const auto device_scale = nexa::cuda::int8_rowwise_matvec_f32_device_scale_into(
+  const auto device_scale = cubulate::cuda::int8_rowwise_matvec_f32_device_scale_into(
       weight_buffer, row_scale_buffer, kRows, kCols, input_buffer, device_scale_buffer,
       output_buffer, expected.size());
   expect(device_scale.input_scale_device_resident,
@@ -843,10 +843,10 @@ void compare_cuda_int8_rowwise_warp_per_row_matvec() {
     addend[row] = static_cast<float>(static_cast<int>(row % 19U) - 9) * 0.03125F;
     expected_with_addend[row] = expected[row] + addend[row];
   }
-  nexa::cuda::DeviceBuffer addend_buffer(addend.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer add_output_buffer(expected.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer addend_buffer(addend.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer add_output_buffer(expected.size() * sizeof(float), 0);
   addend_buffer.copy_from_host(addend.data(), addend.size() * sizeof(float));
-  const auto fused_add = nexa::cuda::int8_rowwise_matvec_f32_device_scale_add_into(
+  const auto fused_add = cubulate::cuda::int8_rowwise_matvec_f32_device_scale_add_into(
       weight_buffer, row_scale_buffer, kRows, kCols, input_buffer, device_scale_buffer,
       addend_buffer, add_output_buffer, expected.size());
   expect(fused_add.input_scale_device_resident,
@@ -875,31 +875,31 @@ void compare_cuda_int8_rowwise_dual_matvec() {
   const std::vector<float> input = {0.25F, -0.5F, 0.75F, -1.25F, 0.5F, -0.25F, 1.0F, -0.75F};
 
   const auto first_packed =
-      nexa::runtime::repack_weights_to_int8_rowwise(first_weights, kRows, kCols);
+      cubulate::runtime::repack_weights_to_int8_rowwise(first_weights, kRows, kCols);
   const auto second_packed =
-      nexa::runtime::repack_weights_to_int8_rowwise(second_weights, kRows, kCols);
-  const auto activation = nexa::runtime::quantize_activation_to_int8(input);
-  const auto first_cpu = nexa::runtime::matvec_int8_rowwise(first_packed, activation, kRows);
-  const auto second_cpu = nexa::runtime::matvec_int8_rowwise(second_packed, activation, kRows);
+      cubulate::runtime::repack_weights_to_int8_rowwise(second_weights, kRows, kCols);
+  const auto activation = cubulate::runtime::quantize_activation_to_int8(input);
+  const auto first_cpu = cubulate::runtime::matvec_int8_rowwise(first_packed, activation, kRows);
+  const auto second_cpu = cubulate::runtime::matvec_int8_rowwise(second_packed, activation, kRows);
 
-  nexa::cuda::DeviceBuffer first_weight_buffer(first_packed.values.size(), 0);
+  cubulate::cuda::DeviceBuffer first_weight_buffer(first_packed.values.size(), 0);
   first_weight_buffer.copy_from_host(first_packed.values.data(), first_packed.values.size());
-  nexa::cuda::DeviceBuffer first_row_scale_buffer(first_packed.row_scales.size() * sizeof(float),
+  cubulate::cuda::DeviceBuffer first_row_scale_buffer(first_packed.row_scales.size() * sizeof(float),
                                                   0);
   first_row_scale_buffer.copy_from_host(first_packed.row_scales.data(),
                                         first_packed.row_scales.size() * sizeof(float));
-  nexa::cuda::DeviceBuffer second_weight_buffer(second_packed.values.size(), 0);
+  cubulate::cuda::DeviceBuffer second_weight_buffer(second_packed.values.size(), 0);
   second_weight_buffer.copy_from_host(second_packed.values.data(), second_packed.values.size());
-  nexa::cuda::DeviceBuffer second_row_scale_buffer(second_packed.row_scales.size() * sizeof(float),
+  cubulate::cuda::DeviceBuffer second_row_scale_buffer(second_packed.row_scales.size() * sizeof(float),
                                                    0);
   second_row_scale_buffer.copy_from_host(second_packed.row_scales.data(),
                                          second_packed.row_scales.size() * sizeof(float));
-  nexa::cuda::DeviceBuffer input_buffer(activation.values.size(), 0);
+  cubulate::cuda::DeviceBuffer input_buffer(activation.values.size(), 0);
   input_buffer.copy_from_host(activation.values.data(), activation.values.size());
 
-  nexa::cuda::DeviceBuffer first_output_buffer(static_cast<std::size_t>(kRows) * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer second_output_buffer(static_cast<std::size_t>(kRows) * sizeof(float), 0);
-  const auto cuda = nexa::cuda::int8_rowwise_dual_matvec_f32_device_into(
+  cubulate::cuda::DeviceBuffer first_output_buffer(static_cast<std::size_t>(kRows) * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer second_output_buffer(static_cast<std::size_t>(kRows) * sizeof(float), 0);
+  const auto cuda = cubulate::cuda::int8_rowwise_dual_matvec_f32_device_into(
       first_weight_buffer, first_row_scale_buffer, second_weight_buffer, second_row_scale_buffer,
       kRows, kCols, input_buffer, activation.scale, first_output_buffer, second_output_buffer,
       kRows);
@@ -938,9 +938,9 @@ void compare_cuda_int8_rowwise_dual_matvec() {
     }
   }
 
-  nexa::cuda::DeviceBuffer first_limited_output_buffer(2U * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer second_limited_output_buffer(2U * sizeof(float), 0);
-  const auto cuda_limited = nexa::cuda::int8_rowwise_dual_matvec_f32_device_into(
+  cubulate::cuda::DeviceBuffer first_limited_output_buffer(2U * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer second_limited_output_buffer(2U * sizeof(float), 0);
+  const auto cuda_limited = cubulate::cuda::int8_rowwise_dual_matvec_f32_device_into(
       first_weight_buffer, first_row_scale_buffer, second_weight_buffer, second_row_scale_buffer,
       kRows, kCols, input_buffer, activation.scale, first_limited_output_buffer,
       second_limited_output_buffer, 2);
@@ -968,24 +968,24 @@ void compare_cuda_int8_rowwise_dual_matvec() {
     }
   }
 
-  nexa::cuda::DeviceBuffer f32_input_buffer(input.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer device_quant_input_buffer(input.size(), 0);
+  cubulate::cuda::DeviceBuffer f32_input_buffer(input.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer device_quant_input_buffer(input.size(), 0);
   const auto partial_count =
-      nexa::cuda::symmetric_int8_quantize_partial_count(static_cast<std::uint64_t>(input.size()));
-  nexa::cuda::DeviceBuffer device_partials(partial_count * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer device_scale_buffer(sizeof(float) + sizeof(std::int32_t), 0);
-  nexa::cuda::DeviceBuffer device_first_output_buffer(
+      cubulate::cuda::symmetric_int8_quantize_partial_count(static_cast<std::uint64_t>(input.size()));
+  cubulate::cuda::DeviceBuffer device_partials(partial_count * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer device_scale_buffer(sizeof(float) + sizeof(std::int32_t), 0);
+  cubulate::cuda::DeviceBuffer device_first_output_buffer(
       static_cast<std::size_t>(kRows) * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer device_second_output_buffer(
+  cubulate::cuda::DeviceBuffer device_second_output_buffer(
       static_cast<std::size_t>(kRows) * sizeof(float), 0);
   f32_input_buffer.copy_from_host(input.data(), input.size() * sizeof(float));
-  nexa::cuda::CudaInt8RowwiseDualMatvecIntoResult device_dual;
+  cubulate::cuda::CudaInt8RowwiseDualMatvecIntoResult device_dual;
   {
-    nexa::cuda::ScopedKernelTiming timing(false);
-    (void)nexa::cuda::quantize_f32_to_int8_symmetric_device_scale_into(
+    cubulate::cuda::ScopedKernelTiming timing(false);
+    (void)cubulate::cuda::quantize_f32_to_int8_symmetric_device_scale_into(
         f32_input_buffer, device_quant_input_buffer, device_partials, device_scale_buffer,
         static_cast<std::uint64_t>(input.size()));
-    device_dual = nexa::cuda::int8_rowwise_dual_matvec_f32_device_scale_into(
+    device_dual = cubulate::cuda::int8_rowwise_dual_matvec_f32_device_scale_into(
         first_weight_buffer, first_row_scale_buffer, second_weight_buffer, second_row_scale_buffer,
         kRows, kCols, device_quant_input_buffer, device_scale_buffer, device_first_output_buffer,
         device_second_output_buffer, kRows);
@@ -1006,11 +1006,11 @@ void compare_cuda_int8_rowwise_dual_matvec() {
   }
 
   constexpr std::uint64_t kPrefixSecondRows = kRows - 1;
-  nexa::cuda::DeviceBuffer prefix_first_output_buffer(
+  cubulate::cuda::DeviceBuffer prefix_first_output_buffer(
       static_cast<std::size_t>(kRows) * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer prefix_second_output_buffer(
+  cubulate::cuda::DeviceBuffer prefix_second_output_buffer(
       static_cast<std::size_t>(kPrefixSecondRows) * sizeof(float), 0);
-  const auto prefix_dual = nexa::cuda::int8_rowwise_prefix_dual_matvec_f32_device_scale_into(
+  const auto prefix_dual = cubulate::cuda::int8_rowwise_prefix_dual_matvec_f32_device_scale_into(
       first_weight_buffer, first_row_scale_buffer, kRows, second_weight_buffer,
       second_row_scale_buffer, kPrefixSecondRows, kCols, input_buffer, device_scale_buffer,
       prefix_first_output_buffer, prefix_second_output_buffer);
@@ -1081,14 +1081,14 @@ void compare_cuda_int8_rowwise_small_warp_dual_matvec() {
                                                      kInputScale;
   }
 
-  nexa::cuda::DeviceBuffer first_weight_buffer(first_weights.size(), 0);
-  nexa::cuda::DeviceBuffer second_weight_buffer(second_weights.size(), 0);
-  nexa::cuda::DeviceBuffer first_scale_buffer(first_scales.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer second_scale_buffer(second_scales.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer input_buffer(input.size(), 0);
-  nexa::cuda::DeviceBuffer input_scale_buffer(sizeof(float), 0);
-  nexa::cuda::DeviceBuffer first_output_buffer(expected_first.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer second_output_buffer(expected_second.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer first_weight_buffer(first_weights.size(), 0);
+  cubulate::cuda::DeviceBuffer second_weight_buffer(second_weights.size(), 0);
+  cubulate::cuda::DeviceBuffer first_scale_buffer(first_scales.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer second_scale_buffer(second_scales.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer input_buffer(input.size(), 0);
+  cubulate::cuda::DeviceBuffer input_scale_buffer(sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer first_output_buffer(expected_first.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer second_output_buffer(expected_second.size() * sizeof(float), 0);
   first_weight_buffer.copy_from_host(first_weights.data(), first_weights.size());
   second_weight_buffer.copy_from_host(second_weights.data(), second_weights.size());
   first_scale_buffer.copy_from_host(first_scales.data(), first_scales.size() * sizeof(float));
@@ -1096,10 +1096,10 @@ void compare_cuda_int8_rowwise_small_warp_dual_matvec() {
   input_buffer.copy_from_host(input.data(), input.size());
   input_scale_buffer.copy_from_host(&kInputScale, sizeof(kInputScale));
 
-  nexa::cuda::CudaInt8RowwiseDualMatvecIntoResult result;
+  cubulate::cuda::CudaInt8RowwiseDualMatvecIntoResult result;
   {
-    nexa::cuda::ScopedKernelTiming timing(false);
-    result = nexa::cuda::int8_rowwise_dual_matvec_f32_device_scale_into(
+    cubulate::cuda::ScopedKernelTiming timing(false);
+    result = cubulate::cuda::int8_rowwise_dual_matvec_f32_device_scale_into(
         first_weight_buffer, first_scale_buffer, second_weight_buffer, second_scale_buffer, kRows,
         kCols, input_buffer, input_scale_buffer, first_output_buffer, second_output_buffer,
         static_cast<std::size_t>(kRows));
@@ -1116,12 +1116,12 @@ void compare_cuda_int8_rowwise_small_warp_dual_matvec() {
     }
   }
 
-  nexa::cuda::DeviceBuffer forced_first_output_buffer(expected_first.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer forced_second_output_buffer(expected_second.size() * sizeof(float), 0);
-  nexa::cuda::CudaInt8RowwiseDualMatvecIntoResult forced_result;
+  cubulate::cuda::DeviceBuffer forced_first_output_buffer(expected_first.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer forced_second_output_buffer(expected_second.size() * sizeof(float), 0);
+  cubulate::cuda::CudaInt8RowwiseDualMatvecIntoResult forced_result;
   {
-    nexa::cuda::ScopedKernelTiming timing(false);
-    forced_result = nexa::cuda::int8_rowwise_dual_matvec_f32_device_scale_warp_per_row_into(
+    cubulate::cuda::ScopedKernelTiming timing(false);
+    forced_result = cubulate::cuda::int8_rowwise_dual_matvec_f32_device_scale_warp_per_row_into(
         first_weight_buffer, first_scale_buffer, second_weight_buffer, second_scale_buffer, kRows,
         kCols, input_buffer, input_scale_buffer, forced_first_output_buffer,
         forced_second_output_buffer, static_cast<std::size_t>(kRows));
@@ -1182,17 +1182,17 @@ void compare_cuda_int8_rowwise_dual_silu_matvec() {
     expected_fused[static_cast<std::size_t>(row)] = gate / (1.0F + std::exp(-gate)) * up;
   }
 
-  nexa::cuda::DeviceBuffer first_weight_buffer(first_weights.size(), 0);
-  nexa::cuda::DeviceBuffer second_weight_buffer(second_weights.size(), 0);
-  nexa::cuda::DeviceBuffer first_scale_buffer(first_scales.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer second_scale_buffer(second_scales.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer input_buffer(input.size(), 0);
-  nexa::cuda::DeviceBuffer input_scale_buffer(sizeof(float), 0);
-  nexa::cuda::DeviceBuffer fused_output_buffer(expected_fused.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer first_weight_buffer(first_weights.size(), 0);
+  cubulate::cuda::DeviceBuffer second_weight_buffer(second_weights.size(), 0);
+  cubulate::cuda::DeviceBuffer first_scale_buffer(first_scales.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer second_scale_buffer(second_scales.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer input_buffer(input.size(), 0);
+  cubulate::cuda::DeviceBuffer input_scale_buffer(sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer fused_output_buffer(expected_fused.size() * sizeof(float), 0);
   constexpr std::size_t kRowsPerBlock = 4;
   const auto partial_count = static_cast<std::size_t>((kRows + kRowsPerBlock - 1) / kRowsPerBlock);
-  nexa::cuda::DeviceBuffer partials(partial_count * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer scale_buffer(sizeof(float) + sizeof(std::int32_t), 0);
+  cubulate::cuda::DeviceBuffer partials(partial_count * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer scale_buffer(sizeof(float) + sizeof(std::int32_t), 0);
   first_weight_buffer.copy_from_host(first_weights.data(), first_weights.size());
   second_weight_buffer.copy_from_host(second_weights.data(), second_weights.size());
   first_scale_buffer.copy_from_host(first_scales.data(), first_scales.size() * sizeof(float));
@@ -1200,10 +1200,10 @@ void compare_cuda_int8_rowwise_dual_silu_matvec() {
   input_buffer.copy_from_host(input.data(), input.size());
   input_scale_buffer.copy_from_host(&kInputScale, sizeof(kInputScale));
 
-  nexa::cuda::CudaInt8RowwiseDualMatvecSiluIntoResult projection;
+  cubulate::cuda::CudaInt8RowwiseDualMatvecSiluIntoResult projection;
   {
-    nexa::cuda::ScopedKernelTiming timing(false);
-    projection = nexa::cuda::int8_rowwise_dual_matvec_silu_f32_device_scale_into(
+    cubulate::cuda::ScopedKernelTiming timing(false);
+    projection = cubulate::cuda::int8_rowwise_dual_matvec_silu_f32_device_scale_into(
         first_weight_buffer, first_scale_buffer, second_weight_buffer, second_scale_buffer,
         kRows, kCols, input_buffer, input_scale_buffer, fused_output_buffer, partials,
         static_cast<std::size_t>(kRows));
@@ -1225,11 +1225,11 @@ void compare_cuda_int8_rowwise_dual_silu_matvec() {
     expected_max_abs = std::max(expected_max_abs, std::fabs(value));
   }
   const auto expected_scale = expected_max_abs == 0.0F ? 1.0F : expected_max_abs / 127.0F;
-  nexa::cuda::DeviceBuffer quantized_output(kRows, 0);
-  nexa::cuda::CudaQuantizeF32ToInt8IntoResult quantized;
+  cubulate::cuda::DeviceBuffer quantized_output(kRows, 0);
+  cubulate::cuda::CudaQuantizeF32ToInt8IntoResult quantized;
   {
-    nexa::cuda::ScopedKernelTiming timing(false);
-    quantized = nexa::cuda::quantize_f32_to_int8_symmetric_device_scale_from_partials_into(
+    cubulate::cuda::ScopedKernelTiming timing(false);
+    quantized = cubulate::cuda::quantize_f32_to_int8_symmetric_device_scale_from_partials_into(
         fused_output_buffer, quantized_output, partials, scale_buffer, projection.partial_count,
         kRows);
   }
@@ -1250,14 +1250,14 @@ void compare_cuda_int8_rowwise_dual_silu_matvec() {
     }
   }
 
-  nexa::cuda::DeviceBuffer direct_fused_output_buffer(expected_fused.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer direct_max_abs_buffer(sizeof(float), 0);
-  nexa::cuda::DeviceBuffer direct_scale_buffer(sizeof(float) + sizeof(std::int32_t), 0);
-  nexa::cuda::DeviceBuffer direct_quantized_output(kRows, 0);
-  nexa::cuda::CudaInt8RowwiseDualMatvecSiluIntoResult direct_projection;
+  cubulate::cuda::DeviceBuffer direct_fused_output_buffer(expected_fused.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer direct_max_abs_buffer(sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer direct_scale_buffer(sizeof(float) + sizeof(std::int32_t), 0);
+  cubulate::cuda::DeviceBuffer direct_quantized_output(kRows, 0);
+  cubulate::cuda::CudaInt8RowwiseDualMatvecSiluIntoResult direct_projection;
   {
-    nexa::cuda::ScopedKernelTiming timing(false);
-    direct_projection = nexa::cuda::int8_rowwise_dual_matvec_silu_f32_device_scale_max_abs_into(
+    cubulate::cuda::ScopedKernelTiming timing(false);
+    direct_projection = cubulate::cuda::int8_rowwise_dual_matvec_silu_f32_device_scale_max_abs_into(
         first_weight_buffer, first_scale_buffer, second_weight_buffer, second_scale_buffer,
         kRows, kCols, input_buffer, input_scale_buffer, direct_fused_output_buffer,
         direct_max_abs_buffer, static_cast<std::size_t>(kRows));
@@ -1277,8 +1277,8 @@ void compare_cuda_int8_rowwise_dual_silu_matvec() {
   expect(std::fabs(direct_max_abs - expected_max_abs) <= 0.000001F,
          "direct-max fused gate/up SiLU returned an unexpected max abs");
   {
-    nexa::cuda::ScopedKernelTiming timing(false);
-    (void)nexa::cuda::quantize_f32_to_int8_symmetric_device_scale_from_max_abs_into(
+    cubulate::cuda::ScopedKernelTiming timing(false);
+    (void)cubulate::cuda::quantize_f32_to_int8_symmetric_device_scale_from_max_abs_into(
         direct_fused_output_buffer, direct_quantized_output, direct_max_abs_buffer,
         direct_scale_buffer, kRows);
   }
@@ -1292,15 +1292,15 @@ void compare_cuda_int8_rowwise_dual_silu_matvec() {
          "direct-max fused gate/up SiLU quantization mismatch");
 
   std::vector<std::int8_t> zero_input(input.size(), 0);
-  nexa::cuda::DeviceBuffer zero_input_buffer(zero_input.size(), 0);
+  cubulate::cuda::DeviceBuffer zero_input_buffer(zero_input.size(), 0);
   zero_input_buffer.copy_from_host(zero_input.data(), zero_input.size());
   {
-    nexa::cuda::ScopedKernelTiming timing(false);
-    (void)nexa::cuda::int8_rowwise_dual_matvec_silu_f32_device_scale_max_abs_into(
+    cubulate::cuda::ScopedKernelTiming timing(false);
+    (void)cubulate::cuda::int8_rowwise_dual_matvec_silu_f32_device_scale_max_abs_into(
         first_weight_buffer, first_scale_buffer, second_weight_buffer, second_scale_buffer,
         kRows, kCols, zero_input_buffer, input_scale_buffer, direct_fused_output_buffer,
         direct_max_abs_buffer, static_cast<std::size_t>(kRows));
-    (void)nexa::cuda::quantize_f32_to_int8_symmetric_device_scale_from_max_abs_into(
+    (void)cubulate::cuda::quantize_f32_to_int8_symmetric_device_scale_from_max_abs_into(
         direct_fused_output_buffer, direct_quantized_output, direct_max_abs_buffer,
         direct_scale_buffer, kRows);
   }
@@ -1352,17 +1352,17 @@ void compare_cuda_int8_rowwise_qkv_matvec() {
   fill_projection(k_weights, k_scales, expected_k, 3);
   fill_projection(v_weights, v_scales, expected_v, 5);
 
-  nexa::cuda::DeviceBuffer q_weight_buffer(q_weights.size(), 0);
-  nexa::cuda::DeviceBuffer k_weight_buffer(k_weights.size(), 0);
-  nexa::cuda::DeviceBuffer v_weight_buffer(v_weights.size(), 0);
-  nexa::cuda::DeviceBuffer q_scale_buffer(q_scales.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer k_scale_buffer(k_scales.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer v_scale_buffer(v_scales.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer input_buffer(input.size(), 0);
-  nexa::cuda::DeviceBuffer input_scale_buffer(sizeof(float), 0);
-  nexa::cuda::DeviceBuffer q_output_buffer(expected_q.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer k_output_buffer(expected_k.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer v_output_buffer(expected_v.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer q_weight_buffer(q_weights.size(), 0);
+  cubulate::cuda::DeviceBuffer k_weight_buffer(k_weights.size(), 0);
+  cubulate::cuda::DeviceBuffer v_weight_buffer(v_weights.size(), 0);
+  cubulate::cuda::DeviceBuffer q_scale_buffer(q_scales.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer k_scale_buffer(k_scales.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer v_scale_buffer(v_scales.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer input_buffer(input.size(), 0);
+  cubulate::cuda::DeviceBuffer input_scale_buffer(sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer q_output_buffer(expected_q.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer k_output_buffer(expected_k.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer v_output_buffer(expected_v.size() * sizeof(float), 0);
   q_weight_buffer.copy_from_host(q_weights.data(), q_weights.size());
   k_weight_buffer.copy_from_host(k_weights.data(), k_weights.size());
   v_weight_buffer.copy_from_host(v_weights.data(), v_weights.size());
@@ -1372,10 +1372,10 @@ void compare_cuda_int8_rowwise_qkv_matvec() {
   input_buffer.copy_from_host(input.data(), input.size());
   input_scale_buffer.copy_from_host(&kInputScale, sizeof(kInputScale));
 
-  nexa::cuda::CudaInt8RowwiseQkvMatvecIntoResult qkv;
+  cubulate::cuda::CudaInt8RowwiseQkvMatvecIntoResult qkv;
   {
-    nexa::cuda::ScopedKernelTiming timing(false);
-    qkv = nexa::cuda::int8_rowwise_qkv_matvec_f32_device_scale_into(
+    cubulate::cuda::ScopedKernelTiming timing(false);
+    qkv = cubulate::cuda::int8_rowwise_qkv_matvec_f32_device_scale_into(
         q_weight_buffer, q_scale_buffer, kQRows, k_weight_buffer, k_scale_buffer, v_weight_buffer,
         v_scale_buffer, kKvRows, kCols, input_buffer, input_scale_buffer, q_output_buffer,
         k_output_buffer, v_output_buffer);
@@ -1436,20 +1436,20 @@ void compare_cuda_int8_rowwise_quad_prefix_matvec() {
         static_cast<std::int8_t>(static_cast<int>((col * 9U) % 31U) - 15);
   }
 
-  nexa::cuda::DeviceBuffer first_weight(first.first.size(), 0);
-  nexa::cuda::DeviceBuffer second_weight(second.first.size(), 0);
-  nexa::cuda::DeviceBuffer third_weight(third.first.size(), 0);
-  nexa::cuda::DeviceBuffer fourth_weight(fourth.first.size(), 0);
-  nexa::cuda::DeviceBuffer first_scale(first.second.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer second_scale(second.second.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer third_scale(third.second.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer fourth_scale(fourth.second.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer input_buffer(input.size(), 0);
-  nexa::cuda::DeviceBuffer input_scale(sizeof(float), 0);
-  nexa::cuda::DeviceBuffer first_output(kFirstRows * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer second_output(kSecondRows * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer third_output(kThirdRows * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer fourth_output(kFourthRows * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer first_weight(first.first.size(), 0);
+  cubulate::cuda::DeviceBuffer second_weight(second.first.size(), 0);
+  cubulate::cuda::DeviceBuffer third_weight(third.first.size(), 0);
+  cubulate::cuda::DeviceBuffer fourth_weight(fourth.first.size(), 0);
+  cubulate::cuda::DeviceBuffer first_scale(first.second.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer second_scale(second.second.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer third_scale(third.second.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer fourth_scale(fourth.second.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer input_buffer(input.size(), 0);
+  cubulate::cuda::DeviceBuffer input_scale(sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer first_output(kFirstRows * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer second_output(kSecondRows * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer third_output(kThirdRows * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer fourth_output(kFourthRows * sizeof(float), 0);
   first_weight.copy_from_host(first.first.data(), first.first.size());
   second_weight.copy_from_host(second.first.data(), second.first.size());
   third_weight.copy_from_host(third.first.data(), third.first.size());
@@ -1461,7 +1461,7 @@ void compare_cuda_int8_rowwise_quad_prefix_matvec() {
   input_buffer.copy_from_host(input.data(), input.size());
   input_scale.copy_from_host(&kInputScale, sizeof(kInputScale));
 
-  const auto result = nexa::cuda::int8_rowwise_quad_prefix_matvec_f32_device_scale_into(
+  const auto result = cubulate::cuda::int8_rowwise_quad_prefix_matvec_f32_device_scale_into(
       first_weight, first_scale, kFirstRows, second_weight, second_scale, kSecondRows,
       third_weight, third_scale, kThirdRows, fourth_weight, fourth_scale, kFourthRows, kCols,
       input_buffer, input_scale, first_output, second_output, third_output, fourth_output);
@@ -1473,7 +1473,7 @@ void compare_cuda_int8_rowwise_quad_prefix_matvec() {
 
   const auto check_output = [&](const std::vector<std::int8_t>& weights,
                                 const std::vector<float>& scales, std::uint64_t rows,
-                                nexa::cuda::DeviceBuffer& output) {
+                                cubulate::cuda::DeviceBuffer& output) {
     std::vector<float> actual(static_cast<std::size_t>(rows));
     output.copy_to_host(actual.data(), actual.size() * sizeof(float));
     for (std::uint64_t row = 0; row < rows; ++row) {

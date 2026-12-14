@@ -1,10 +1,10 @@
-#include "nexa/runtime/cuda_layer_norm.hpp"
+#include "cubulate/runtime/cuda_layer_norm.hpp"
 
 #include <algorithm>
 #include <limits>
 #include <stdexcept>
 
-namespace nexa::runtime {
+namespace cubulate::runtime {
 namespace {
 
 LayerWorkspaceBuffer& find_layer_workspace_buffer_or_throw(LayerWorkspace& workspace,
@@ -122,7 +122,7 @@ void validate_workspace_buffer(const LayerWorkspaceBuffer& buffer, std::uint64_t
 
 CudaLayerRmsNormResult compute_cuda_layer_rmsnorm(const LoadedCudaModel& model,
                                                   const CudaLayerRmsNormOptions& options,
-                                                  const nexa::cuda::DeviceBuffer& hidden) {
+                                                  const cubulate::cuda::DeviceBuffer& hidden) {
   if (options.epsilon <= 0.0F) {
     throw std::runtime_error("CUDA layer RMSNorm epsilon must be greater than zero");
   }
@@ -161,7 +161,7 @@ CudaLayerRmsNormResult compute_cuda_layer_rmsnorm(const LoadedCudaModel& model,
   result.selected_norm_candidate_count = count_rmsnorm_candidates(plan, width);
   result.plan = plan;
   result.contract = contract;
-  result.norm = nexa::cuda::rms_norm_f32_device_into(hidden, *resident.buffer, *norm_output.buffer,
+  result.norm = cubulate::cuda::rms_norm_f32_device_into(hidden, *resident.buffer, *norm_output.buffer,
                                                      width, options.epsilon);
   result.tensor.tensor_name = role.name;
   result.tensor.role = role.role;
@@ -177,7 +177,7 @@ CudaLayerRmsNormResult compute_cuda_layer_rmsnorm(const LoadedCudaModel& model,
   return result;
 }
 
-const nexa::cuda::DeviceBuffer& resolve_cuda_layer_rmsnorm_weight(
+const cubulate::cuda::DeviceBuffer& resolve_cuda_layer_rmsnorm_weight(
     const LoadedCudaModel& model, const CudaLayerRmsNormOptions& options,
     std::uint64_t expected_hidden_size) {
   if (expected_hidden_size == 0) {
@@ -196,4 +196,4 @@ const nexa::cuda::DeviceBuffer& resolve_cuda_layer_rmsnorm_weight(
   return *model.loaded_tensors.at(*role.loaded_tensor_index).buffer;
 }
 
-}  // namespace nexa::runtime
+}  // namespace cubulate::runtime

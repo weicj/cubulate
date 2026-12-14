@@ -1,10 +1,10 @@
-#include "nexa/runtime/execution_continuation_executor.hpp"
+#include "cubulate/runtime/execution_continuation_executor.hpp"
 
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-namespace nexa::runtime {
+namespace cubulate::runtime {
 namespace {
 
 void require(bool condition, const std::string& message) {
@@ -203,4 +203,4 @@ const ExecutionContinuationState* ContinuationBatchExecutor::state(
   return found == committed_states_.end() ? nullptr : &found->second;
 }
 
-}  // namespace nexa::runtime
+}  // namespace cubulate::runtime

@@ -1,11 +1,11 @@
-#include "nexa/runtime/execution_result.hpp"
+#include "cubulate/runtime/execution_result.hpp"
 
 #include <algorithm>
 #include <limits>
 #include <stdexcept>
 #include <string_view>
 
-namespace nexa::runtime {
+namespace cubulate::runtime {
 namespace {
 
 void require(bool condition, const std::string& message) {
@@ -227,4 +227,4 @@ std::uint64_t ExecutionBatchResult::hash() const noexcept {
 
 std::string ExecutionBatchResult::debug_json() const { return to_debug_json(*this); }
 
-}  // namespace nexa::runtime
+}  // namespace cubulate::runtime

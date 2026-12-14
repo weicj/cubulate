@@ -1,11 +1,11 @@
-#include "nexa/runtime/cuda_session_request_checkpoint.hpp"
+#include "cubulate/runtime/cuda_session_request_checkpoint.hpp"
 
 #include <algorithm>
 #include <iterator>
 #include <stdexcept>
 #include <string>
 
-namespace nexa::runtime {
+namespace cubulate::runtime {
 namespace {
 
 void require(bool condition, const char* message) {
@@ -188,4 +188,4 @@ std::size_t CudaSessionRequestCheckpoint::mutable_buffer_count() const noexcept 
   return count;
 }
 
-}  // namespace nexa::runtime
+}  // namespace cubulate::runtime

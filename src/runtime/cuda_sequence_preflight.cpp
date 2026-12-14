@@ -1,15 +1,15 @@
-#include "nexa/runtime/cuda_sequence_preflight.hpp"
+#include "cubulate/runtime/cuda_sequence_preflight.hpp"
 
 #include <algorithm>
 #include <limits>
 #include <stdexcept>
 
-#include "nexa/gguf/quantization.hpp"
-#include "nexa/runtime/int8_repack_cache.hpp"
-#include "nexa/runtime/layer_execution_plan.hpp"
-#include "nexa/runtime/layer_shape_contract.hpp"
+#include "cubulate/gguf/quantization.hpp"
+#include "cubulate/runtime/int8_repack_cache.hpp"
+#include "cubulate/runtime/layer_execution_plan.hpp"
+#include "cubulate/runtime/layer_shape_contract.hpp"
 
-namespace nexa::runtime {
+namespace cubulate::runtime {
 namespace {
 
 std::uint64_t checked_add_u64(std::uint64_t left, std::uint64_t right,
@@ -94,7 +94,7 @@ bool qwen35_hybrid_signature_present(const LoadedCudaModel& model, std::uint64_t
       return false;
     }
     const auto& block = spec.blocks[static_cast<std::size_t>(layer_index)];
-    return block.kind == nexa::model::BlockKind::Hybrid && !block.has_key_value_state;
+    return block.kind == cubulate::model::BlockKind::Hybrid && !block.has_key_value_state;
   }
   if (model_architecture(model) != "qwen35" || model.model_info.tensors.empty()) {
     return false;
@@ -204,14 +204,14 @@ struct HybridAttentionShapeInputs {
   const gguf::TensorInfo* ssm_conv1d{};
 };
 
-std::uint64_t concrete_shape_dimension(const nexa::model::Shape& shape, std::size_t index) {
+std::uint64_t concrete_shape_dimension(const cubulate::model::Shape& shape, std::size_t index) {
   if (index >= shape.dimensions.size() || shape.dimensions[index].symbolic) {
     return 0;
   }
   return shape.dimensions[index].value;
 }
 
-const nexa::model::StateSlotSpec* find_model_state_slot(const nexa::model::ModelSpec& model,
+const cubulate::model::StateSlotSpec* find_model_state_slot(const cubulate::model::ModelSpec& model,
                                                         std::string_view name) {
   const auto found = std::find_if(
       model.state.slots.begin(), model.state.slots.end(),
@@ -219,7 +219,7 @@ const nexa::model::StateSlotSpec* find_model_state_slot(const nexa::model::Model
   return found == model.state.slots.end() ? nullptr : &*found;
 }
 
-const nexa::model::TensorBinding* find_model_block_tensor(const nexa::model::BlockSpec& block,
+const cubulate::model::TensorBinding* find_model_block_tensor(const cubulate::model::BlockSpec& block,
                                                           std::string_view suffix) {
   const auto found = std::find_if(
       block.tensors.begin(), block.tensors.end(), [suffix](const auto& tensor) {
@@ -230,7 +230,7 @@ const nexa::model::TensorBinding* find_model_block_tensor(const nexa::model::Blo
 }
 
 const gguf::TensorInfo* find_bound_tensor_info(const LoadedCudaModel& model,
-                                               const nexa::model::TensorBinding* binding) {
+                                               const cubulate::model::TensorBinding* binding) {
   return binding == nullptr ? nullptr
                             : find_tensor_info_if_present(model.model_info, binding->source_name);
 }
@@ -241,7 +241,7 @@ bool build_model_spec_hybrid_inputs(const LoadedCudaModel& model, std::uint64_t 
     return false;
   }
   const auto& block = model.model_spec->blocks[static_cast<std::size_t>(layer_index)];
-  if (block.kind != nexa::model::BlockKind::Hybrid || block.has_key_value_state) {
+  if (block.kind != cubulate::model::BlockKind::Hybrid || block.has_key_value_state) {
     return false;
   }
   const auto prefix = "layer." + std::to_string(layer_index) + ".";
@@ -703,4 +703,4 @@ CudaSequenceLayerCountResolution resolve_cuda_sequence_layer_count(
   return resolution;
 }
 
-}  // namespace nexa::runtime
+}  // namespace cubulate::runtime

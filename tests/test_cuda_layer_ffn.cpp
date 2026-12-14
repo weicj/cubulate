@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-#include "nexa/runtime/cuda_layer_ffn.hpp"
+#include "cubulate/runtime/cuda_layer_ffn.hpp"
 
 namespace {
 
@@ -80,10 +80,10 @@ std::vector<std::uint8_t> q6_k_sample_block() {
   return bytes;
 }
 
-nexa::runtime::LoadedCudaTensor make_tensor(const std::string& name, const std::string& type_name,
+cubulate::runtime::LoadedCudaTensor make_tensor(const std::string& name, const std::string& type_name,
                                             const std::vector<std::uint64_t>& dimensions,
                                             const std::vector<std::uint8_t>& encoded) {
-  nexa::runtime::LoadedCudaTensor tensor;
+  cubulate::runtime::LoadedCudaTensor tensor;
   tensor.plan.name = name;
   tensor.plan.type_name = type_name;
   tensor.plan.dimensions = dimensions;
@@ -92,15 +92,15 @@ nexa::runtime::LoadedCudaTensor make_tensor(const std::string& name, const std::
   tensor.plan.logical_size = encoded.size();
   tensor.plan.gpu_resident = true;
   tensor.stats.uploaded_bytes = encoded.size();
-  tensor.buffer = std::make_unique<nexa::cuda::DeviceBuffer>(encoded.size(), 0);
+  tensor.buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(encoded.size(), 0);
   tensor.buffer->copy_from_host(encoded.data(), encoded.size());
   return tensor;
 }
 
-void add_binding(nexa::runtime::LoadedCudaModel& model, std::size_t loaded_index,
+void add_binding(cubulate::runtime::LoadedCudaModel& model, std::size_t loaded_index,
                  std::size_t catalog_index, std::uint64_t layer_index, const std::string& role) {
   const auto& tensor = model.loaded_tensors.at(loaded_index);
-  nexa::runtime::WeightBindingEntry binding;
+  cubulate::runtime::WeightBindingEntry binding;
   binding.catalog_index = catalog_index;
   binding.name = tensor.plan.name;
   binding.type_name = tensor.plan.type_name;
@@ -120,13 +120,13 @@ void add_binding(nexa::runtime::LoadedCudaModel& model, std::size_t loaded_index
   ++model.weight_bindings.bound_weight_count;
 }
 
-nexa::runtime::LoadedCudaModel make_loaded_model(std::vector<std::uint64_t> gate_dimensions,
+cubulate::runtime::LoadedCudaModel make_loaded_model(std::vector<std::uint64_t> gate_dimensions,
                                                  std::vector<std::uint64_t> up_dimensions,
                                                  std::vector<std::uint64_t> down_dimensions,
                                                  const std::string& gate_type = "Q5_K",
                                                  const std::string& up_type = "Q6_K",
                                                  const std::string& down_type = "Q4_K") {
-  nexa::runtime::LoadedCudaModel model;
+  cubulate::runtime::LoadedCudaModel model;
   model.options.device_index = 0;
   model.loaded_tensors.push_back(make_tensor("blk.0.ffn_gate.weight", gate_type, gate_dimensions,
                                              repeat_block(q5_k_sample_block(), 2)));
@@ -140,12 +140,12 @@ nexa::runtime::LoadedCudaModel make_loaded_model(std::vector<std::uint64_t> gate
   return model;
 }
 
-nexa::cuda::DeviceBuffer make_hidden(std::size_t hidden_size) {
+cubulate::cuda::DeviceBuffer make_hidden(std::size_t hidden_size) {
   std::vector<float> input(hidden_size);
   for (std::size_t i = 0; i < input.size(); ++i) {
     input[i] = static_cast<float>((i % 17) + 1) / 17.0F;
   }
-  nexa::cuda::DeviceBuffer buffer(input.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer buffer(input.size() * sizeof(float), 0);
   buffer.copy_from_host(input.data(), input.size() * sizeof(float));
   return buffer;
 }
@@ -153,9 +153,9 @@ nexa::cuda::DeviceBuffer make_hidden(std::size_t hidden_size) {
 void test_runtime_success() {
   auto model = make_loaded_model({64, 8}, {64, 8}, {8, 64});
   auto hidden = make_hidden(64);
-  nexa::runtime::CudaLayerFfnOptions options;
+  cubulate::runtime::CudaLayerFfnOptions options;
   options.layer_index = 0;
-  auto result = nexa::runtime::compute_cuda_layer_ffn(model, options, hidden);
+  auto result = cubulate::runtime::compute_cuda_layer_ffn(model, options, hidden);
 
   expect(result.device_index == 0, "unexpected device index");
   expect(result.layer_index == 0, "unexpected layer index");
@@ -190,26 +190,26 @@ void test_runtime_validation_errors() {
     auto model = make_loaded_model({64, 8}, {64, 8}, {8, 64});
     auto hidden = make_hidden(63);
     expect_throws("small hidden input",
-                  [&]() { (void)nexa::runtime::compute_cuda_layer_ffn(model, {}, hidden); });
+                  [&]() { (void)cubulate::runtime::compute_cuda_layer_ffn(model, {}, hidden); });
   }
   {
     auto model = make_loaded_model({64, 8}, {64, 8}, {64, 8});
     auto hidden = make_hidden(64);
     expect_throws("bad down shape",
-                  [&]() { (void)nexa::runtime::compute_cuda_layer_ffn(model, {}, hidden); });
+                  [&]() { (void)cubulate::runtime::compute_cuda_layer_ffn(model, {}, hidden); });
   }
   {
     auto model = make_loaded_model({64, 8}, {64, 8}, {8, 64}, "F32", "Q6_K", "Q4_K");
     auto hidden = make_hidden(64);
     expect_throws("bad gate type",
-                  [&]() { (void)nexa::runtime::compute_cuda_layer_ffn(model, {}, hidden); });
+                  [&]() { (void)cubulate::runtime::compute_cuda_layer_ffn(model, {}, hidden); });
   }
   {
     auto model = make_loaded_model({64, 8}, {64, 8}, {8, 64});
     model.weight_bindings.entries.pop_back();
     auto hidden = make_hidden(64);
     expect_throws("missing down role",
-                  [&]() { (void)nexa::runtime::compute_cuda_layer_ffn(model, {}, hidden); });
+                  [&]() { (void)cubulate::runtime::compute_cuda_layer_ffn(model, {}, hidden); });
   }
 }
 

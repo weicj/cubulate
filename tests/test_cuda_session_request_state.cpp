@@ -1,4 +1,4 @@
-#include "nexa/runtime/cuda_session_request_state.hpp"
+#include "cubulate/runtime/cuda_session_request_state.hpp"
 
 #include <iostream>
 #include <stdexcept>
@@ -6,10 +6,10 @@
 
 namespace {
 
-using nexa::runtime::CudaSessionRequestState;
-using nexa::runtime::CudaSessionSharedBinding;
-using nexa::runtime::ExecutionContinuationState;
-using nexa::runtime::SequenceBatchPlan;
+using cubulate::runtime::CudaSessionRequestState;
+using cubulate::runtime::CudaSessionSharedBinding;
+using cubulate::runtime::ExecutionContinuationState;
+using cubulate::runtime::SequenceBatchPlan;
 
 void expect(bool condition, const char* message) {
   if (!condition) {

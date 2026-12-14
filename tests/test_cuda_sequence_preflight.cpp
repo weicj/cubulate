@@ -5,8 +5,8 @@
 #include <string>
 #include <vector>
 
-#include "nexa/model/model_ir.hpp"
-#include "nexa/runtime/cuda_sequence_preflight.hpp"
+#include "cubulate/model/model_ir.hpp"
+#include "cubulate/runtime/cuda_sequence_preflight.hpp"
 
 namespace {
 
@@ -25,10 +25,10 @@ void expect_throws(const char* label, const auto& callable) {
   throw std::runtime_error(std::string("expected failure: ") + label);
 }
 
-void add_binding(nexa::runtime::LoadedCudaModel& model, std::uint64_t layer_index,
+void add_binding(cubulate::runtime::LoadedCudaModel& model, std::uint64_t layer_index,
                  const std::string& role, const std::vector<std::uint64_t>& dimensions,
                  bool bound = true, bool cuda_resident = true) {
-  nexa::runtime::WeightBindingEntry binding;
+  cubulate::runtime::WeightBindingEntry binding;
   binding.catalog_index = model.weight_bindings.entries.size();
   binding.name = "blk." + std::to_string(layer_index) + "." + role;
   binding.type_name = role == "shortconv.conv.weight" ? "F32" : "Q5_K";
@@ -51,7 +51,7 @@ void add_binding(nexa::runtime::LoadedCudaModel& model, std::uint64_t layer_inde
   }
 }
 
-void add_executable_layer(nexa::runtime::LoadedCudaModel& model, std::uint64_t layer_index) {
+void add_executable_layer(cubulate::runtime::LoadedCudaModel& model, std::uint64_t layer_index) {
   add_binding(model, layer_index, "ffn_norm.weight", {64});
   add_binding(model, layer_index, "ffn_gate.weight", {64, 8});
   add_binding(model, layer_index, "ffn_up.weight", {64, 8});
@@ -61,7 +61,7 @@ void add_executable_layer(nexa::runtime::LoadedCudaModel& model, std::uint64_t l
   add_binding(model, layer_index, "shortconv.out_proj.weight", {64, 64});
 }
 
-void add_standard_block_layer(nexa::runtime::LoadedCudaModel& model, std::uint64_t layer_index) {
+void add_standard_block_layer(cubulate::runtime::LoadedCudaModel& model, std::uint64_t layer_index) {
   add_binding(model, layer_index, "attn_norm.weight", {64});
   add_binding(model, layer_index, "ffn_norm.weight", {64});
   add_binding(model, layer_index, "attn_q.weight", {64, 16});
@@ -73,7 +73,7 @@ void add_standard_block_layer(nexa::runtime::LoadedCudaModel& model, std::uint64
   add_binding(model, layer_index, "ffn_down.weight", {8, 64});
 }
 
-void add_qwen35_metadata(nexa::runtime::LoadedCudaModel& model, std::uint64_t block_count) {
+void add_qwen35_metadata(cubulate::runtime::LoadedCudaModel& model, std::uint64_t block_count) {
   model.plan.architecture = "qwen35";
   model.plan.block_count_key = "qwen35.block_count";
   model.weight_bindings.architecture = model.plan.architecture;
@@ -81,9 +81,9 @@ void add_qwen35_metadata(nexa::runtime::LoadedCudaModel& model, std::uint64_t bl
   model.model_info.metadata.clear();
   model.model_info.tensors.clear();
   const auto add_metadata_uint = [&](const std::string& key, std::uint64_t value) {
-    nexa::gguf::MetadataEntry entry;
+    cubulate::gguf::MetadataEntry entry;
     entry.key = key;
-    entry.type = nexa::gguf::MetadataType::UInt32;
+    entry.type = cubulate::gguf::MetadataType::UInt32;
     entry.type_name = "u32";
     entry.value_uint = value;
     entry.summary = std::to_string(value);
@@ -98,13 +98,13 @@ void add_qwen35_metadata(nexa::runtime::LoadedCudaModel& model, std::uint64_t bl
   model.model_info.metadata_count = model.model_info.metadata.size();
 }
 
-void add_tensor_info(nexa::runtime::LoadedCudaModel& model, const std::string& name,
+void add_tensor_info(cubulate::runtime::LoadedCudaModel& model, const std::string& name,
                      const std::vector<std::uint64_t>& dimensions) {
   std::uint64_t element_count = 1;
   for (const auto dimension : dimensions) {
     element_count *= dimension;
   }
-  nexa::gguf::TensorInfo tensor;
+  cubulate::gguf::TensorInfo tensor;
   tensor.name = name;
   tensor.dimensions = dimensions;
   tensor.ggml_type = 0;
@@ -114,7 +114,7 @@ void add_tensor_info(nexa::runtime::LoadedCudaModel& model, const std::string& n
   model.model_info.tensor_count = model.model_info.tensors.size();
 }
 
-void add_qwen35_hybrid_layer(nexa::runtime::LoadedCudaModel& model, std::uint64_t layer_index,
+void add_qwen35_hybrid_layer(cubulate::runtime::LoadedCudaModel& model, std::uint64_t layer_index,
                              bool bind_hybrid_attention) {
   add_binding(model, layer_index, "attn_norm.weight", {64});
   add_binding(model, layer_index, "post_attention_norm.weight", {64});
@@ -139,8 +139,8 @@ void add_qwen35_hybrid_layer(nexa::runtime::LoadedCudaModel& model, std::uint64_
   add_tensor_info(model, prefix + "ssm_conv1d.weight", {4, 64});
 }
 
-nexa::model::ModelSpec make_hybrid_model_spec(bool include_state_contract) {
-  nexa::model::ModelSpec spec;
+cubulate::model::ModelSpec make_hybrid_model_spec(bool include_state_contract) {
+  cubulate::model::ModelSpec spec;
   spec.architecture = "qwen35";
   spec.family = "qwen";
   spec.layer_count = 1;
@@ -148,74 +148,74 @@ nexa::model::ModelSpec make_hybrid_model_spec(bool include_state_contract) {
   spec.attention_head_count = 8;
   spec.key_value_head_count = 8;
   spec.head_dim = 8;
-  spec.activation_dtype = nexa::model::DataType::F16;
-  spec.weight_dtype = nexa::model::DataType::I8;
+  spec.activation_dtype = cubulate::model::DataType::F16;
+  spec.weight_dtype = cubulate::model::DataType::I8;
 
-  nexa::model::BlockSpec block;
+  cubulate::model::BlockSpec block;
   block.index = 0;
-  block.kind = nexa::model::BlockKind::Hybrid;
+  block.kind = cubulate::model::BlockKind::Hybrid;
   block.attention_head_count = 8;
   block.key_value_head_count = 8;
   block.has_key_value_state = false;
-  const auto add_tensor = [&](nexa::model::TensorRole role, const std::string& suffix,
+  const auto add_tensor = [&](cubulate::model::TensorRole role, const std::string& suffix,
                               const std::vector<std::uint64_t>& dimensions) {
-    nexa::model::TensorBinding binding;
+    cubulate::model::TensorBinding binding;
     binding.role = role;
     binding.source_name = "blk.0." + suffix;
-    binding.dtype = nexa::model::DataType::I8;
+    binding.dtype = cubulate::model::DataType::I8;
     binding.block_index = 0;
     for (const auto dimension : dimensions) {
-      binding.shape.dimensions.push_back(nexa::model::ShapeDim::constant(dimension));
+      binding.shape.dimensions.push_back(cubulate::model::ShapeDim::constant(dimension));
     }
     block.tensors.push_back(std::move(binding));
   };
-  add_tensor(nexa::model::TensorRole::AttentionNorm, "attn_norm.weight", {64});
-  add_tensor(nexa::model::TensorRole::AttentionQkv, "attn_qkv.weight", {64, 64});
-  add_tensor(nexa::model::TensorRole::SsmOutput, "attn_gate.weight", {64, 32});
-  add_tensor(nexa::model::TensorRole::SsmAlpha, "ssm_alpha.weight", {64, 8});
-  add_tensor(nexa::model::TensorRole::SsmBeta, "ssm_beta.weight", {64, 8});
-  add_tensor(nexa::model::TensorRole::SsmOutput, "ssm_out.weight", {32, 64});
-  add_tensor(nexa::model::TensorRole::Auxiliary, "ssm_a", {8});
-  add_tensor(nexa::model::TensorRole::Auxiliary, "ssm_dt.bias", {8});
-  add_tensor(nexa::model::TensorRole::SsmOutput, "ssm_norm.weight", {4});
-  add_tensor(nexa::model::TensorRole::ShortconvKernel, "ssm_conv1d.weight", {4, 64});
-  add_tensor(nexa::model::TensorRole::FfnNorm, "post_attention_norm.weight", {64});
-  add_tensor(nexa::model::TensorRole::FfnGate, "ffn_gate.weight", {64, 8});
-  add_tensor(nexa::model::TensorRole::FfnUp, "ffn_up.weight", {64, 8});
-  add_tensor(nexa::model::TensorRole::FfnDown, "ffn_down.weight", {8, 64});
-  block.nodes.push_back({nexa::model::NodeKind::Conv1d, "shortconv", {},
+  add_tensor(cubulate::model::TensorRole::AttentionNorm, "attn_norm.weight", {64});
+  add_tensor(cubulate::model::TensorRole::AttentionQkv, "attn_qkv.weight", {64, 64});
+  add_tensor(cubulate::model::TensorRole::SsmOutput, "attn_gate.weight", {64, 32});
+  add_tensor(cubulate::model::TensorRole::SsmAlpha, "ssm_alpha.weight", {64, 8});
+  add_tensor(cubulate::model::TensorRole::SsmBeta, "ssm_beta.weight", {64, 8});
+  add_tensor(cubulate::model::TensorRole::SsmOutput, "ssm_out.weight", {32, 64});
+  add_tensor(cubulate::model::TensorRole::Auxiliary, "ssm_a", {8});
+  add_tensor(cubulate::model::TensorRole::Auxiliary, "ssm_dt.bias", {8});
+  add_tensor(cubulate::model::TensorRole::SsmOutput, "ssm_norm.weight", {4});
+  add_tensor(cubulate::model::TensorRole::ShortconvKernel, "ssm_conv1d.weight", {4, 64});
+  add_tensor(cubulate::model::TensorRole::FfnNorm, "post_attention_norm.weight", {64});
+  add_tensor(cubulate::model::TensorRole::FfnGate, "ffn_gate.weight", {64, 8});
+  add_tensor(cubulate::model::TensorRole::FfnUp, "ffn_up.weight", {64, 8});
+  add_tensor(cubulate::model::TensorRole::FfnDown, "ffn_down.weight", {8, 64});
+  block.nodes.push_back({cubulate::model::NodeKind::Conv1d, "shortconv", {},
                          {"layer.0.conv"}, {"layer.0.conv"}, false});
-  block.nodes.push_back({nexa::model::NodeKind::Ssm, "ssm", {},
+  block.nodes.push_back({cubulate::model::NodeKind::Ssm, "ssm", {},
                          {"layer.0.recurrent", "layer.0.conv"},
                          {"layer.0.recurrent", "layer.0.conv"}, false});
   spec.blocks.push_back(std::move(block));
 
   if (include_state_contract) {
-    nexa::model::StateSlotSpec recurrent;
+    cubulate::model::StateSlotSpec recurrent;
     recurrent.name = "layer.0.recurrent";
-    recurrent.kind = nexa::model::StateSlotKind::Recurrent;
-    recurrent.dtype = nexa::model::DataType::F16;
-    recurrent.shape.dimensions = {nexa::model::ShapeDim::named("batch"),
-                                  nexa::model::ShapeDim::constant(4),
-                                  nexa::model::ShapeDim::constant(4),
-                                  nexa::model::ShapeDim::constant(32)};
+    recurrent.kind = cubulate::model::StateSlotKind::Recurrent;
+    recurrent.dtype = cubulate::model::DataType::F16;
+    recurrent.shape.dimensions = {cubulate::model::ShapeDim::named("batch"),
+                                  cubulate::model::ShapeDim::constant(4),
+                                  cubulate::model::ShapeDim::constant(4),
+                                  cubulate::model::ShapeDim::constant(32)};
     recurrent.supports_rollback = true;
     spec.state.slots.push_back(std::move(recurrent));
-    nexa::model::StateSlotSpec convolution;
+    cubulate::model::StateSlotSpec convolution;
     convolution.name = "layer.0.conv";
-    convolution.kind = nexa::model::StateSlotKind::Convolution;
-    convolution.dtype = nexa::model::DataType::F16;
-    convolution.shape.dimensions = {nexa::model::ShapeDim::named("batch"),
-                                    nexa::model::ShapeDim::constant(64),
-                                    nexa::model::ShapeDim::constant(4)};
+    convolution.kind = cubulate::model::StateSlotKind::Convolution;
+    convolution.dtype = cubulate::model::DataType::F16;
+    convolution.shape.dimensions = {cubulate::model::ShapeDim::named("batch"),
+                                    cubulate::model::ShapeDim::constant(64),
+                                    cubulate::model::ShapeDim::constant(4)};
     convolution.supports_rollback = true;
     spec.state.slots.push_back(std::move(convolution));
   }
   return spec;
 }
 
-nexa::runtime::LoadedCudaModel make_model(std::uint64_t block_count) {
-  nexa::runtime::LoadedCudaModel model;
+cubulate::runtime::LoadedCudaModel make_model(std::uint64_t block_count) {
+  cubulate::runtime::LoadedCudaModel model;
   model.plan.path = "fixture.gguf";
   model.plan.architecture = "lfm2";
   model.plan.block_count_key = "lfm2.block_count";
@@ -232,7 +232,7 @@ void test_executable_range_scans_prefix_and_blocked_layer() {
   add_executable_layer(model, 0);
   add_executable_layer(model, 1);
 
-  const auto plan = nexa::runtime::plan_cuda_sequence_executable_range(model, 0, 3, "test");
+  const auto plan = cubulate::runtime::plan_cuda_sequence_executable_range(model, 0, 3, "test");
   expect(plan.model_block_count == 3, "bad block count");
   expect(plan.layer_start == 0, "bad layer start");
   expect(plan.requested_layer_count == 3, "bad requested count");
@@ -256,11 +256,11 @@ void test_standard_block_executable_range_scans_prefix_and_blocked_layer() {
   add_standard_block_layer(model, 0);
   add_standard_block_layer(model, 1);
 
-  const auto plan = nexa::runtime::plan_cuda_sequence_executable_range(
+  const auto plan = cubulate::runtime::plan_cuda_sequence_executable_range(
       model, 0, 3, "test",
-      nexa::runtime::CudaSequenceExecutionContractKind::SessionDecodeStandardBlock);
+      cubulate::runtime::CudaSequenceExecutionContractKind::SessionDecodeStandardBlock);
   expect(plan.execution_contract_kind ==
-             nexa::runtime::CudaSequenceExecutionContractKind::SessionDecodeStandardBlock,
+             cubulate::runtime::CudaSequenceExecutionContractKind::SessionDecodeStandardBlock,
          "bad execution contract kind");
   expect(plan.executable_layer_count == 2, "bad standard-block executable prefix");
   expect(plan.first_unexecutable_layer_index.has_value(), "expected blocked standard-block layer");
@@ -269,7 +269,7 @@ void test_standard_block_executable_range_scans_prefix_and_blocked_layer() {
          "bad standard-block blocked reason");
   expect(plan.layer_contracts.size() == 3, "bad standard-block contract count");
   expect(plan.layer_contracts[0].execution_contract_kind ==
-             nexa::runtime::CudaSequenceExecutionContractKind::SessionDecodeStandardBlock,
+             cubulate::runtime::CudaSequenceExecutionContractKind::SessionDecodeStandardBlock,
          "bad per-layer execution contract kind");
   expect(plan.layer_contracts[0].has_norm, "standard-block layer should have norm");
   expect(plan.layer_contracts[0].norm_shape_ready, "standard-block norm should be ready");
@@ -286,7 +286,7 @@ void test_layer_count_resolution_modes() {
   add_executable_layer(model, 1);
 
   const auto explicit_range =
-      nexa::runtime::resolve_cuda_sequence_layer_count(model, 0, "2", "test");
+      cubulate::runtime::resolve_cuda_sequence_layer_count(model, 0, "2", "test");
   expect(explicit_range.layer_count_source == "cli", "bad explicit source");
   expect(explicit_range.resolved_layer_count == 2, "bad explicit resolved count");
   expect(explicit_range.executable_range.all_requested_layers_executable,
@@ -294,7 +294,7 @@ void test_layer_count_resolution_modes() {
   expect(explicit_range.layer_contract_range.layer_contracts.size() == 2,
          "explicit scan should cover two layers");
 
-  const auto ready = nexa::runtime::resolve_cuda_sequence_layer_count(model, 0, "ready", "test");
+  const auto ready = cubulate::runtime::resolve_cuda_sequence_layer_count(model, 0, "ready", "test");
   expect(ready.layer_count_source == "runtime_contract", "bad ready source");
   expect(ready.resolved_layer_count == 2, "bad ready resolved count");
   expect(ready.executable_range.all_requested_layers_executable,
@@ -308,7 +308,7 @@ void test_layer_count_resolution_modes() {
          "bad ready blocked layer");
 
   const auto auto_range =
-      nexa::runtime::resolve_cuda_sequence_layer_count(model, 0, "auto", "test");
+      cubulate::runtime::resolve_cuda_sequence_layer_count(model, 0, "auto", "test");
   expect(auto_range.layer_count_source == "model_metadata", "bad auto source");
   expect(auto_range.resolved_layer_count == 3, "bad auto resolved count");
   expect(!auto_range.executable_range.all_requested_layers_executable,
@@ -323,11 +323,11 @@ void test_standard_block_layer_count_resolution_modes() {
   add_standard_block_layer(model, 0);
   add_standard_block_layer(model, 1);
 
-  const auto ready = nexa::runtime::resolve_cuda_sequence_layer_count(
+  const auto ready = cubulate::runtime::resolve_cuda_sequence_layer_count(
       model, 0, "ready", "test",
-      nexa::runtime::CudaSequenceExecutionContractKind::SessionDecodeStandardBlock);
+      cubulate::runtime::CudaSequenceExecutionContractKind::SessionDecodeStandardBlock);
   expect(ready.execution_contract_kind ==
-             nexa::runtime::CudaSequenceExecutionContractKind::SessionDecodeStandardBlock,
+             cubulate::runtime::CudaSequenceExecutionContractKind::SessionDecodeStandardBlock,
          "bad standard-block resolution contract kind");
   expect(ready.layer_count_source == "runtime_contract", "bad standard-block ready source");
   expect(ready.resolved_layer_count == 2, "bad standard-block ready resolved count");
@@ -349,17 +349,17 @@ void test_autoroute_mixed_range_uses_hybrid_and_standard_contracts() {
   add_qwen35_hybrid_layer(model, 0, false);
   add_standard_block_layer(model, 1);
 
-  const auto plan = nexa::runtime::plan_cuda_sequence_executable_range(
+  const auto plan = cubulate::runtime::plan_cuda_sequence_executable_range(
       model, 0, 2, "test",
-      nexa::runtime::CudaSequenceExecutionContractKind::SessionDecodeAutoRoute);
+      cubulate::runtime::CudaSequenceExecutionContractKind::SessionDecodeAutoRoute);
   expect(plan.execution_contract_kind ==
-             nexa::runtime::CudaSequenceExecutionContractKind::SessionDecodeAutoRoute,
+             cubulate::runtime::CudaSequenceExecutionContractKind::SessionDecodeAutoRoute,
          "bad autoroute execution contract kind");
   expect(plan.all_requested_layers_executable, "autoroute mixed range should be executable");
   expect(plan.executable_layer_count == 2, "autoroute mixed executable count mismatch");
   expect(plan.layer_contracts.size() == 2, "bad autoroute mixed contract count");
   expect(plan.layer_contracts[0].execution_contract_kind ==
-             nexa::runtime::CudaSequenceExecutionContractKind::SessionDecodeQwen35Hybrid,
+             cubulate::runtime::CudaSequenceExecutionContractKind::SessionDecodeQwen35Hybrid,
          "layer 0 should use qwen35 hybrid contract");
   expect(plan.layer_contracts[0].executable, "hybrid layer should be executable");
   expect(plan.layer_contracts[0].binding_ready,
@@ -369,15 +369,15 @@ void test_autoroute_mixed_range_uses_hybrid_and_standard_contracts() {
          "hybrid layer attention contract should be ready");
   expect(plan.layer_contracts[0].reason.empty(), "hybrid layer should not be blocked");
   expect(plan.layer_contracts[1].execution_contract_kind ==
-             nexa::runtime::CudaSequenceExecutionContractKind::SessionDecodeStandardBlock,
+             cubulate::runtime::CudaSequenceExecutionContractKind::SessionDecodeStandardBlock,
          "layer 1 should use standard-block contract");
   expect(plan.layer_contracts[1].executable, "standard layer should be executable");
 
-  const auto ready = nexa::runtime::resolve_cuda_sequence_layer_count(
+  const auto ready = cubulate::runtime::resolve_cuda_sequence_layer_count(
       model, 0, "ready", "test",
-      nexa::runtime::CudaSequenceExecutionContractKind::SessionDecodeAutoRoute);
+      cubulate::runtime::CudaSequenceExecutionContractKind::SessionDecodeAutoRoute);
   expect(ready.execution_contract_kind ==
-             nexa::runtime::CudaSequenceExecutionContractKind::SessionDecodeAutoRoute,
+             cubulate::runtime::CudaSequenceExecutionContractKind::SessionDecodeAutoRoute,
          "bad autoroute ready contract kind");
   expect(ready.resolved_layer_count == 2, "autoroute ready should keep both layers");
   expect(ready.executable_range.all_requested_layers_executable,
@@ -391,22 +391,22 @@ void test_adapter_model_spec_owns_hybrid_contract() {
   model.model_info.metadata_count = 0;
   model.model_spec = make_hybrid_model_spec(true);
 
-  const auto plan = nexa::runtime::plan_cuda_sequence_executable_range(
+  const auto plan = cubulate::runtime::plan_cuda_sequence_executable_range(
       model, 0, 1, "test",
-      nexa::runtime::CudaSequenceExecutionContractKind::SessionDecodeAutoRoute);
+      cubulate::runtime::CudaSequenceExecutionContractKind::SessionDecodeAutoRoute);
   expect(plan.all_requested_layers_executable,
          "adapter-backed hybrid contract should not need qwen35 metadata");
   expect(plan.layer_contracts[0].execution_contract_kind ==
-             nexa::runtime::CudaSequenceExecutionContractKind::SessionDecodeQwen35Hybrid,
+             cubulate::runtime::CudaSequenceExecutionContractKind::SessionDecodeQwen35Hybrid,
          "adapter-backed layer should use hybrid contract");
 
   auto incomplete = make_model(1);
   add_qwen35_metadata(incomplete, 1);
   add_qwen35_hybrid_layer(incomplete, 0, true);
   incomplete.model_spec = make_hybrid_model_spec(false);
-  const auto blocked = nexa::runtime::plan_cuda_sequence_executable_range(
+  const auto blocked = cubulate::runtime::plan_cuda_sequence_executable_range(
       incomplete, 0, 1, "test",
-      nexa::runtime::CudaSequenceExecutionContractKind::SessionDecodeAutoRoute);
+      cubulate::runtime::CudaSequenceExecutionContractKind::SessionDecodeAutoRoute);
   expect(!blocked.all_requested_layers_executable,
          "incomplete adapter state must not fall back to qwen35 metadata");
   expect(blocked.first_unexecutable_layer_reason == "model_spec_hybrid_state_not_ready",
@@ -419,7 +419,7 @@ void test_tail_ready_resolution() {
   add_executable_layer(model, 1);
 
   const auto ready_tail =
-      nexa::runtime::resolve_cuda_sequence_layer_count(model, 1, "ready", "test");
+      cubulate::runtime::resolve_cuda_sequence_layer_count(model, 1, "ready", "test");
   expect(ready_tail.layer_count_source == "runtime_contract", "bad tail source");
   expect(ready_tail.resolved_layer_count == 1, "bad tail resolved count");
   expect(ready_tail.executable_range.all_requested_layers_executable,
@@ -438,26 +438,26 @@ void test_failures() {
   add_executable_layer(model, 1);
 
   expect_throws("zero layer count", [&] {
-    (void)nexa::runtime::resolve_cuda_sequence_layer_count(model, 0, "0", "test");
+    (void)cubulate::runtime::resolve_cuda_sequence_layer_count(model, 0, "0", "test");
   });
   expect_throws("bad layer count parse", [&] {
-    (void)nexa::runtime::resolve_cuda_sequence_layer_count(model, 0, "bad", "test");
+    (void)cubulate::runtime::resolve_cuda_sequence_layer_count(model, 0, "bad", "test");
   });
   expect_throws("range exceeds block count", [&] {
-    (void)nexa::runtime::plan_cuda_sequence_executable_range(model, 0, 3, "test");
+    (void)cubulate::runtime::plan_cuda_sequence_executable_range(model, 0, 3, "test");
   });
   expect_throws("start outside block count", [&] {
-    (void)nexa::runtime::resolve_cuda_sequence_layer_count(model, 2, "auto", "test");
+    (void)cubulate::runtime::resolve_cuda_sequence_layer_count(model, 2, "auto", "test");
   });
 
   auto no_blocks = make_model(0);
   expect_throws("missing block metadata", [&] {
-    (void)nexa::runtime::resolve_cuda_sequence_layer_count(no_blocks, 0, "ready", "test");
+    (void)cubulate::runtime::resolve_cuda_sequence_layer_count(no_blocks, 0, "ready", "test");
   });
 
   auto no_ready = make_model(1);
   expect_throws("ready without executable prefix", [&] {
-    (void)nexa::runtime::resolve_cuda_sequence_layer_count(no_ready, 0, "ready", "test");
+    (void)cubulate::runtime::resolve_cuda_sequence_layer_count(no_ready, 0, "ready", "test");
   });
 }
 

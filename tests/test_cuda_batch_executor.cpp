@@ -1,4 +1,4 @@
-#include "nexa/runtime/cuda_batch_executor.hpp"
+#include "cubulate/runtime/cuda_batch_executor.hpp"
 
 #include <iostream>
 #include <stdexcept>
@@ -8,7 +8,7 @@
 
 namespace {
 
-using namespace nexa::runtime;
+using namespace cubulate::runtime;
 
 void expect(bool condition, const char* message) {
   if (!condition) {

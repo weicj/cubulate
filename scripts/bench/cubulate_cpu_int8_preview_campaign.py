@@ -448,7 +448,7 @@ def write_markdown(
                 "",
                 "## llama.cpp Comparison",
                 "",
-                "| case | llama.cpp summary | Nexa prefill tok/s | llama prefill tok/s | prefill delta | Nexa decode tok/s | llama decode tok/s | decode delta | Nexa wall s | llama wall s | wall delta |",
+                "| case | llama.cpp summary | Cubulate prefill tok/s | llama prefill tok/s | prefill delta | Cubulate decode tok/s | llama decode tok/s | decode delta | Cubulate wall s | llama wall s | wall delta |",
                 "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
             ]
         )

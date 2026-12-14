@@ -1,8 +1,8 @@
-#include "nexa/model/model_lowering.hpp"
+#include "cubulate/model/model_lowering.hpp"
 
 #include <stdexcept>
 
-namespace nexa::model {
+namespace cubulate::model {
 
 std::optional<ModelSpec> lower_source_model(const SourceModelView& source) {
   const auto registry = ArchitectureAdapterRegistry::with_builtin_adapters();
@@ -17,4 +17,4 @@ std::optional<ModelSpec> lower_source_model(const SourceModelView& source) {
   return probe.adapter->build_model_spec(source);
 }
 
-}  // namespace nexa::model
+}  // namespace cubulate::model

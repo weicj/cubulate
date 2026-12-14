@@ -1,4 +1,4 @@
-#include "nexa/runtime/quantization_contract.hpp"
+#include "cubulate/runtime/quantization_contract.hpp"
 
 #include <cmath>
 #include <sstream>
@@ -6,7 +6,7 @@
 #include <string_view>
 #include <utility>
 
-namespace nexa::runtime {
+namespace cubulate::runtime {
 namespace {
 
 [[nodiscard]] std::string_view dtype_name(QuantDType dtype) {
@@ -101,7 +101,7 @@ void validate_dtype_bits(QuantDType dtype, std::uint32_t bits, std::string_view 
 ExecutionQuantSpec canonical_w8a8_execution_quant_spec() { return {}; }
 
 ExecutionQuantSpecLoweringResult lower_model_quant_spec(
-    const nexa::model::QuantSpec& model_spec, const std::string& context) {
+    const cubulate::model::QuantSpec& model_spec, const std::string& context) {
   ExecutionQuantSpecLoweringResult result;
   result.execution = canonical_w8a8_execution_quant_spec();
 
@@ -151,15 +151,15 @@ ExecutionQuantSpecLoweringResult lower_model_quant_spec(
   }
 
   switch (model_spec.weight_granularity) {
-    case nexa::model::QuantizationGranularity::Unknown:
-    case nexa::model::QuantizationGranularity::PerChannel:
+    case cubulate::model::QuantizationGranularity::Unknown:
+    case cubulate::model::QuantizationGranularity::PerChannel:
       result.execution.weight_granularity = QuantGranularity::PerRow;
       break;
-    case nexa::model::QuantizationGranularity::PerTensor:
+    case cubulate::model::QuantizationGranularity::PerTensor:
       result.execution.weight_granularity = QuantGranularity::PerTensor;
       break;
-    case nexa::model::QuantizationGranularity::PerGroup:
-    case nexa::model::QuantizationGranularity::Block:
+    case cubulate::model::QuantizationGranularity::PerGroup:
+    case cubulate::model::QuantizationGranularity::Block:
       return unsupported("grouped/block weight granularity has no canonical W8A8/W4A8 "
                          "execution layout yet");
   }
@@ -323,4 +323,4 @@ QuantQualityGateResult evaluate_quant_quality_gate(const QuantQualityGate& gate)
   return {true, {}};
 }
 
-}  // namespace nexa::runtime
+}  // namespace cubulate::runtime

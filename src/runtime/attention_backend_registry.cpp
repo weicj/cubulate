@@ -1,4 +1,4 @@
-#include "nexa/runtime/attention_backend_registry.hpp"
+#include "cubulate/runtime/attention_backend_registry.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -6,7 +6,7 @@
 #include <stdexcept>
 #include <utility>
 
-namespace nexa::runtime {
+namespace cubulate::runtime {
 namespace {
 
 void require(bool condition, const std::string& message) {
@@ -448,4 +448,4 @@ std::string AttentionBackendRegistry::debug_json() const {
   return output;
 }
 
-}  // namespace nexa::runtime
+}  // namespace cubulate::runtime

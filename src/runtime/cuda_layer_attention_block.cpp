@@ -1,4 +1,4 @@
-#include "nexa/runtime/cuda_layer_attention_block.hpp"
+#include "cubulate/runtime/cuda_layer_attention_block.hpp"
 
 #include <cuda_runtime.h>
 
@@ -9,12 +9,12 @@
 #include <string>
 #include <utility>
 
-#include "nexa/cuda/timing.hpp"
-#include "nexa/gguf/quantization.hpp"
-#include "nexa/runtime/cuda_int8_attention.hpp"
-#include "nexa/runtime/cuda_layer_block_runner.hpp"
+#include "cubulate/cuda/timing.hpp"
+#include "cubulate/gguf/quantization.hpp"
+#include "cubulate/runtime/cuda_int8_attention.hpp"
+#include "cubulate/runtime/cuda_layer_block_runner.hpp"
 
-namespace nexa::runtime {
+namespace cubulate::runtime {
 namespace {
 
 void check_cuda(cudaError_t status, const char* context) {
@@ -111,7 +111,7 @@ bool model_path_available(const LoadedCudaModel& model) {
 
 std::optional<std::uint32_t> ggml_type_from_name(const std::string& type_name) {
   for (std::uint32_t ggml_type = 0; ggml_type <= 30; ++ggml_type) {
-    const auto layout = nexa::gguf::ggml_type_layout(ggml_type);
+    const auto layout = cubulate::gguf::ggml_type_layout(ggml_type);
     if (layout.has_value() && layout->name == type_name) {
       return ggml_type;
     }
@@ -125,7 +125,7 @@ bool resolve_int8_attention_runtime_supported_type(const std::string& type_name,
   if (!resolved.has_value()) {
     return false;
   }
-  const auto layout = nexa::gguf::ggml_type_layout(*resolved);
+  const auto layout = cubulate::gguf::ggml_type_layout(*resolved);
   if (!layout.has_value() || !layout->dequantize_supported) {
     return false;
   }
@@ -230,7 +230,7 @@ float resolve_score_scale(float requested_scale, std::uint64_t head_dim) {
   return requested_scale;
 }
 
-void validate_f32_vector_buffer(const nexa::cuda::DeviceBuffer& buffer, int device_index,
+void validate_f32_vector_buffer(const cubulate::cuda::DeviceBuffer& buffer, int device_index,
                                 std::uint64_t required_bytes, const std::string& context) {
   if (buffer.device_index() != device_index) {
     throw std::runtime_error(context + " buffer is on the wrong device");
@@ -240,8 +240,8 @@ void validate_f32_vector_buffer(const nexa::cuda::DeviceBuffer& buffer, int devi
   }
 }
 
-void copy_device_to_device(const nexa::cuda::DeviceBuffer& source,
-                           nexa::cuda::DeviceBuffer& destination, std::size_t bytes,
+void copy_device_to_device(const cubulate::cuda::DeviceBuffer& source,
+                           cubulate::cuda::DeviceBuffer& destination, std::size_t bytes,
                            const std::string& context) {
   if (source.device_index() < 0 || destination.device_index() < 0) {
     throw std::runtime_error(context + " requires device buffers");
@@ -254,7 +254,7 @@ void copy_device_to_device(const nexa::cuda::DeviceBuffer& source,
   }
 
   DeviceGuard guard(source.device_index());
-  if (nexa::cuda::kernel_timing_enabled()) {
+  if (cubulate::cuda::kernel_timing_enabled()) {
     check_cuda(cudaMemcpy(destination.data(), source.data(), bytes, cudaMemcpyDeviceToDevice),
                context.c_str());
   } else {
@@ -315,10 +315,10 @@ CudaLayerAttentionTensorState tensor_state_from_int8_execution(
   return state;
 }
 
-nexa::cuda::CudaKQuantMatvecIntoResult projection_state_from_int8_execution(
+cubulate::cuda::CudaKQuantMatvecIntoResult projection_state_from_int8_execution(
     const CudaInt8AttentionTensorState& tensor,
-    const nexa::cuda::CudaInt8RowwiseMatvecIntoResult& projection, const std::string& context) {
-  nexa::cuda::CudaKQuantMatvecIntoResult result;
+    const cubulate::cuda::CudaInt8RowwiseMatvecIntoResult& projection, const std::string& context) {
+  cubulate::cuda::CudaKQuantMatvecIntoResult result;
   result.device_index = projection.device_index;
   result.ggml_type = tensor.ggml_type;
   result.cols = projection.cols;
@@ -340,8 +340,8 @@ struct Int8AttentionQkvBundle {
 
 Int8AttentionQkvBundle compute_cuda_layer_attention_qkv_int8(
     const LoadedCudaModel& model, const CudaLayerAttentionOptions& options,
-    const nexa::cuda::DeviceBuffer& hidden, CudaLayerBlockRunner* runner,
-    const nexa::cuda::DeviceBuffer* fused_norm_weight = nullptr, float fused_norm_epsilon = 0.0F) {
+    const cubulate::cuda::DeviceBuffer& hidden, CudaLayerBlockRunner* runner,
+    const cubulate::cuda::DeviceBuffer* fused_norm_weight = nullptr, float fused_norm_epsilon = 0.0F) {
   constexpr const char* kContext = "CUDA layer attention block INT8 QKV";
 
   const auto plan = build_layer_execution_plan(model.weight_bindings, options.layer_index);
@@ -533,8 +533,8 @@ CudaLayerAttentionQkResult qk_view_from_qkv(CudaLayerAttentionQkvResult& qkv) {
 
 CudaLayerAttentionBlockResult compute_cuda_layer_attention_block(
     const LoadedCudaModel& model, AllocatedCudaKvCache& cache,
-    const CudaLayerAttentionBlockOptions& options, const nexa::cuda::DeviceBuffer& residual_input,
-    nexa::cuda::DeviceBuffer& residual_output, CudaLayerBlockRunner* runner) {
+    const CudaLayerAttentionBlockOptions& options, const cubulate::cuda::DeviceBuffer& residual_input,
+    cubulate::cuda::DeviceBuffer& residual_output, CudaLayerBlockRunner* runner) {
   if (options.epsilon <= 0.0F) {
     throw std::runtime_error("CUDA layer attention block epsilon must be greater than zero");
   }
@@ -668,8 +668,8 @@ CudaLayerAttentionBlockResult compute_cuda_layer_attention_block(
 
 CudaLayerAttentionBlockResult compute_cuda_layer_attention_block_int8_qkv(
     const LoadedCudaModel& model, AllocatedCudaKvCache& cache,
-    const CudaLayerAttentionBlockOptions& options, const nexa::cuda::DeviceBuffer& residual_input,
-    nexa::cuda::DeviceBuffer& residual_output, CudaLayerBlockRunner* runner) {
+    const CudaLayerAttentionBlockOptions& options, const cubulate::cuda::DeviceBuffer& residual_input,
+    cubulate::cuda::DeviceBuffer& residual_output, CudaLayerBlockRunner* runner) {
   if (options.epsilon <= 0.0F) {
     throw std::runtime_error("CUDA layer attention block epsilon must be greater than zero");
   }
@@ -712,7 +712,7 @@ CudaLayerAttentionBlockResult compute_cuda_layer_attention_block_int8_qkv(
 
   CudaLayerAttentionOptions attention_options;
   attention_options.layer_index = options.layer_index;
-  const auto fuse_rmsnorm_to_int8 = !nexa::cuda::kernel_timing_enabled();
+  const auto fuse_rmsnorm_to_int8 = !cubulate::cuda::kernel_timing_enabled();
   CudaLayerRmsNormResult norm;
   Int8AttentionQkvBundle int8_qkv;
   if (fuse_rmsnorm_to_int8) {
@@ -825,4 +825,4 @@ CudaLayerAttentionBlockResult compute_cuda_layer_attention_block_int8_qkv(
   return result;
 }
 
-}  // namespace nexa::runtime
+}  // namespace cubulate::runtime

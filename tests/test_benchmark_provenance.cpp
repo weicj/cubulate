@@ -2,11 +2,11 @@
 #include <stdexcept>
 #include <string>
 
-#include "nexa/runtime/benchmark_provenance.hpp"
+#include "cubulate/runtime/benchmark_provenance.hpp"
 
 namespace {
 
-using nexa::runtime::BenchmarkProvenance;
+using cubulate::runtime::BenchmarkProvenance;
 
 void expect(bool condition, const char* message) {
   if (!condition) {

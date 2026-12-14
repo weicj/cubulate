@@ -1,11 +1,11 @@
-#include "nexa/runtime/request_state.hpp"
+#include "cubulate/runtime/request_state.hpp"
 
 #include <algorithm>
 #include <limits>
 #include <stdexcept>
 #include <string_view>
 
-namespace nexa::runtime {
+namespace cubulate::runtime {
 namespace {
 
 void require(bool condition, const std::string& message) {
@@ -475,4 +475,4 @@ std::uint64_t RequestState::hash() const noexcept {
 
 std::string RequestState::debug_json() const { return to_debug_json(*this); }
 
-}  // namespace nexa::runtime
+}  // namespace cubulate::runtime

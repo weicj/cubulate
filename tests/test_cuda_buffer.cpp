@@ -4,15 +4,15 @@
 #include <stdexcept>
 #include <vector>
 
-#include "nexa/cuda/buffer.hpp"
-#include "nexa/cuda/device.hpp"
-#include "nexa/runtime/cuda_device_buffer_snapshot.hpp"
-#include "nexa/runtime/cuda_session_request_checkpoint.hpp"
+#include "cubulate/cuda/buffer.hpp"
+#include "cubulate/cuda/device.hpp"
+#include "cubulate/runtime/cuda_device_buffer_snapshot.hpp"
+#include "cubulate/runtime/cuda_session_request_checkpoint.hpp"
 
 namespace {
 
-nexa::runtime::CudaSessionRequestContext make_checkpoint_context(int device) {
-  using namespace nexa::runtime;
+cubulate::runtime::CudaSessionRequestContext make_checkpoint_context(int device) {
+  using namespace cubulate::runtime;
   CudaSessionRequestContext context;
   context.request_id = "snapshot-request";
   context.sequence_id = 7;
@@ -31,10 +31,10 @@ nexa::runtime::CudaSessionRequestContext make_checkpoint_context(int device) {
   layer.plan.value_bytes = 16;
   layer.plan.key_scale_bytes = 8;
   layer.plan.value_scale_bytes = 8;
-  layer.key_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(16, device);
-  layer.value_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(16, device);
-  layer.key_scale_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(8, device);
-  layer.value_scale_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(8, device);
+  layer.key_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(16, device);
+  layer.value_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(16, device);
+  layer.key_scale_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(8, device);
+  layer.value_scale_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(8, device);
   context.kv_cache.layers.push_back(std::move(layer));
   ExecutionContinuationState continuation;
   continuation.request_id = context.request_id;
@@ -65,7 +65,7 @@ int main() {
       input[i] = static_cast<float>(i);
     }
 
-    nexa::cuda::DeviceBuffer buffer(kElements * sizeof(float));
+    cubulate::cuda::DeviceBuffer buffer(kElements * sizeof(float));
     buffer.copy_from_host(input.data(), kElements * sizeof(float));
     buffer.copy_to_host(output.data(), kElements * sizeof(float));
 
@@ -76,7 +76,7 @@ int main() {
       }
     }
 
-    nexa::cuda::PinnedHostBuffer pinned(kElements * sizeof(float));
+    cubulate::cuda::PinnedHostBuffer pinned(kElements * sizeof(float));
     auto* pinned_data = static_cast<float*>(pinned.data());
     for (std::size_t i = 0; i < kElements; ++i) {
       pinned_data[i] = static_cast<float>(kElements - i);
@@ -103,9 +103,9 @@ int main() {
       }
       const auto chunk_bytes = chunk_elements * sizeof(float);
       const auto destination_offset = start * sizeof(float);
-      nexa::cuda::HostToDeviceCopyOptions options;
+      cubulate::cuda::HostToDeviceCopyOptions options;
       options.device_index = buffer.device_index();
-      const auto result = nexa::cuda::measure_host_to_device_copy_into(
+      const auto result = cubulate::cuda::measure_host_to_device_copy_into(
           buffer, pinned.data(), chunk_bytes, destination_offset, options);
       if (result.bytes != chunk_bytes || result.destination_offset != destination_offset ||
           result.device_index != options.device_index) {
@@ -127,7 +127,7 @@ int main() {
       }
     }
 
-    nexa::cuda::DeviceBuffer snapshot(buffer.size_bytes(), buffer.device_index());
+    cubulate::cuda::DeviceBuffer snapshot(buffer.size_bytes(), buffer.device_index());
     snapshot.copy_from_device(buffer, buffer.size_bytes());
     buffer.fill_zero();
     buffer.copy_from_device_at_offset(snapshot, kChunkElements * sizeof(float),
@@ -162,18 +162,18 @@ int main() {
         key_scale_before.data(), 8);
     checkpoint_context.kv_cache.layers[0].value_scale_buffer->copy_from_host(
         value_scale_before.data(), 8);
-    nexa::runtime::Qwen35HybridLayerRuntimeState hybrid_state;
+    cubulate::runtime::Qwen35HybridLayerRuntimeState hybrid_state;
     hybrid_state.layer_index = 3;
     hybrid_state.conv_state_buffer =
-        std::make_unique<nexa::cuda::DeviceBuffer>(12, buffer.device_index());
+        std::make_unique<cubulate::cuda::DeviceBuffer>(12, buffer.device_index());
     hybrid_state.ssm_state_buffer =
-        std::make_unique<nexa::cuda::DeviceBuffer>(24, buffer.device_index());
+        std::make_unique<cubulate::cuda::DeviceBuffer>(24, buffer.device_index());
     const std::vector<std::uint8_t> conv_before(12, 31);
     const std::vector<std::uint8_t> ssm_before(24, 37);
     hybrid_state.conv_state_buffer->copy_from_host(conv_before.data(), conv_before.size());
     hybrid_state.ssm_state_buffer->copy_from_host(ssm_before.data(), ssm_before.size());
     checkpoint_context.qwen35_hybrid_layers.emplace(3, std::move(hybrid_state));
-    nexa::runtime::CudaSessionRequestCheckpoint request_checkpoint;
+    cubulate::runtime::CudaSessionRequestCheckpoint request_checkpoint;
     request_checkpoint.capture(checkpoint_context);
     std::vector<std::uint8_t> changed(16, 41);
     checkpoint_context.kv_cache.layers[0].key_buffer->copy_from_host(changed.data(), 16);
@@ -194,7 +194,7 @@ int main() {
       return 1;
     }
 
-    nexa::runtime::CudaDeviceBufferSnapshot owned_snapshot(buffer, buffer.device_index());
+    cubulate::runtime::CudaDeviceBufferSnapshot owned_snapshot(buffer, buffer.device_index());
     buffer.fill_zero();
     owned_snapshot.restore(buffer);
     buffer.copy_to_host(output.data(), kElements * sizeof(float));

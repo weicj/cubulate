@@ -1,10 +1,10 @@
-#include "nexa/runtime/graph_manager.hpp"
+#include "cubulate/runtime/graph_manager.hpp"
 
 #include <algorithm>
 #include <stdexcept>
 #include <utility>
 
-namespace nexa::runtime {
+namespace cubulate::runtime {
 namespace {
 
 const char* state_name(const GraphLifecycleState state) noexcept {
@@ -253,4 +253,4 @@ const GraphRecord& GraphManager::require_record(const GraphKey& key) const {
   throw std::out_of_range("graph manager does not contain the requested GraphKey");
 }
 
-}  // namespace nexa::runtime
+}  // namespace cubulate::runtime

@@ -1,4 +1,4 @@
-#include "nexa/compute/backend_runtime.hpp"
+#include "cubulate/compute/backend_runtime.hpp"
 
 #include <cuda_runtime_api.h>
 
@@ -34,10 +34,10 @@ bool cuda_available() {
 }
 
 void test_device_discovery_and_native_contract() {
-  const auto devices = nexa::compute::discover_cuda_devices();
+  const auto devices = cubulate::compute::discover_cuda_devices();
   expect(!devices.empty(), "CUDA discovery returned no devices after availability check");
   const auto& device = devices.front();
-  expect(device.id.backend == nexa::compute::BackendKind::cuda,
+  expect(device.id.backend == cubulate::compute::BackendKind::cuda,
          "discovered device has the wrong backend kind");
   expect(device.id.architecture.rfind("sm", 0) == 0,
          "discovered CUDA device omitted its architecture");
@@ -45,16 +45,16 @@ void test_device_discovery_and_native_contract() {
          "discovered CUDA device omitted subgroup size");
   expect(device.validate().ok(), "discovered CUDA device failed contract validation");
 
-  auto backend = nexa::compute::make_cuda_backend(device);
+  auto backend = cubulate::compute::make_cuda_backend(device);
   auto stream = backend->create_stream();
   auto event = backend->create_event();
   auto graph = backend->create_graph("phase1-cuda-contract");
   expect(graph->key() == "phase1-cuda-contract", "CUDA graph key changed");
   expect(!graph->executable(), "metadata-only Phase 1 graph was marked executable");
 
-  nexa::compute::BufferDesc descriptor;
+  cubulate::compute::BufferDesc descriptor;
   descriptor.bytes = 64;
-  descriptor.memory_kind = nexa::compute::MemoryKind::device_local;
+  descriptor.memory_kind = cubulate::compute::MemoryKind::device_local;
   descriptor.device = device.id;
   descriptor.zero_initialized = true;
   descriptor.debug_name = "cuda-contract-buffer";
@@ -71,7 +71,7 @@ void test_device_discovery_and_native_contract() {
   backend->synchronize(*stream);
   expect(output == input, "CUDA upload/download round trip changed bytes");
 
-  backend->fill(*buffer, 0xa5, nexa::compute::BufferRange{0, 4}, *stream);
+  backend->fill(*buffer, 0xa5, cubulate::compute::BufferRange{0, 4}, *stream);
   backend->synchronize(*stream);
   backend->download(*buffer, output.data(), output.size(), 0, *stream);
   backend->synchronize(*stream);
@@ -79,7 +79,7 @@ void test_device_discovery_and_native_contract() {
          "CUDA fill did not write the requested byte");
 
   backend->begin_graph_capture(*graph, *stream);
-  backend->fill(*buffer, 0x3c, nexa::compute::BufferRange{0, 4}, *stream);
+  backend->fill(*buffer, 0x3c, cubulate::compute::BufferRange{0, 4}, *stream);
   backend->end_graph_capture(*graph, *stream);
   expect(graph->executable(), "CUDA graph was not executable after capture");
   backend->launch_graph(*graph, *stream);

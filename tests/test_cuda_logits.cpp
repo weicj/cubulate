@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-#include "nexa/runtime/cuda_logits.hpp"
+#include "cubulate/runtime/cuda_logits.hpp"
 
 namespace {
 
@@ -114,11 +114,11 @@ std::vector<std::uint8_t> tensor_payload(const std::string& type_name,
   throw std::runtime_error("unsupported test tensor type");
 }
 
-nexa::runtime::LoadedCudaTensor make_tensor(const std::string& name,
+cubulate::runtime::LoadedCudaTensor make_tensor(const std::string& name,
                                             const std::string& type_name,
                                             const std::vector<std::uint64_t>& dimensions,
                                             const std::vector<std::uint8_t>& encoded) {
-  nexa::runtime::LoadedCudaTensor tensor;
+  cubulate::runtime::LoadedCudaTensor tensor;
   tensor.plan.name = name;
   tensor.plan.type_name = type_name;
   tensor.plan.dimensions = dimensions;
@@ -127,18 +127,18 @@ nexa::runtime::LoadedCudaTensor make_tensor(const std::string& name,
   tensor.plan.logical_size = encoded.size();
   tensor.plan.gpu_resident = true;
   tensor.stats.uploaded_bytes = encoded.size();
-  tensor.buffer = std::make_unique<nexa::cuda::DeviceBuffer>(encoded.size(), 0);
+  tensor.buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(encoded.size(), 0);
   tensor.buffer->copy_from_host(encoded.data(), encoded.size());
   return tensor;
 }
 
-nexa::runtime::LoadedCudaModel make_loaded_model(std::vector<std::uint64_t> embedding_dimensions,
+cubulate::runtime::LoadedCudaModel make_loaded_model(std::vector<std::uint64_t> embedding_dimensions,
                                                  std::vector<std::uint64_t> output_dimensions,
                                                  const std::string& embedding_type = "Q5_K",
                                                  const std::string& output_type = "Q6_K",
                                                  bool include_output_tensor = true,
                                                  bool include_output_norm = false) {
-  nexa::runtime::LoadedCudaModel model;
+  cubulate::runtime::LoadedCudaModel model;
   model.loaded_tensors.push_back(
       make_tensor("token_embd.weight", embedding_type, embedding_dimensions,
                   tensor_payload(embedding_type, embedding_dimensions)));
@@ -157,11 +157,11 @@ nexa::runtime::LoadedCudaModel make_loaded_model(std::vector<std::uint64_t> embe
 
 void test_runtime_success_and_limit_clamp() {
   auto model = make_loaded_model({64, 8}, {64, 8});
-  nexa::runtime::CudaEmbeddingLogitsOptions options;
+  cubulate::runtime::CudaEmbeddingLogitsOptions options;
   options.token_id = 7;
   options.logits_limit = 99;
 
-  const auto result = nexa::runtime::compute_cuda_embedding_logits(model, options);
+  const auto result = cubulate::runtime::compute_cuda_embedding_logits(model, options);
   expect(result.device_index == 0, "unexpected logits device index");
   expect(result.embedding_tensor_name == "token_embd.weight", "unexpected embedding tensor");
   expect(result.output_tensor_name == "output.weight", "unexpected output tensor");
@@ -181,11 +181,11 @@ void test_runtime_success_and_limit_clamp() {
 
 void test_runtime_f32_success() {
   auto model = make_loaded_model({64, 8}, {64, 8}, "F32", "F32");
-  nexa::runtime::CudaEmbeddingLogitsOptions options;
+  cubulate::runtime::CudaEmbeddingLogitsOptions options;
   options.token_id = 7;
   options.logits_limit = 5;
 
-  const auto result = nexa::runtime::compute_cuda_embedding_logits(model, options);
+  const auto result = cubulate::runtime::compute_cuda_embedding_logits(model, options);
   expect(result.embedding_ggml_type == 0, "unexpected F32 embedding ggml type");
   expect(result.output_ggml_type == 0, "unexpected F32 output ggml type");
   expect(result.hidden.output_count == 64, "unexpected F32 hidden output count");
@@ -196,13 +196,13 @@ void test_runtime_f32_success() {
 
 void test_runtime_int8_logits_falls_back_without_model_metadata() {
   auto model = make_loaded_model({64, 8}, {64, 8});
-  nexa::runtime::CudaEmbeddingHiddenOptions embedding_options;
+  cubulate::runtime::CudaEmbeddingHiddenOptions embedding_options;
   embedding_options.token_id = 3;
-  const auto hidden = nexa::runtime::compute_cuda_embedding_hidden(model, embedding_options);
+  const auto hidden = cubulate::runtime::compute_cuda_embedding_hidden(model, embedding_options);
 
-  nexa::runtime::CudaHiddenLogitsOptions logits_options;
+  cubulate::runtime::CudaHiddenLogitsOptions logits_options;
   logits_options.logits_limit = 5;
-  const auto logits = nexa::runtime::compute_cuda_hidden_logits_int8_output(
+  const auto logits = cubulate::runtime::compute_cuda_hidden_logits_int8_output(
       model, logits_options, *hidden.hidden.output);
   expect(logits.output_tensor_name == "output.weight", "unexpected fallback logits tensor");
   expect(logits.logits.output_count == 5, "unexpected fallback logits count");
@@ -211,10 +211,10 @@ void test_runtime_int8_logits_falls_back_without_model_metadata() {
 
 void test_runtime_falls_back_to_embedding_output_when_default_output_missing() {
   auto model = make_loaded_model({64, 8}, {64, 8}, "Q5_K", "Q6_K", false, true);
-  nexa::runtime::CudaEmbeddingLogitsOptions options;
+  cubulate::runtime::CudaEmbeddingLogitsOptions options;
   options.token_id = 7;
 
-  const auto result = nexa::runtime::compute_cuda_embedding_logits(model, options);
+  const auto result = cubulate::runtime::compute_cuda_embedding_logits(model, options);
   expect(result.output_tensor_name == "token_embd.weight",
          "expected token embedding fallback output");
   expect(result.hidden_size == 64, "unexpected fallback hidden size");
@@ -225,48 +225,48 @@ void test_runtime_falls_back_to_embedding_output_when_default_output_missing() {
 void test_runtime_validation_errors() {
   {
     auto model = make_loaded_model({64, 8}, {64, 8});
-    nexa::runtime::CudaEmbeddingLogitsOptions options;
+    cubulate::runtime::CudaEmbeddingLogitsOptions options;
     options.token_id = 8;
     expect_throws("token id out of range", [&]() {
-      (void)nexa::runtime::compute_cuda_embedding_logits(model, options);
+      (void)cubulate::runtime::compute_cuda_embedding_logits(model, options);
     });
   }
   {
     auto model = make_loaded_model({64, 8}, {32, 8});
     expect_throws("hidden size mismatch", [&]() {
-      (void)nexa::runtime::compute_cuda_embedding_logits(
-          model, nexa::runtime::CudaEmbeddingLogitsOptions{});
+      (void)cubulate::runtime::compute_cuda_embedding_logits(
+          model, cubulate::runtime::CudaEmbeddingLogitsOptions{});
     });
   }
   {
     auto model = make_loaded_model({64}, {64, 8});
     expect_throws("rank mismatch", [&]() {
-      (void)nexa::runtime::compute_cuda_embedding_logits(
-          model, nexa::runtime::CudaEmbeddingLogitsOptions{});
+      (void)cubulate::runtime::compute_cuda_embedding_logits(
+          model, cubulate::runtime::CudaEmbeddingLogitsOptions{});
     });
   }
   {
     auto model = make_loaded_model({64, 8}, {64, 8});
-    nexa::runtime::CudaEmbeddingLogitsOptions options;
+    cubulate::runtime::CudaEmbeddingLogitsOptions options;
     options.logits_limit = 0;
     expect_throws("zero logits limit", [&]() {
-      (void)nexa::runtime::compute_cuda_embedding_logits(model, options);
+      (void)cubulate::runtime::compute_cuda_embedding_logits(model, options);
     });
   }
   {
     auto model = make_loaded_model({64, 8}, {64, 8});
-    nexa::runtime::CudaEmbeddingLogitsOptions options;
+    cubulate::runtime::CudaEmbeddingLogitsOptions options;
     options.embedding_tensor_name = "missing.weight";
     expect_throws("missing embedding tensor", [&]() {
-      (void)nexa::runtime::compute_cuda_embedding_logits(model, options);
+      (void)cubulate::runtime::compute_cuda_embedding_logits(model, options);
     });
   }
   {
     auto model = make_loaded_model({64, 8}, {64, 8}, "Q5_K", "Q6_K", false, true);
-    nexa::runtime::CudaEmbeddingLogitsOptions options;
+    cubulate::runtime::CudaEmbeddingLogitsOptions options;
     options.output_tensor_name = "missing.weight";
     expect_throws("missing explicit output tensor", [&]() {
-      (void)nexa::runtime::compute_cuda_embedding_logits(model, options);
+      (void)cubulate::runtime::compute_cuda_embedding_logits(model, options);
     });
   }
 }

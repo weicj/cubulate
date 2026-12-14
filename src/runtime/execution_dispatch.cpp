@@ -1,11 +1,11 @@
-#include "nexa/runtime/execution_dispatch.hpp"
+#include "cubulate/runtime/execution_dispatch.hpp"
 
 #include <algorithm>
 #include <stdexcept>
 #include <string_view>
 #include <utility>
 
-namespace nexa::runtime {
+namespace cubulate::runtime {
 namespace {
 
 void require(bool condition, const std::string& message) {
@@ -449,6 +449,8 @@ ExecutionBatchDispatch ExecutionBatchDispatch::from_batch(
     std::string route_value, bool graph_required_value, bool allow_eager_fallback_value,
     bool retry_value, std::uint64_t dispatch_id_value,
     ExecutionPlanIdentity plan_identity_value) {
+  require(kv_ownership_value.size() == batch_value.sequences.size(),
+          "batch dispatch KV ownership count does not match sequence count");
   ExecutionBatchDispatch dispatch;
   dispatch.batch = std::move(batch_value);
   dispatch.placement = std::move(placement_value);
@@ -570,4 +572,4 @@ std::uint64_t ExecutionBatchDispatch::hash() const noexcept {
 
 std::string ExecutionBatchDispatch::debug_json() const { return to_debug_json(*this); }
 
-}  // namespace nexa::runtime
+}  // namespace cubulate::runtime

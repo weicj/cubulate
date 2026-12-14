@@ -1,4 +1,4 @@
-#include "nexa/runtime/model_plan.hpp"
+#include "cubulate/runtime/model_plan.hpp"
 
 #include <algorithm>
 #include <limits>
@@ -6,7 +6,7 @@
 #include <stdexcept>
 #include <string_view>
 
-namespace nexa::runtime {
+namespace cubulate::runtime {
 namespace {
 
 std::string strip_summary_quotes(const std::string& summary) {
@@ -16,7 +16,7 @@ std::string strip_summary_quotes(const std::string& summary) {
   return summary;
 }
 
-std::string metadata_value(const nexa::gguf::ModelInfo& info, const std::string& key) {
+std::string metadata_value(const cubulate::gguf::ModelInfo& info, const std::string& key) {
   for (const auto& entry : info.metadata) {
     if (entry.key == key) {
       return strip_summary_quotes(entry.summary);
@@ -25,7 +25,7 @@ std::string metadata_value(const nexa::gguf::ModelInfo& info, const std::string&
   return {};
 }
 
-std::uint64_t metadata_uint(const nexa::gguf::ModelInfo& info, const std::string& key) {
+std::uint64_t metadata_uint(const cubulate::gguf::ModelInfo& info, const std::string& key) {
   for (const auto& entry : info.metadata) {
     if (entry.key != key) {
       continue;
@@ -85,13 +85,13 @@ int tensor_residency_priority(const std::string& name) {
 
 }  // namespace
 
-ModelPlan build_model_plan(const nexa::gguf::ModelInfo& info, std::uint64_t gpu_budget_bytes) {
+ModelPlan build_model_plan(const cubulate::gguf::ModelInfo& info, std::uint64_t gpu_budget_bytes) {
   static const std::unordered_set<std::string> kNoExcludedTensorNames;
   return build_model_plan(info, gpu_budget_bytes, kNoExcludedTensorNames);
 }
 
 ModelPlan build_model_plan(
-    const nexa::gguf::ModelInfo& info, std::uint64_t gpu_budget_bytes,
+    const cubulate::gguf::ModelInfo& info, std::uint64_t gpu_budget_bytes,
     const std::unordered_set<std::string>& raw_gpu_residency_excluded_tensor_names) {
   ModelPlan plan;
   plan.path = info.path.string();
@@ -125,7 +125,7 @@ ModelPlan build_model_plan(
 
     TensorPlan tensor_plan;
     tensor_plan.name = tensor.name;
-    tensor_plan.type_name = nexa::gguf::ggml_type_name(tensor.ggml_type);
+    tensor_plan.type_name = cubulate::gguf::ggml_type_name(tensor.ggml_type);
     tensor_plan.dimensions = tensor.dimensions;
     tensor_plan.absolute_offset = tensor.absolute_offset;
     tensor_plan.physical_size = tensor.physical_size;
@@ -162,4 +162,4 @@ ModelPlan build_model_plan(
   return plan;
 }
 
-}  // namespace nexa::runtime
+}  // namespace cubulate::runtime

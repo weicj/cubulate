@@ -12,10 +12,10 @@
 #include <unordered_map>
 #include <vector>
 
-#include "nexa/cuda/buffer.hpp"
-#include "nexa/cuda/device.hpp"
+#include "cubulate/cuda/buffer.hpp"
+#include "cubulate/cuda/device.hpp"
 
-namespace nexa::cuda {
+namespace cubulate::cuda {
 namespace {
 
 void check(cudaError_t status, const char* context) {
@@ -582,4 +582,4 @@ CudaBenchResult run_cuda_bench(int device_index, std::size_t bytes, std::size_t 
   return result;
 }
 
-}  // namespace nexa::cuda
+}  // namespace cubulate::cuda

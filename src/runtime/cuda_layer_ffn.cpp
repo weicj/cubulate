@@ -1,10 +1,10 @@
-#include "nexa/runtime/cuda_layer_ffn.hpp"
+#include "cubulate/runtime/cuda_layer_ffn.hpp"
 
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-namespace nexa::runtime {
+namespace cubulate::runtime {
 namespace {
 
 const LayerRoleExecutionBinding* find_layer_role_or_throw(const LayerExecutionPlan& plan,
@@ -129,7 +129,7 @@ void validate_workspace_buffer(const LayerWorkspaceBuffer& buffer, const std::st
 }
 
 CudaLayerFfnTensorState tensor_state(const LayerRoleExecutionBinding& role, std::uint32_t ggml_type,
-                                     const nexa::cuda::DeviceBuffer& buffer,
+                                     const cubulate::cuda::DeviceBuffer& buffer,
                                      std::size_t required_encoded_bytes) {
   CudaLayerFfnTensorState state;
   state.tensor_name = role.name;
@@ -154,7 +154,7 @@ CudaLayerFfnWorkspaceState workspace_state(const LayerWorkspaceBuffer& buffer) {
 
 CudaLayerFfnResult compute_cuda_layer_ffn(const LoadedCudaModel& model,
                                           const CudaLayerFfnOptions& options,
-                                          const nexa::cuda::DeviceBuffer& hidden) {
+                                          const cubulate::cuda::DeviceBuffer& hidden) {
   constexpr const char* kContext = "CUDA layer FFN";
 
   const auto plan = build_layer_execution_plan(model.weight_bindings, options.layer_index);
@@ -219,16 +219,16 @@ CudaLayerFfnResult compute_cuda_layer_ffn(const LoadedCudaModel& model,
   result.ffn_intermediate_size = contract.ffn_intermediate_size;
   result.plan = plan;
   result.contract = contract;
-  result.gate_projection = nexa::cuda::kquant_matvec_f32_device_into(
+  result.gate_projection = cubulate::cuda::kquant_matvec_f32_device_into(
       *gate_resident.buffer, gate_ggml_type, gate_role.dimensions, hidden, *gate_workspace.buffer,
       width_size);
-  result.up_projection = nexa::cuda::kquant_matvec_f32_device_into(
+  result.up_projection = cubulate::cuda::kquant_matvec_f32_device_into(
       *up_resident.buffer, up_ggml_type, up_role.dimensions, hidden, *up_workspace.buffer,
       width_size);
-  result.fuse = nexa::cuda::silu_gate_f32_device_into(*gate_workspace.buffer, *up_workspace.buffer,
+  result.fuse = cubulate::cuda::silu_gate_f32_device_into(*gate_workspace.buffer, *up_workspace.buffer,
                                                       *fused_workspace.buffer,
                                                       contract.ffn_intermediate_size);
-  result.down_projection = nexa::cuda::kquant_matvec_f32_device_into(
+  result.down_projection = cubulate::cuda::kquant_matvec_f32_device_into(
       *down_resident.buffer, down_ggml_type, down_role.dimensions, *fused_workspace.buffer,
       *output_workspace.buffer, hidden_size);
   result.gate = tensor_state(gate_role, gate_ggml_type, *gate_resident.buffer,
@@ -245,4 +245,4 @@ CudaLayerFfnResult compute_cuda_layer_ffn(const LoadedCudaModel& model,
   return result;
 }
 
-}  // namespace nexa::runtime
+}  // namespace cubulate::runtime

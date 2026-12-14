@@ -1,4 +1,4 @@
-#include "nexa/server/http_server.hpp"
+#include "cubulate/server/http_server.hpp"
 
 #include <arpa/inet.h>
 #include <netinet/in.h>
@@ -24,11 +24,11 @@
 #include <utility>
 #include <vector>
 
-#include "nexa/gguf/reader.hpp"
-#include "nexa/tokenizer/encoder.hpp"
-#include "nexa/version.hpp"
+#include "cubulate/gguf/reader.hpp"
+#include "cubulate/tokenizer/encoder.hpp"
+#include "cubulate/version.hpp"
 
-namespace nexa::server {
+namespace cubulate::server {
 namespace {
 
 volatile std::sig_atomic_t g_stop_requested = 0;
@@ -124,7 +124,7 @@ struct LoadedModel {
   std::uint64_t tokenizer_tokens_count{};
   std::uint64_t tokenizer_merges_count{};
   bool tokenizer_chat_template_present{};
-  nexa::gguf::TokenizerInfo tokenizer_info;
+  cubulate::gguf::TokenizerInfo tokenizer_info;
 };
 
 struct ReadinessState {
@@ -259,7 +259,7 @@ LoadedModel load_model_summary(const ServeOptions& options) {
     return model;
   }
 
-  nexa::gguf::Reader reader;
+  cubulate::gguf::Reader reader;
   const auto info = reader.read(options.model_path);
 
   model.loaded = true;
@@ -3234,7 +3234,7 @@ OpenAiStopSequenceTokenization build_openai_stop_sequence_tokenization(
   OpenAiStopSequenceTokenization tokenization;
   tokenization.stop_sequence_count = parse.stop_sequence_count;
   tokenization.stop_requested = parse.stop_sequence_count > 0;
-  tokenization.tokenizer_available = nexa::tokenizer::can_preliminary_encode(loaded_model.tokenizer_info);
+  tokenization.tokenizer_available = cubulate::tokenizer::can_preliminary_encode(loaded_model.tokenizer_info);
   if (!tokenization.stop_requested) {
     return tokenization;
   }
@@ -3268,7 +3268,7 @@ OpenAiStopSequenceTokenization build_openai_stop_sequence_tokenization(
   tokenization.tokenization_attempted = true;
   for (auto& stop_sequence : stop_sequences) {
     try {
-      auto encoded = nexa::tokenizer::preliminary_encode(loaded_model.tokenizer_info, stop_sequence);
+      auto encoded = cubulate::tokenizer::preliminary_encode(loaded_model.tokenizer_info, stop_sequence);
       encoded.pieces.clear();
       if (encoded.token_ids.empty()) {
         tokenization.stop_token_ids.clear();
@@ -3346,11 +3346,11 @@ OpenAiTokenizationExecutionPreflight compute_openai_tokenization_execution_prefl
                                    : render_gemma_turn_prompt(*messages);
         preflight.chat_render_materialized_bytes = rendered.size();
         preflight.chat_render_preview_bytes = preflight.chat_render_materialized_bytes;
-        if (nexa::tokenizer::can_preliminary_encode(loaded_model.tokenizer_info)) {
+        if (cubulate::tokenizer::can_preliminary_encode(loaded_model.tokenizer_info)) {
           preflight.preliminary_encoding_attempted = true;
           try {
             auto encoded =
-                nexa::tokenizer::preliminary_encode(loaded_model.tokenizer_info, rendered);
+                cubulate::tokenizer::preliminary_encode(loaded_model.tokenizer_info, rendered);
             preflight.preliminary_encoding_succeeded = true;
             preflight.prompt_token_ids = std::move(encoded.token_ids);
             preflight.token_count = preflight.prompt_token_ids.size();
@@ -3391,7 +3391,7 @@ OpenAiTokenizationExecutionPreflight compute_openai_tokenization_execution_prefl
     preflight.error = "prompt_not_string";
     return preflight;
   }
-  if (!nexa::tokenizer::can_preliminary_encode(loaded_model.tokenizer_info)) {
+  if (!cubulate::tokenizer::can_preliminary_encode(loaded_model.tokenizer_info)) {
     preflight.status = "preliminary_tokenizer_unavailable";
     preflight.error = "preliminary_tokenizer_unavailable";
     return preflight;
@@ -3408,7 +3408,7 @@ OpenAiTokenizationExecutionPreflight compute_openai_tokenization_execution_prefl
     }
     preflight.materialized_prompt_bytes = prompt->size();
     preflight.preliminary_encoding_attempted = true;
-    auto encoded = nexa::tokenizer::preliminary_encode(loaded_model.tokenizer_info, *prompt);
+    auto encoded = cubulate::tokenizer::preliminary_encode(loaded_model.tokenizer_info, *prompt);
     preflight.preliminary_encoding_succeeded = true;
     preflight.prompt_token_ids = std::move(encoded.token_ids);
     preflight.token_count = preflight.prompt_token_ids.size();
@@ -4441,7 +4441,7 @@ std::string capabilities_json(const LoadedModel& loaded_model, const ServeOption
   const auto generation_eligibility =
       evaluate_server_generation_eligibility(runtime_context, options);
   std::ostringstream out;
-  out << "{\"engine\":\"Cubulate\",\"version\":\"" << nexa::kVersion
+  out << "{\"engine\":\"Cubulate\",\"version\":\"" << cubulate::kVersion
       << "\",\"schema\":\"nexallm_capabilities_v1\""
       << ",\"model_loaded\":" << (loaded_model.loaded ? "true" : "false") << ",\"model_id\":\""
       << json_escape(loaded_model.id) << "\"" << ",\"architecture\":\""
@@ -4747,7 +4747,7 @@ std::string runtime_state_json(const LoadedModel& loaded_model, const ServeOptio
   const auto generation_eligibility =
       evaluate_server_generation_eligibility(runtime_context, options);
   std::ostringstream out;
-  out << "{\"engine\":\"Cubulate\",\"version\":\"" << nexa::kVersion
+  out << "{\"engine\":\"Cubulate\",\"version\":\"" << cubulate::kVersion
       << "\",\"schema\":\"nexallm_runtime_state_v1\""
       << ",\"ready\":" << (readiness.ready ? "true" : "false") << ",\"ready_reason\":\""
       << json_escape(readiness_reason(readiness)) << "\""
@@ -20780,7 +20780,7 @@ std::string unsupported_openai_json(
     const OpenAiGenerationRouteDecision* route_decision = nullptr) {
   static_cast<void>(route_decision);
   std::ostringstream out;
-  out << "{\"engine\":\"Cubulate\",\"version\":\"" << nexa::kVersion
+  out << "{\"engine\":\"Cubulate\",\"version\":\"" << cubulate::kVersion
       << "\",\"error\":{\"type\":\"not_implemented\"," << "\"code\":\"inference_not_implemented\","
       << "\"message\":\"Cubulate does not implement " << json_escape(capability)
       << " inference APIs yet.\"}" << ",\"capability\":\"" << json_escape(capability) << "\""
@@ -20847,7 +20847,7 @@ std::string unsupported_openai_json(
 std::string openai_bad_request_json(const std::string& capability, const std::string& reason,
                                     const UnsupportedOpenAiRequestParse& parse) {
   std::ostringstream out;
-  out << "{\"engine\":\"Cubulate\",\"version\":\"" << nexa::kVersion
+  out << "{\"engine\":\"Cubulate\",\"version\":\"" << cubulate::kVersion
       << "\",\"error\":{\"type\":\"invalid_request_error\"," << "\"code\":\"bad_request\","
       << "\"message\":\"" << json_escape(reason) << "\"," << "\"param\":null}"
       << ",\"capability\":\"" << json_escape(capability) << "\"" << ",\"openai_compatible\":false"
@@ -21957,7 +21957,7 @@ OpenAiUnsupportedGenerationResponse build_internal_openai_generation_greedy_deco
   }
 
   std::ostringstream out;
-  out << "{\"engine\":\"Cubulate\",\"version\":\"" << nexa::kVersion
+  out << "{\"engine\":\"Cubulate\",\"version\":\"" << cubulate::kVersion
       << "\",\"schema\":\"internal_openai_generation_greedy_decode_v1\"" << ",\"operation\":\""
       << json_escape(operation) << "\"" << ",\"source_schema\":\"" << json_escape(source_schema)
       << "\"" << ",\"internal_diagnostic\":true" << ",\"openai_compatible\":false"
@@ -24032,14 +24032,14 @@ int run_http_server(const ServeOptions& options, ServeRuntimeContext runtime_con
                                            "Allow: GET\r\n"));
     } else if (target.path == "/") {
       ++root_requests;
-      const auto body = std::string("{\"engine\":\"Cubulate\",\"version\":\"") + nexa::kVersion +
+      const auto body = std::string("{\"engine\":\"Cubulate\",\"version\":\"") + cubulate::kVersion +
                         "\",\"inference_ready\":false,\"endpoints\":" + endpoint_list_json() +
                         "}\n";
       send_all(client.get(), http_response(200, "OK", "application/json", body));
     } else if (target.path == "/healthz") {
       ++health_requests;
       const auto body = std::string("{\"status\":\"ok\",\"engine\":\"Cubulate\",\"version\":\"") +
-                        nexa::kVersion + "\"}\n";
+                        cubulate::kVersion + "\"}\n";
       send_all(client.get(), http_response(200, "OK", "application/json", body));
     } else if (target.path == "/readyz") {
       ++ready_requests;
@@ -24149,49 +24149,49 @@ int run_http_server(const ServeOptions& options, ServeRuntimeContext runtime_con
     } else if (target.path == "/v1/load-state") {
       ++load_state_requests;
       const auto body =
-          std::string("{\"engine\":\"Cubulate\",\"version\":\"") + nexa::kVersion +
+          std::string("{\"engine\":\"Cubulate\",\"version\":\"") + cubulate::kVersion +
           "\",\"model_loaded\":" + (loaded_model.loaded ? "true" : "false") +
           ",\"inference_ready\":false,\"runtime_load\":" + runtime_load_json(options.runtime_load) +
           "}\n";
       send_all(client.get(), http_response(200, "OK", "application/json", body));
     } else if (target.path == "/v1/kv-cache-state") {
       ++kv_cache_state_requests;
-      const auto body = std::string("{\"engine\":\"Cubulate\",\"version\":\"") + nexa::kVersion +
+      const auto body = std::string("{\"engine\":\"Cubulate\",\"version\":\"") + cubulate::kVersion +
                         "\",\"model_loaded\":" + (loaded_model.loaded ? "true" : "false") +
                         ",\"inference_ready\":false,\"runtime_kv_cache\":" +
                         runtime_kv_cache_json(options.runtime_kv_cache) + "}\n";
       send_all(client.get(), http_response(200, "OK", "application/json", body));
     } else if (target.path == "/v1/session-state") {
       ++session_state_requests;
-      const auto body = std::string("{\"engine\":\"Cubulate\",\"version\":\"") + nexa::kVersion +
+      const auto body = std::string("{\"engine\":\"Cubulate\",\"version\":\"") + cubulate::kVersion +
                         "\",\"model_loaded\":" + (loaded_model.loaded ? "true" : "false") +
                         ",\"inference_ready\":false,\"runtime_session\":" +
                         runtime_session_json(options.runtime_session) + "}\n";
       send_all(client.get(), http_response(200, "OK", "application/json", body));
     } else if (target.path == "/v1/tensor-catalog-state") {
       ++tensor_catalog_state_requests;
-      const auto body = std::string("{\"engine\":\"Cubulate\",\"version\":\"") + nexa::kVersion +
+      const auto body = std::string("{\"engine\":\"Cubulate\",\"version\":\"") + cubulate::kVersion +
                         "\",\"model_loaded\":" + (loaded_model.loaded ? "true" : "false") +
                         ",\"inference_ready\":false,\"runtime_tensor_catalog\":" +
                         runtime_tensor_catalog_json(options.runtime_tensor_catalog) + "}\n";
       send_all(client.get(), http_response(200, "OK", "application/json", body));
     } else if (target.path == "/v1/weight-bindings-state") {
       ++weight_bindings_state_requests;
-      const auto body = std::string("{\"engine\":\"Cubulate\",\"version\":\"") + nexa::kVersion +
+      const auto body = std::string("{\"engine\":\"Cubulate\",\"version\":\"") + cubulate::kVersion +
                         "\",\"model_loaded\":" + (loaded_model.loaded ? "true" : "false") +
                         ",\"inference_ready\":false,\"runtime_weight_bindings\":" +
                         runtime_weight_bindings_json(options.runtime_weight_bindings) + "}\n";
       send_all(client.get(), http_response(200, "OK", "application/json", body));
     } else if (target.path == "/v1/quant-contract-state") {
       ++quant_contract_state_requests;
-      const auto body = std::string("{\"engine\":\"Cubulate\",\"version\":\"") + nexa::kVersion +
+      const auto body = std::string("{\"engine\":\"Cubulate\",\"version\":\"") + cubulate::kVersion +
                         "\",\"model_loaded\":" + (loaded_model.loaded ? "true" : "false") +
                         ",\"inference_ready\":false,\"runtime_quant_contract\":" +
                         runtime_quant_contract_json(options.runtime_quant_contract) + "}\n";
       send_all(client.get(), http_response(200, "OK", "application/json", body));
     } else if (target.path == "/v1/sequence-preflight-state") {
       ++sequence_preflight_state_requests;
-      const auto body = std::string("{\"engine\":\"Cubulate\",\"version\":\"") + nexa::kVersion +
+      const auto body = std::string("{\"engine\":\"Cubulate\",\"version\":\"") + cubulate::kVersion +
                         "\",\"model_loaded\":" + (loaded_model.loaded ? "true" : "false") +
                         ",\"inference_ready\":false,\"runtime_sequence_preflight\":" +
                         runtime_sequence_preflight_json(options.runtime_sequence_preflight) + "}\n";
@@ -24206,4 +24206,4 @@ int run_http_server(const ServeOptions& options, ServeRuntimeContext runtime_con
   return 0;
 }
 
-}  // namespace nexa::server
+}  // namespace cubulate::server

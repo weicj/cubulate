@@ -1,4 +1,4 @@
-#include "nexa/cuda/dequant.hpp"
+#include "cubulate/cuda/dequant.hpp"
 
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
@@ -10,9 +10,9 @@
 #include <stdexcept>
 #include <string>
 
-#include "nexa/cuda/buffer.hpp"
+#include "cubulate/cuda/buffer.hpp"
 
-namespace nexa::cuda {
+namespace cubulate::cuda {
 namespace {
 
 void check(cudaError_t status, const char* context) {
@@ -392,4 +392,4 @@ CudaDequantizeResult dequantize_to_f32(int device_index,
   return result;
 }
 
-}  // namespace nexa::cuda
+}  // namespace cubulate::cuda

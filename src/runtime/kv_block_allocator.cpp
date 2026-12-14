@@ -1,4 +1,4 @@
-#include "nexa/runtime/kv_block_allocator.hpp"
+#include "cubulate/runtime/kv_block_allocator.hpp"
 
 #include <algorithm>
 #include <set>
@@ -6,7 +6,7 @@
 #include <string_view>
 #include <utility>
 
-namespace nexa::runtime {
+namespace cubulate::runtime {
 namespace {
 
 void require(bool condition, const std::string& message) {
@@ -611,4 +611,4 @@ void KvBlockAllocator::validate() const {
   }
 }
 
-}  // namespace nexa::runtime
+}  // namespace cubulate::runtime

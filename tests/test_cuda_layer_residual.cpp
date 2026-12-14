@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-#include "nexa/runtime/cuda_layer_residual.hpp"
+#include "cubulate/runtime/cuda_layer_residual.hpp"
 
 namespace {
 
@@ -24,10 +24,10 @@ void expect_throws(const char* label, const auto& callable) {
   throw std::runtime_error(std::string("expected failure: ") + label);
 }
 
-void add_binding(nexa::runtime::LoadedCudaModel& model, std::size_t catalog_index,
+void add_binding(cubulate::runtime::LoadedCudaModel& model, std::size_t catalog_index,
                  std::uint64_t layer_index, const std::string& name, const std::string& role,
                  const std::vector<std::uint64_t>& dimensions) {
-  nexa::runtime::WeightBindingEntry binding;
+  cubulate::runtime::WeightBindingEntry binding;
   binding.catalog_index = catalog_index;
   binding.name = name;
   binding.type_name = "F32";
@@ -47,8 +47,8 @@ void add_binding(nexa::runtime::LoadedCudaModel& model, std::size_t catalog_inde
   ++model.weight_bindings.bound_weight_count;
 }
 
-nexa::runtime::LoadedCudaModel make_loaded_model(std::vector<std::uint64_t> norm_dims = {8}) {
-  nexa::runtime::LoadedCudaModel model;
+cubulate::runtime::LoadedCudaModel make_loaded_model(std::vector<std::uint64_t> norm_dims = {8}) {
+  cubulate::runtime::LoadedCudaModel model;
   model.options.device_index = 0;
   add_binding(model, 0, 0, "blk.0.ffn_norm.weight", "ffn_norm.weight", norm_dims);
   return model;
@@ -62,13 +62,13 @@ std::vector<float> make_values(std::size_t count, float scale) {
   return values;
 }
 
-nexa::cuda::DeviceBuffer make_buffer(const std::vector<float>& values) {
-  nexa::cuda::DeviceBuffer buffer(values.size() * sizeof(float), 0);
+cubulate::cuda::DeviceBuffer make_buffer(const std::vector<float>& values) {
+  cubulate::cuda::DeviceBuffer buffer(values.size() * sizeof(float), 0);
   buffer.copy_from_host(values.data(), values.size() * sizeof(float));
   return buffer;
 }
 
-void expect_values(const nexa::cuda::DeviceBuffer& buffer, const std::vector<float>& expected) {
+void expect_values(const cubulate::cuda::DeviceBuffer& buffer, const std::vector<float>& expected) {
   std::vector<float> actual(expected.size());
   buffer.copy_to_host(actual.data(), actual.size() * sizeof(float));
   for (std::size_t i = 0; i < expected.size(); ++i) {
@@ -91,12 +91,12 @@ void test_runtime_success() {
 
   auto residual = make_buffer(residual_values);
   auto update = make_buffer(update_values);
-  nexa::cuda::DeviceBuffer output(expected.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer output(expected.size() * sizeof(float), 0);
 
-  nexa::runtime::CudaLayerResidualAddOptions options;
+  cubulate::runtime::CudaLayerResidualAddOptions options;
   options.layer_index = 0;
   const auto result =
-      nexa::runtime::compute_cuda_layer_residual_add(model, options, residual, update, output);
+      cubulate::runtime::compute_cuda_layer_residual_add(model, options, residual, update, output);
 
   expect(result.device_index == 0, "unexpected device index");
   expect(result.layer_index == 0, "unexpected layer index");
@@ -122,7 +122,7 @@ void test_runtime_inplace_success() {
 
   auto residual = make_buffer(residual_values);
   auto update = make_buffer(update_values);
-  (void)nexa::runtime::compute_cuda_layer_residual_add(model, {}, residual, update, residual);
+  (void)cubulate::runtime::compute_cuda_layer_residual_add(model, {}, residual, update, residual);
   expect_values(residual, expected);
 }
 
@@ -131,27 +131,27 @@ void test_runtime_validation_errors() {
     auto model = make_loaded_model();
     auto residual = make_buffer(make_values(7, 0.125F));
     auto update = make_buffer(make_values(8, 0.0625F));
-    nexa::cuda::DeviceBuffer output(8 * sizeof(float), 0);
+    cubulate::cuda::DeviceBuffer output(8 * sizeof(float), 0);
     expect_throws("small residual", [&]() {
-      (void)nexa::runtime::compute_cuda_layer_residual_add(model, {}, residual, update, output);
+      (void)cubulate::runtime::compute_cuda_layer_residual_add(model, {}, residual, update, output);
     });
   }
   {
     auto model = make_loaded_model({0});
     auto residual = make_buffer(make_values(8, 0.125F));
     auto update = make_buffer(make_values(8, 0.0625F));
-    nexa::cuda::DeviceBuffer output(8 * sizeof(float), 0);
+    cubulate::cuda::DeviceBuffer output(8 * sizeof(float), 0);
     expect_throws("bad hidden contract", [&]() {
-      (void)nexa::runtime::compute_cuda_layer_residual_add(model, {}, residual, update, output);
+      (void)cubulate::runtime::compute_cuda_layer_residual_add(model, {}, residual, update, output);
     });
   }
   {
     auto model = make_loaded_model();
     auto residual = make_buffer(make_values(8, 0.125F));
     auto update = make_buffer(make_values(8, 0.0625F));
-    nexa::cuda::DeviceBuffer output(sizeof(float), 0);
+    cubulate::cuda::DeviceBuffer output(sizeof(float), 0);
     expect_throws("small output", [&]() {
-      (void)nexa::runtime::compute_cuda_layer_residual_add(model, {}, residual, update, output);
+      (void)cubulate::runtime::compute_cuda_layer_residual_add(model, {}, residual, update, output);
     });
   }
 }

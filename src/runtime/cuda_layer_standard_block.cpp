@@ -1,10 +1,10 @@
-#include "nexa/runtime/cuda_layer_standard_block.hpp"
+#include "cubulate/runtime/cuda_layer_standard_block.hpp"
 
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-namespace nexa::runtime {
+namespace cubulate::runtime {
 namespace {
 
 std::uint64_t checked_multiply_u64(std::uint64_t left, std::uint64_t right,
@@ -22,7 +22,7 @@ std::size_t to_size(std::uint64_t value, const char* context) {
   return static_cast<std::size_t>(value);
 }
 
-void validate_f32_vector_buffer(const nexa::cuda::DeviceBuffer& buffer, int device_index,
+void validate_f32_vector_buffer(const cubulate::cuda::DeviceBuffer& buffer, int device_index,
                                 std::uint64_t required_bytes, const char* context) {
   if (buffer.device_index() != device_index) {
     throw std::runtime_error(std::string(context) + " buffer is on the wrong device");
@@ -37,7 +37,7 @@ void validate_f32_vector_buffer(const nexa::cuda::DeviceBuffer& buffer, int devi
 CudaLayerStandardBlockResult compute_cuda_layer_standard_block(
     const LoadedCudaModel& model, AllocatedCudaKvCache& cache,
     const CudaLayerStandardBlockOptions& options,
-    const nexa::cuda::DeviceBuffer& residual_input, nexa::cuda::DeviceBuffer& residual_output,
+    const cubulate::cuda::DeviceBuffer& residual_input, cubulate::cuda::DeviceBuffer& residual_output,
     CudaLayerBlockRunner* runner) {
   if (options.epsilon <= 0.0F) {
     throw std::runtime_error("CUDA layer standard block epsilon must be greater than zero");
@@ -75,7 +75,7 @@ CudaLayerStandardBlockResult compute_cuda_layer_standard_block(
                              "CUDA layer standard block residual output");
 
   auto attention_residual =
-      std::make_unique<nexa::cuda::DeviceBuffer>(to_size(hidden_bytes, "hidden bytes"),
+      std::make_unique<cubulate::cuda::DeviceBuffer>(to_size(hidden_bytes, "hidden bytes"),
                                                  model.options.device_index);
   auto attention = compute_cuda_layer_attention_block(model, cache, attention_options,
                                                       residual_input, *attention_residual, runner);
@@ -107,4 +107,4 @@ CudaLayerStandardBlockResult compute_cuda_layer_standard_block(
   return result;
 }
 
-}  // namespace nexa::runtime
+}  // namespace cubulate::runtime

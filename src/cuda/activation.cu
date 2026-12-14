@@ -9,10 +9,10 @@
 #include <string>
 #include <vector>
 
-#include "nexa/cuda/activation.hpp"
-#include "nexa/cuda/timing.hpp"
+#include "cubulate/cuda/activation.hpp"
+#include "cubulate/cuda/timing.hpp"
 
-namespace nexa::cuda {
+namespace cubulate::cuda {
 namespace {
 
 void check(cudaError_t status, const char* context) {
@@ -1602,4 +1602,4 @@ CudaSigmoidMultiplyF32BatchedIntoResult sigmoid_multiply_f32_batched_device_into
   return result;
 }
 
-}  // namespace nexa::cuda
+}  // namespace cubulate::cuda

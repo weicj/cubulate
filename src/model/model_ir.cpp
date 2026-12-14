@@ -1,6 +1,6 @@
-#include "nexa/model/model_ir.hpp"
+#include "cubulate/model/model_ir.hpp"
 
-#include "nexa/model/qwen35_adapter.hpp"
+#include "cubulate/model/qwen35_adapter.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -13,9 +13,9 @@
 #include <string_view>
 #include <utility>
 
-#include "nexa/model/architecture_adapter.hpp"
+#include "cubulate/model/architecture_adapter.hpp"
 
-namespace nexa::model {
+namespace cubulate::model {
 namespace {
 
 template <typename Enum>
@@ -884,4 +884,4 @@ ArchitectureAdapterRegistry ArchitectureAdapterRegistry::with_builtin_adapters()
   return registry;
 }
 
-}  // namespace nexa::model
+}  // namespace cubulate::model

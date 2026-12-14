@@ -1,4 +1,4 @@
-#include "nexa/compute/backend.hpp"
+#include "cubulate/compute/backend.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -8,7 +8,7 @@
 #include <stdexcept>
 #include <tuple>
 
-namespace nexa::compute {
+namespace cubulate::compute {
 namespace {
 
 constexpr std::uint64_t kFnvOffset = 14695981039346656037ULL;
@@ -286,7 +286,7 @@ ValidationReport HardwareCapabilities::validate() const {
 }
 
 std::uint64_t HardwareCapabilities::stable_hash() const noexcept {
-  return nexa::compute::stable_hash(*this);
+  return cubulate::compute::stable_hash(*this);
 }
 
 std::string HardwareCapabilities::debug_dump() const {
@@ -334,7 +334,7 @@ ValidationReport BufferDesc::validate() const {
 }
 
 std::uint64_t BufferDesc::stable_hash() const noexcept {
-  return nexa::compute::stable_hash(*this);
+  return cubulate::compute::stable_hash(*this);
 }
 
 std::string BufferDesc::debug_dump() const {
@@ -366,7 +366,7 @@ ValidationReport PhysicalDevice::validate() const {
 }
 
 std::uint64_t PhysicalDevice::stable_hash() const noexcept {
-  return nexa::compute::stable_hash(*this);
+  return cubulate::compute::stable_hash(*this);
 }
 
 std::string PhysicalDevice::debug_dump() const {
@@ -624,7 +624,7 @@ ValidationReport ExecutionContextOptions::validate(const PhysicalDevice& device)
 }
 
 std::uint64_t ExecutionContextOptions::stable_hash() const noexcept {
-  return nexa::compute::stable_hash(*this);
+  return cubulate::compute::stable_hash(*this);
 }
 
 std::string ExecutionContextOptions::debug_dump() const {
@@ -713,4 +713,4 @@ std::uint64_t stable_hash(const ExecutionContextOptions& options) noexcept {
   return hasher.finish();
 }
 
-}  // namespace nexa::compute
+}  // namespace cubulate::compute

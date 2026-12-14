@@ -3,22 +3,22 @@
 #include <stdexcept>
 #include <string>
 
-#include "nexa/compute/backend.hpp"
+#include "cubulate/compute/backend.hpp"
 
 namespace {
 
-using nexa::compute::BackendKind;
-using nexa::compute::BufferDesc;
-using nexa::compute::DeviceId;
-using nexa::compute::DeviceRegistry;
-using nexa::compute::ExecutionContext;
-using nexa::compute::ExecutionContextOptions;
-using nexa::compute::HardwareCapabilities;
-using nexa::compute::LinkKind;
-using nexa::compute::MemoryKind;
-using nexa::compute::PhysicalDevice;
-using nexa::compute::TopologyGraph;
-using nexa::compute::TopologyLink;
+using cubulate::compute::BackendKind;
+using cubulate::compute::BufferDesc;
+using cubulate::compute::DeviceId;
+using cubulate::compute::DeviceRegistry;
+using cubulate::compute::ExecutionContext;
+using cubulate::compute::ExecutionContextOptions;
+using cubulate::compute::HardwareCapabilities;
+using cubulate::compute::LinkKind;
+using cubulate::compute::MemoryKind;
+using cubulate::compute::PhysicalDevice;
+using cubulate::compute::TopologyGraph;
+using cubulate::compute::TopologyLink;
 
 void expect(bool condition, const char* message) {
   if (!condition) {
@@ -68,11 +68,11 @@ void test_enum_names_and_device_id() {
   expect(id.valid(), "known backend device id should be valid");
   expect(id.debug_string() == "hip:2 uuid=gpu-uuid arch=gfx906",
          "device id debug string changed unexpectedly");
-  expect(nexa::compute::backend_kind_name(BackendKind::hip) == "hip",
+  expect(cubulate::compute::backend_kind_name(BackendKind::hip) == "hip",
          "backend enum name is incorrect");
-  expect(nexa::compute::memory_kind_name(MemoryKind::host_pinned) == "host_pinned",
+  expect(cubulate::compute::memory_kind_name(MemoryKind::host_pinned) == "host_pinned",
          "memory enum name is incorrect");
-  expect(nexa::compute::link_kind_name(LinkKind::xgmi) == "xgmi",
+  expect(cubulate::compute::link_kind_name(LinkKind::xgmi) == "xgmi",
          "link enum name is incorrect");
 }
 

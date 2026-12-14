@@ -12,11 +12,11 @@
 #include <string>
 #include <vector>
 
-#include "nexa/cuda/attention.hpp"
-#include "nexa/cuda/linear.hpp"
-#include "nexa/cuda/timing.hpp"
+#include "cubulate/cuda/attention.hpp"
+#include "cubulate/cuda/linear.hpp"
+#include "cubulate/cuda/timing.hpp"
 
-namespace nexa::cuda {
+namespace cubulate::cuda {
 namespace {
 
 void check(cudaError_t status, const char* context) {
@@ -4755,4 +4755,4 @@ CudaConvertF32ToF16IntoResult convert_f32_to_f16_device_into(const DeviceBuffer&
   return result;
 }
 
-}  // namespace nexa::cuda
+}  // namespace cubulate::cuda

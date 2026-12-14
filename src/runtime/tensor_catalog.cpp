@@ -1,4 +1,4 @@
-#include "nexa/runtime/tensor_catalog.hpp"
+#include "cubulate/runtime/tensor_catalog.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -10,7 +10,7 @@
 #include <unordered_set>
 #include <utility>
 
-namespace nexa::runtime {
+namespace cubulate::runtime {
 namespace {
 
 std::string strip_summary_quotes(const std::string& summary) {
@@ -20,7 +20,7 @@ std::string strip_summary_quotes(const std::string& summary) {
   return summary;
 }
 
-std::string metadata_value(const nexa::gguf::ModelInfo& info, const std::string& key) {
+std::string metadata_value(const cubulate::gguf::ModelInfo& info, const std::string& key) {
   for (const auto& entry : info.metadata) {
     if (entry.key == key) {
       return strip_summary_quotes(entry.summary);
@@ -79,12 +79,12 @@ std::string parse_role(std::string_view name) {
   return std::string(name.substr(0, dot));
 }
 
-TensorCatalogEntry entry_from_tensor(const nexa::gguf::TensorInfo& tensor, std::size_t index,
+TensorCatalogEntry entry_from_tensor(const cubulate::gguf::TensorInfo& tensor, std::size_t index,
                                      bool cuda_resident) {
   TensorCatalogEntry entry;
   entry.index = index;
   entry.name = tensor.name;
-  entry.type_name = nexa::gguf::ggml_type_name(tensor.ggml_type);
+  entry.type_name = cubulate::gguf::ggml_type_name(tensor.ggml_type);
   entry.dimensions = tensor.dimensions;
   entry.ggml_type = tensor.ggml_type;
   entry.absolute_offset = tensor.absolute_offset;
@@ -193,7 +193,7 @@ void finalize_catalog(TensorCatalog& catalog) {
 
 }  // namespace
 
-TensorCatalog build_tensor_catalog(const nexa::gguf::ModelInfo& info) {
+TensorCatalog build_tensor_catalog(const cubulate::gguf::ModelInfo& info) {
   TensorCatalog catalog;
   catalog.path = info.path.string();
   catalog.architecture = metadata_value(info, "general.architecture");
@@ -246,4 +246,4 @@ const TensorCatalogEntry* find_tensor(const TensorCatalog& catalog, const std::s
   return &catalog.tensors[found->second];
 }
 
-}  // namespace nexa::runtime
+}  // namespace cubulate::runtime

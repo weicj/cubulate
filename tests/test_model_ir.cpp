@@ -5,24 +5,24 @@
 #include <stdexcept>
 #include <string>
 
-#include "nexa/model/architecture_adapter.hpp"
-#include "nexa/model/model_lowering.hpp"
-#include "nexa/model/model_ir.hpp"
+#include "cubulate/model/architecture_adapter.hpp"
+#include "cubulate/model/model_lowering.hpp"
+#include "cubulate/model/model_ir.hpp"
 
 namespace {
 
-using nexa::model::BlockKind;
-using nexa::model::BlockSpec;
-using nexa::model::DataType;
-using nexa::model::ModelSpec;
-using nexa::model::NodeKind;
-using nexa::model::NodeSpec;
-using nexa::model::Shape;
-using nexa::model::ShapeDim;
-using nexa::model::StateSlotKind;
-using nexa::model::StateSlotSpec;
-using nexa::model::TensorBinding;
-using nexa::model::TensorRole;
+using cubulate::model::BlockKind;
+using cubulate::model::BlockSpec;
+using cubulate::model::DataType;
+using cubulate::model::ModelSpec;
+using cubulate::model::NodeKind;
+using cubulate::model::NodeSpec;
+using cubulate::model::Shape;
+using cubulate::model::ShapeDim;
+using cubulate::model::StateSlotKind;
+using cubulate::model::StateSlotSpec;
+using cubulate::model::TensorBinding;
+using cubulate::model::TensorRole;
 
 void expect(bool condition, const char* message) {
   if (!condition) {
@@ -54,10 +54,10 @@ ModelSpec make_valid_spec() {
   spec.weight_dtype = DataType::I8;
   spec.tie_word_embeddings = true;
   spec.rms_norm_epsilon = 1e-5F;
-  spec.rope = nexa::model::RopeSpec{4, 10000000.0, {1, 1, 0, 0}};
-  spec.quantization = nexa::model::QuantSpec{
-      "w8a8", 8, 8, 8, nexa::model::QuantizationGranularity::PerGroup, 32, true, {}};
-  spec.artifact = nexa::model::ArtifactIdentity{
+  spec.rope = cubulate::model::RopeSpec{4, 10000000.0, {1, 1, 0, 0}};
+  spec.quantization = cubulate::model::QuantSpec{
+      "w8a8", 8, 8, 8, cubulate::model::QuantizationGranularity::PerGroup, 32, true, {}};
+  spec.artifact = cubulate::model::ArtifactIdentity{
       "nxi8", 3, "test-producer", "fnv1a64", "fnv1a64:0123456789abcdef"};
 
   spec.tensors.push_back(
@@ -143,7 +143,7 @@ void test_valid_model_contract_and_stable_debug_output() {
 
 void test_invalid_rope_contract_is_diagnostic() {
   auto spec = make_valid_spec();
-  spec.rope = nexa::model::RopeSpec{5, 1.0, {1, 1, 1, 0}};
+  spec.rope = cubulate::model::RopeSpec{5, 1.0, {1, 1, 1, 0}};
   const auto validation = spec.validate();
   expect(!validation.ok(), "invalid RoPE contract was accepted");
   bool saw_rope_issue = false;
@@ -156,8 +156,8 @@ void test_invalid_rope_contract_is_diagnostic() {
 
 void test_invalid_quantization_and_artifact_contracts_are_diagnostic() {
   auto quantized = make_valid_spec();
-  quantized.quantization = nexa::model::QuantSpec{"w8a8", 8, 8, 8,
-                                                   nexa::model::QuantizationGranularity::PerGroup,
+  quantized.quantization = cubulate::model::QuantSpec{"w8a8", 8, 8, 8,
+                                                   cubulate::model::QuantizationGranularity::PerGroup,
                                                    0, true, {}};
   auto validation = quantized.validate();
   expect(!validation.ok(), "invalid quantization contract was accepted");
@@ -190,15 +190,15 @@ void test_invalid_model_contract_is_diagnostic() {
   expect(validation.issues.size() >= 6, "invalid model IR produced too few diagnostics");
 }
 
-class TestAdapter final : public nexa::model::ArchitectureAdapter {
+class TestAdapter final : public cubulate::model::ArchitectureAdapter {
  public:
   explicit TestAdapter(std::uint32_t confidence) : confidence_(confidence) {}
 
-  nexa::model::AdapterMatch probe(const nexa::model::SourceModelView&) const override {
+  cubulate::model::AdapterMatch probe(const cubulate::model::SourceModelView&) const override {
     return {"test", "1", confidence_, {"test adapter"}};
   }
 
-  ModelSpec build_model_spec(const nexa::model::SourceModelView&) const override {
+  ModelSpec build_model_spec(const cubulate::model::SourceModelView&) const override {
     return make_valid_spec();
   }
 
@@ -207,7 +207,7 @@ class TestAdapter final : public nexa::model::ArchitectureAdapter {
 };
 
 void test_adapter_registry_selects_highest_confidence() {
-  nexa::model::ArchitectureAdapterRegistry registry;
+  cubulate::model::ArchitectureAdapterRegistry registry;
   registry.register_adapter(std::make_shared<TestAdapter>(10));
   registry.register_adapter(std::make_shared<TestAdapter>(90));
   const auto result = registry.probe({"test", "fixture", {}, {}});
@@ -217,7 +217,7 @@ void test_adapter_registry_selects_highest_confidence() {
 }
 
 void test_adapter_registry_rejects_ambiguous_winner() {
-  nexa::model::ArchitectureAdapterRegistry registry;
+  cubulate::model::ArchitectureAdapterRegistry registry;
   registry.register_adapter(std::make_shared<TestAdapter>(90));
   registry.register_adapter(std::make_shared<TestAdapter>(90));
   const auto result = registry.probe({"test", "fixture", {}, {}});
@@ -233,12 +233,12 @@ void test_shape_contract_rejects_zero_and_empty_symbol() {
 }
 
 void test_shared_lowering_returns_no_match_for_unknown_source() {
-  nexa::model::SourceModelView source;
+  cubulate::model::SourceModelView source;
   source.format = "gguf";
   source.identifier = "unknown-fixture.gguf";
   source.metadata.push_back(
-      nexa::model::SourceMetadataView{"general.architecture", "unknown_decoder", {}, {}});
-  const auto lowered = nexa::model::lower_source_model(source);
+      cubulate::model::SourceMetadataView{"general.architecture", "unknown_decoder", {}, {}});
+  const auto lowered = cubulate::model::lower_source_model(source);
   expect(!lowered.has_value(), "shared lowering claimed an unknown architecture");
 }
 

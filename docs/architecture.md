@@ -13,6 +13,6 @@ executes the plan.
 - `cuda` implements optional device kernels and CUDA session execution.
 - `server` exposes the local HTTP serving surface.
 
-The public headers under `include/nexa/` define the contracts shared by these
+The public headers under `include/cubulate/` define the contracts shared by these
 layers. Tests exercise the contracts without requiring a particular workstation
 or model download.

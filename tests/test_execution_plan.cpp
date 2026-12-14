@@ -1,4 +1,4 @@
-#include "nexa/runtime/execution_plan.hpp"
+#include "cubulate/runtime/execution_plan.hpp"
 
 #include <cmath>
 #include <iostream>
@@ -8,15 +8,15 @@
 
 namespace {
 
-using nexa::runtime::BatchWorkKind;
-using nexa::runtime::ExecutionBatchPlan;
-using nexa::runtime::GraphKey;
-using nexa::runtime::KvCacheFormat;
-using nexa::runtime::PlacementCostModel;
-using nexa::runtime::QualityBudget;
-using nexa::runtime::ResidencyMode;
-using nexa::runtime::ResidencyPolicy;
-using nexa::runtime::SequenceBatchPlan;
+using cubulate::runtime::BatchWorkKind;
+using cubulate::runtime::ExecutionBatchPlan;
+using cubulate::runtime::GraphKey;
+using cubulate::runtime::KvCacheFormat;
+using cubulate::runtime::PlacementCostModel;
+using cubulate::runtime::QualityBudget;
+using cubulate::runtime::ResidencyMode;
+using cubulate::runtime::ResidencyPolicy;
+using cubulate::runtime::SequenceBatchPlan;
 
 void expect(bool condition, const char* message) {
   if (!condition) {

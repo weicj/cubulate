@@ -1,4 +1,4 @@
-#include "nexa/runtime/cuda_int8_rowwise_weight.hpp"
+#include "cubulate/runtime/cuda_int8_rowwise_weight.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -11,12 +11,12 @@
 #include <string_view>
 #include <vector>
 
-#include "nexa/cuda/linear.hpp"
-#include "nexa/gguf/quantization.hpp"
-#include "nexa/runtime/int8_execution.hpp"
-#include "nexa/runtime/int8_repack_cache.hpp"
+#include "cubulate/cuda/linear.hpp"
+#include "cubulate/gguf/quantization.hpp"
+#include "cubulate/runtime/int8_execution.hpp"
+#include "cubulate/runtime/int8_repack_cache.hpp"
 
-namespace nexa::runtime {
+namespace cubulate::runtime {
 namespace {
 
 std::uint64_t checked_multiply_u64(std::uint64_t left, std::uint64_t right,
@@ -34,7 +34,7 @@ std::size_t checked_to_size(std::uint64_t value, const std::string& context) {
   return static_cast<std::size_t>(value);
 }
 
-const nexa::gguf::TensorInfo& find_tensor_or_throw(const nexa::gguf::ModelInfo& info,
+const cubulate::gguf::TensorInfo& find_tensor_or_throw(const cubulate::gguf::ModelInfo& info,
                                                    const std::string& tensor_name,
                                                    const std::string& context) {
   const auto found = std::find_if(info.tensors.begin(), info.tensors.end(),
@@ -45,19 +45,19 @@ const nexa::gguf::TensorInfo& find_tensor_or_throw(const nexa::gguf::ModelInfo& 
   return *found;
 }
 
-void require_supported_rank2_tensor(const nexa::gguf::TensorInfo& tensor,
+void require_supported_rank2_tensor(const cubulate::gguf::TensorInfo& tensor,
                                     const std::string& context) {
   if (tensor.dimensions.size() != 2) {
     throw std::runtime_error(context + " requires a rank-2 tensor");
   }
-  const auto layout = nexa::gguf::ggml_type_layout(tensor.ggml_type);
+  const auto layout = cubulate::gguf::ggml_type_layout(tensor.ggml_type);
   if (!layout.has_value() || !layout->dequantize_supported) {
     throw std::runtime_error(context + " requires a dequantize-supported tensor");
   }
 }
 
-std::vector<char> read_tensor_encoded_bytes(const nexa::gguf::ModelInfo& info,
-                                            const nexa::gguf::TensorInfo& tensor,
+std::vector<char> read_tensor_encoded_bytes(const cubulate::gguf::ModelInfo& info,
+                                            const cubulate::gguf::TensorInfo& tensor,
                                             std::uint64_t bytes, const std::string& context) {
   const auto size = checked_to_size(bytes, context + " encoded bytes");
   std::vector<char> data(size);
@@ -74,7 +74,7 @@ std::vector<char> read_tensor_encoded_bytes(const nexa::gguf::ModelInfo& info,
 }
 
 void validate_expected_shape(const CudaInt8RowwiseWeightLoadOptions& options,
-                             const nexa::gguf::TensorInfo& tensor) {
+                             const cubulate::gguf::TensorInfo& tensor) {
   if (!options.expected_rows.has_value() && !options.expected_cols.has_value()) {
     return;
   }
@@ -131,7 +131,7 @@ CudaInt8RowwiseWeightDeviceState build_device_state_from_reference(
 
   CudaInt8RowwiseWeightDeviceState state;
   state.tensor_name = reference.tensor_name;
-  state.type_name = nexa::gguf::ggml_type_name(reference.ggml_type);
+  state.type_name = cubulate::gguf::ggml_type_name(reference.ggml_type);
   state.ggml_type = reference.ggml_type;
   state.dimensions = reference.dimensions;
   state.rows = reference.rows;
@@ -160,18 +160,18 @@ CudaInt8RowwiseWeightDeviceState build_device_state_from_reference(
         checked_multiply_u64(reference.rows, sizeof(float), "CUDA GPU INT4 repack output scales"),
         "CUDA GPU INT4 repack output scales");
 
-    nexa::cuda::DeviceBuffer source_values(reference.packed.values.size(), device_index);
-    nexa::cuda::DeviceBuffer source_row_scales(reference.packed.row_scales.size() * sizeof(float),
+    cubulate::cuda::DeviceBuffer source_values(reference.packed.values.size(), device_index);
+    cubulate::cuda::DeviceBuffer source_row_scales(reference.packed.row_scales.size() * sizeof(float),
                                                device_index);
     source_values.copy_from_host(reference.packed.values.data(), reference.packed.values.size());
     source_row_scales.copy_from_host(reference.packed.row_scales.data(),
                                      reference.packed.row_scales.size() * sizeof(float));
 
     state.weight_values =
-        std::make_shared<nexa::cuda::DeviceBuffer>(state.weight_value_bytes, device_index);
+        std::make_shared<cubulate::cuda::DeviceBuffer>(state.weight_value_bytes, device_index);
     state.row_scales =
-        std::make_shared<nexa::cuda::DeviceBuffer>(state.row_scale_bytes, device_index);
-    (void)nexa::cuda::int8_rowwise_repack_to_int4_device_into(
+        std::make_shared<cubulate::cuda::DeviceBuffer>(state.row_scale_bytes, device_index);
+    (void)cubulate::cuda::int8_rowwise_repack_to_int4_device_into(
         source_values, source_row_scales, reference.rows, reference.cols, *state.weight_values,
         *state.row_scales);
     return state;
@@ -181,10 +181,10 @@ CudaInt8RowwiseWeightDeviceState build_device_state_from_reference(
   state.weight_value_bytes = reference.packed.values.size();
   state.row_scale_bytes = reference.packed.row_scales.size() * sizeof(float);
   state.weight_values =
-      std::make_shared<nexa::cuda::DeviceBuffer>(state.weight_value_bytes, device_index);
+      std::make_shared<cubulate::cuda::DeviceBuffer>(state.weight_value_bytes, device_index);
   state.weight_values->copy_from_host(reference.packed.values.data(), state.weight_value_bytes);
   state.row_scales =
-      std::make_shared<nexa::cuda::DeviceBuffer>(state.row_scale_bytes, device_index);
+      std::make_shared<cubulate::cuda::DeviceBuffer>(state.row_scale_bytes, device_index);
   state.row_scales->copy_from_host(reference.packed.row_scales.data(), state.row_scale_bytes);
   return state;
 }
@@ -242,7 +242,7 @@ std::uint8_t resolve_cuda_int8_rowwise_weight_bits(
 }
 
 CudaInt8RowwiseWeightDeviceState load_cuda_int8_rowwise_weight_device_state(
-    const nexa::gguf::ModelInfo& info, const CudaInt8RowwiseWeightLoadOptions& options) {
+    const cubulate::gguf::ModelInfo& info, const CudaInt8RowwiseWeightLoadOptions& options) {
   if (options.model_path.empty()) {
     throw std::runtime_error("CUDA INT8 rowwise weight load requires a non-empty model path");
   }
@@ -286,13 +286,13 @@ CudaInt8RowwiseWeightDeviceState load_cuda_int8_rowwise_weight_device_state(
 
   require_supported_rank2_tensor(tensor, options.context);
 
-  const auto element_count = nexa::gguf::tensor_element_count(tensor.dimensions, tensor.name);
-  nexa::gguf::QuantContractRequest request;
+  const auto element_count = cubulate::gguf::tensor_element_count(tensor.dimensions, tensor.name);
+  cubulate::gguf::QuantContractRequest request;
   request.tensor_name = tensor.name;
   request.ggml_type = tensor.ggml_type;
   request.element_count = element_count;
   request.encoded_span_bytes = tensor.logical_size.value_or(tensor.physical_size);
-  const auto contract = nexa::gguf::validate_quant_contract(request);
+  const auto contract = cubulate::gguf::validate_quant_contract(request);
   if (!contract.ok) {
     throw std::runtime_error(options.context + " quant contract failed: " + contract.error);
   }
@@ -300,7 +300,7 @@ CudaInt8RowwiseWeightDeviceState load_cuda_int8_rowwise_weight_device_state(
   const auto encoded =
       read_tensor_encoded_bytes(info, tensor, contract.required_encoded_bytes, options.context);
   const auto* bytes = reinterpret_cast<const std::uint8_t*>(encoded.data());
-  const auto cpu_values = nexa::gguf::dequantize_to_f32(
+  const auto cpu_values = cubulate::gguf::dequantize_to_f32(
       tensor.ggml_type, std::span<const std::uint8_t>(bytes, encoded.size()), element_count,
       checked_to_size(element_count, options.context + " element count"));
   if (!cpu_values.ok) {
@@ -322,4 +322,4 @@ CudaInt8RowwiseWeightDeviceState load_cuda_int8_rowwise_weight_device_state(
                                            options.w6_precision_policy);
 }
 
-}  // namespace nexa::runtime
+}  // namespace cubulate::runtime

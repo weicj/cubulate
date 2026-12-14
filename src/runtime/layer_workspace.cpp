@@ -1,4 +1,4 @@
-#include "nexa/runtime/layer_workspace.hpp"
+#include "cubulate/runtime/layer_workspace.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -6,7 +6,7 @@
 #include <stdexcept>
 #include <utility>
 
-namespace nexa::runtime {
+namespace cubulate::runtime {
 namespace {
 
 void add_bytes(std::uint64_t& target, std::uint64_t value, const std::string& context) {
@@ -48,7 +48,7 @@ LayerWorkspace allocate_layer_workspace(const LayerShapeContract& contract, int 
     buffer.dimensions = planned.dimensions;
     buffer.element_count = planned.element_count;
     buffer.planned_bytes = planned.bytes;
-    buffer.buffer = std::make_unique<nexa::cuda::DeviceBuffer>(
+    buffer.buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(
         static_cast<std::size_t>(planned.bytes), device_index);
     buffer.device_index = buffer.buffer->device_index();
     buffer.allocated_bytes = static_cast<std::uint64_t>(buffer.buffer->size_bytes());
@@ -73,4 +73,4 @@ LayerWorkspace allocate_layer_workspace(const LayerShapeContract& contract, int 
   return workspace;
 }
 
-}  // namespace nexa::runtime
+}  // namespace cubulate::runtime

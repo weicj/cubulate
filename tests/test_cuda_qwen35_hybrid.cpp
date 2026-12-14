@@ -4,8 +4,8 @@
 #include <stdexcept>
 #include <vector>
 
-#include "nexa/cuda/buffer.hpp"
-#include "nexa/cuda/qwen35_hybrid.hpp"
+#include "cubulate/cuda/buffer.hpp"
+#include "cubulate/cuda/qwen35_hybrid.hpp"
 
 namespace {
 
@@ -218,17 +218,17 @@ void compare_conv_step() {
   const auto expected_b =
       cpu_qwen35_conv_step(cpu_state, current_b, weight, kConvKernel, kChannelCount);
 
-  nexa::cuda::DeviceBuffer current_buffer(current_a.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer weight_buffer(weight.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer state_buffer(
+  cubulate::cuda::DeviceBuffer current_buffer(current_a.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer weight_buffer(weight.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer state_buffer(
       static_cast<std::size_t>((kConvKernel - 1) * kChannelCount * sizeof(float)), 0);
-  nexa::cuda::DeviceBuffer output_buffer(current_a.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer output_buffer(current_a.size() * sizeof(float), 0);
 
   current_buffer.copy_from_host(current_a.data(), current_a.size() * sizeof(float));
   weight_buffer.copy_from_host(weight.data(), weight.size() * sizeof(float));
   state_buffer.fill_zero();
 
-  const auto first = nexa::cuda::qwen35_conv_step_f32_device_into(
+  const auto first = cubulate::cuda::qwen35_conv_step_f32_device_into(
       current_buffer, weight_buffer, state_buffer, output_buffer, kConvKernel, kChannelCount);
   expect(first.device_index == 0, "unexpected conv device");
   expect(first.conv_kernel == kConvKernel, "unexpected conv kernel");
@@ -241,7 +241,7 @@ void compare_conv_step() {
   expect_close(actual_a, expected_a, "CUDA qwen35 conv first step");
 
   current_buffer.copy_from_host(current_b.data(), current_b.size() * sizeof(float));
-  const auto second = nexa::cuda::qwen35_conv_step_f32_device_into(
+  const auto second = cubulate::cuda::qwen35_conv_step_f32_device_into(
       current_buffer, weight_buffer, state_buffer, output_buffer, kConvKernel, kChannelCount);
   std::vector<float> actual_b(current_b.size());
   output_buffer.copy_to_host(actual_b.data(), second.output_bytes);
@@ -261,13 +261,13 @@ void compare_batched_conv_step() {
     auto out = cpu_qwen35_conv_step(cpu_state, token, weight, conv_kernel, channels);
     std::copy(out.begin(), out.end(), expected.begin() + t * channels);
   }
-  nexa::cuda::DeviceBuffer current_b(current.size() * sizeof(float), 0),
+  cubulate::cuda::DeviceBuffer current_b(current.size() * sizeof(float), 0),
       weight_b(weight.size() * sizeof(float), 0), state_b(cpu_state.size() * sizeof(float), 0),
       output_b(expected.size() * sizeof(float), 0);
   current_b.copy_from_host(current.data(), current_b.size_bytes());
   weight_b.copy_from_host(weight.data(), weight_b.size_bytes());
   state_b.fill_zero();
-  const auto result = nexa::cuda::qwen35_conv_step_f32_batched_device_into(
+  const auto result = cubulate::cuda::qwen35_conv_step_f32_batched_device_into(
       current_b, weight_b, state_b, output_b, batch, conv_kernel, channels);
   expect(result.output_bytes == output_b.size_bytes(), "unexpected batched conv output bytes");
   std::vector<float> actual(expected.size());
@@ -298,9 +298,9 @@ void compare_batched_prepare() {
     std::copy(tg.begin(), tg.end(), eg.begin() + t * tg.size());
     std::copy(tb.begin(), tb.end(), eb.begin() + t * tb.size());
   }
-  nexa::cuda::DeviceBuffer cb(conv.size()*sizeof(float),0), ab(alpha.size()*sizeof(float),0), bb(beta.size()*sizeof(float),0), db(dt.size()*sizeof(float),0), sb(a.size()*sizeof(float),0), qb(eq.size()*sizeof(float),0), kb(ek.size()*sizeof(float),0), vb(ev.size()*sizeof(float),0), gb(eg.size()*sizeof(float),0), bob(eb.size()*sizeof(float),0);
+  cubulate::cuda::DeviceBuffer cb(conv.size()*sizeof(float),0), ab(alpha.size()*sizeof(float),0), bb(beta.size()*sizeof(float),0), db(dt.size()*sizeof(float),0), sb(a.size()*sizeof(float),0), qb(eq.size()*sizeof(float),0), kb(ek.size()*sizeof(float),0), vb(ev.size()*sizeof(float),0), gb(eg.size()*sizeof(float),0), bob(eb.size()*sizeof(float),0);
   cb.copy_from_host(conv.data(), cb.size_bytes()); ab.copy_from_host(alpha.data(), ab.size_bytes()); bb.copy_from_host(beta.data(), bb.size_bytes()); db.copy_from_host(dt.data(), db.size_bytes()); sb.copy_from_host(a.data(), sb.size_bytes());
-  nexa::cuda::qwen35_prepare_f32_batched_device_into(cb, ab, bb, db, sb, qb, kb, vb, gb, bob, batch, state_size, source_heads, heads, 1e-5F);
+  cubulate::cuda::qwen35_prepare_f32_batched_device_into(cb, ab, bb, db, sb, qb, kb, vb, gb, bob, batch, state_size, source_heads, heads, 1e-5F);
   std::vector<float> aqo(eq.size()), ako(ek.size()), avo(ev.size()), ago(eg.size()), abo(eb.size());
   qb.copy_to_host(aqo.data(), qb.size_bytes()); kb.copy_to_host(ako.data(), kb.size_bytes()); vb.copy_to_host(avo.data(), vb.size_bytes()); gb.copy_to_host(ago.data(), gb.size_bytes()); bob.copy_to_host(abo.data(), bob.size_bytes());
   expect_close(aqo, eq, "CUDA qwen35 batched prepare q"); expect_close(ako, ek, "CUDA qwen35 batched prepare k"); expect_close(avo, ev, "CUDA qwen35 batched prepare v"); expect_close(ago, eg, "CUDA qwen35 batched prepare g"); expect_close(abo, eb, "CUDA qwen35 batched prepare beta");
@@ -328,20 +328,20 @@ void compare_batched_state128_deltanet() {
     auto out = cpu_qwen35_headwise_rms_norm(raw, norm, state_size, heads, 1e-5F);
     std::copy(out.begin(), out.end(), expected.begin() + t * values_per_token);
   }
-  nexa::cuda::DeviceBuffer qb(q.size()*sizeof(float),0), kb(k.size()*sizeof(float),0), vb(v.size()*sizeof(float),0), gb(g.size()*sizeof(float),0), bob(beta.size()*sizeof(float),0), nb(norm.size()*sizeof(float),0), stateb(state_values*sizeof(float),0), outb(expected.size()*sizeof(float),0);
+  cubulate::cuda::DeviceBuffer qb(q.size()*sizeof(float),0), kb(k.size()*sizeof(float),0), vb(v.size()*sizeof(float),0), gb(g.size()*sizeof(float),0), bob(beta.size()*sizeof(float),0), nb(norm.size()*sizeof(float),0), stateb(state_values*sizeof(float),0), outb(expected.size()*sizeof(float),0);
   qb.copy_from_host(q.data(), qb.size_bytes()); kb.copy_from_host(k.data(), kb.size_bytes()); vb.copy_from_host(v.data(), vb.size_bytes()); gb.copy_from_host(g.data(), gb.size_bytes()); bob.copy_from_host(beta.data(), bob.size_bytes()); nb.copy_from_host(norm.data(), nb.size_bytes()); stateb.fill_zero();
-  nexa::cuda::qwen35_gated_delta_net_state128_headwise_rms_f32_batched_device_into(qb, kb, vb, gb, bob, nb, stateb, outb, batch, heads, 1e-5F);
+  cubulate::cuda::qwen35_gated_delta_net_state128_headwise_rms_f32_batched_device_into(qb, kb, vb, gb, bob, nb, stateb, outb, batch, heads, 1e-5F);
   std::vector<float> actual(expected.size()); outb.copy_to_host(actual.data(), outb.size_bytes());
   expect_close(actual, expected, "CUDA qwen35 batched state128 deltanet");
 
-  nexa::cuda::DeviceBuffer rawb(expected.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer rawb(expected.size() * sizeof(float), 0);
   const auto chunks = (batch + 1) / 2;
-  nexa::cuda::DeviceBuffer workspace(heads * chunks * 6 * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer workspace(heads * chunks * 6 * sizeof(float), 0);
   stateb.fill_zero();
-  const auto chunked = nexa::cuda::qwen35_gated_delta_net_state128_chunk2_f32_batched_device_into(
+  const auto chunked = cubulate::cuda::qwen35_gated_delta_net_state128_chunk2_f32_batched_device_into(
       qb, kb, vb, gb, bob, stateb, rawb, workspace, batch, heads);
   expect(chunked.batch == batch, "unexpected chunk2 batch");
-  const auto normalized = nexa::cuda::qwen35_headwise_rms_norm_f32_batched_device_into(
+  const auto normalized = cubulate::cuda::qwen35_headwise_rms_norm_f32_batched_device_into(
       rawb, nb, outb, batch, state_size, heads, 1e-5F);
   expect(normalized.batch == batch, "unexpected chunk2 RMS batch");
   outb.copy_to_host(actual.data(), outb.size_bytes());
@@ -392,13 +392,13 @@ void compare_gated_delta_net() {
   const auto expected_b =
       cpu_qwen35_gated_delta_net_step(cpu_state, q_b, k_b, v_b, g_b, beta_b, kStateSize, kHeadCount);
 
-  nexa::cuda::DeviceBuffer q_buffer(total_values * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer k_buffer(total_values * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer v_buffer(total_values * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer g_buffer(g_a.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer beta_buffer(beta_a.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer state_buffer(total_state * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer output_buffer(total_values * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer q_buffer(total_values * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer k_buffer(total_values * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer v_buffer(total_values * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer g_buffer(g_a.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer beta_buffer(beta_a.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer state_buffer(total_state * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer output_buffer(total_values * sizeof(float), 0);
   state_buffer.fill_zero();
 
   q_buffer.copy_from_host(q_a.data(), total_values * sizeof(float));
@@ -407,7 +407,7 @@ void compare_gated_delta_net() {
   g_buffer.copy_from_host(g_a.data(), g_a.size() * sizeof(float));
   beta_buffer.copy_from_host(beta_a.data(), beta_a.size() * sizeof(float));
 
-  const auto first = nexa::cuda::qwen35_gated_delta_net_f32_device_into(
+  const auto first = cubulate::cuda::qwen35_gated_delta_net_f32_device_into(
       q_buffer, k_buffer, v_buffer, g_buffer, beta_buffer, state_buffer, output_buffer,
       kStateSize, kHeadCount);
   expect(first.device_index == 0, "unexpected deltanet device");
@@ -425,7 +425,7 @@ void compare_gated_delta_net() {
   g_buffer.copy_from_host(g_b.data(), g_b.size() * sizeof(float));
   beta_buffer.copy_from_host(beta_b.data(), beta_b.size() * sizeof(float));
 
-  const auto second = nexa::cuda::qwen35_gated_delta_net_f32_device_into(
+  const auto second = cubulate::cuda::qwen35_gated_delta_net_f32_device_into(
       q_buffer, k_buffer, v_buffer, g_buffer, beta_buffer, state_buffer, output_buffer,
       kStateSize, kHeadCount);
   std::vector<float> actual_b(total_values);
@@ -468,14 +468,14 @@ void compare_state128_gated_delta_headwise_rms_fusion() {
   const auto expected_output =
       cpu_qwen35_headwise_rms_norm(delta, norm, kStateSize, kHeadCount, kEpsilon);
 
-  nexa::cuda::DeviceBuffer q_buffer(q.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer k_buffer(k.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer v_buffer(v.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer g_buffer(g.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer beta_buffer(beta.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer norm_buffer(norm.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer state_buffer(total_state * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer output_buffer(total_values * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer q_buffer(q.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer k_buffer(k.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer v_buffer(v.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer g_buffer(g.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer beta_buffer(beta.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer norm_buffer(norm.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer state_buffer(total_state * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer output_buffer(total_values * sizeof(float), 0);
   q_buffer.copy_from_host(q.data(), q.size() * sizeof(float));
   k_buffer.copy_from_host(k.data(), k.size() * sizeof(float));
   v_buffer.copy_from_host(v.data(), v.size() * sizeof(float));
@@ -484,7 +484,7 @@ void compare_state128_gated_delta_headwise_rms_fusion() {
   norm_buffer.copy_from_host(norm.data(), norm.size() * sizeof(float));
   state_buffer.fill_zero();
 
-  const auto result = nexa::cuda::qwen35_gated_delta_net_state128_headwise_rms_f32_device_into(
+  const auto result = cubulate::cuda::qwen35_gated_delta_net_state128_headwise_rms_f32_device_into(
       q_buffer, k_buffer, v_buffer, g_buffer, beta_buffer, norm_buffer, state_buffer,
       output_buffer, kHeadCount, kEpsilon);
   expect(result.state_size == kStateSize, "unexpected fused state128 state size");
@@ -530,23 +530,23 @@ void compare_prepare() {
                      expected_v, expected_g, expected_beta, kStateSize, kSourceHeadCount,
                      kHeadCount, kEpsilon);
 
-  nexa::cuda::DeviceBuffer conv_output_buffer(conv_output.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer alpha_buffer(alpha_pre.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer beta_buffer(beta_pre.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer dt_bias_buffer(dt_bias.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer ssm_a_buffer(ssm_a.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer q_buffer(total_value_count * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer k_buffer(total_value_count * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer v_buffer(total_value_count * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer g_buffer(expected_g.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer beta_out_buffer(expected_beta.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer conv_output_buffer(conv_output.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer alpha_buffer(alpha_pre.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer beta_buffer(beta_pre.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer dt_bias_buffer(dt_bias.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer ssm_a_buffer(ssm_a.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer q_buffer(total_value_count * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer k_buffer(total_value_count * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer v_buffer(total_value_count * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer g_buffer(expected_g.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer beta_out_buffer(expected_beta.size() * sizeof(float), 0);
   conv_output_buffer.copy_from_host(conv_output.data(), conv_output.size() * sizeof(float));
   alpha_buffer.copy_from_host(alpha_pre.data(), alpha_pre.size() * sizeof(float));
   beta_buffer.copy_from_host(beta_pre.data(), beta_pre.size() * sizeof(float));
   dt_bias_buffer.copy_from_host(dt_bias.data(), dt_bias.size() * sizeof(float));
   ssm_a_buffer.copy_from_host(ssm_a.data(), ssm_a.size() * sizeof(float));
 
-  const auto result = nexa::cuda::qwen35_prepare_f32_device_into(
+  const auto result = cubulate::cuda::qwen35_prepare_f32_device_into(
       conv_output_buffer, alpha_buffer, beta_buffer, dt_bias_buffer, ssm_a_buffer, q_buffer,
       k_buffer, v_buffer, g_buffer, beta_out_buffer, kStateSize, kSourceHeadCount, kHeadCount,
       kEpsilon);
@@ -613,18 +613,18 @@ void compare_fused_conv_prepare_state128() {
                      expected_v, expected_g, expected_beta, kStateSize, kSourceHeadCount,
                      kHeadCount, kEpsilon);
 
-  nexa::cuda::DeviceBuffer current_buffer(current.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer weight_buffer(weight.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer state_buffer(expected_state.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer alpha_buffer(alpha_pre.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer beta_buffer(beta_pre.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer dt_bias_buffer(dt_bias.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer ssm_a_buffer(ssm_a.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer q_buffer(expected_q.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer k_buffer(expected_k.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer v_buffer(expected_v.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer g_buffer(expected_g.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer beta_out_buffer(expected_beta.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer current_buffer(current.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer weight_buffer(weight.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer state_buffer(expected_state.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer alpha_buffer(alpha_pre.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer beta_buffer(beta_pre.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer dt_bias_buffer(dt_bias.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer ssm_a_buffer(ssm_a.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer q_buffer(expected_q.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer k_buffer(expected_k.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer v_buffer(expected_v.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer g_buffer(expected_g.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer beta_out_buffer(expected_beta.size() * sizeof(float), 0);
   current_buffer.copy_from_host(current.data(), current.size() * sizeof(float));
   weight_buffer.copy_from_host(weight.data(), weight.size() * sizeof(float));
   alpha_buffer.copy_from_host(alpha_pre.data(), alpha_pre.size() * sizeof(float));
@@ -633,7 +633,7 @@ void compare_fused_conv_prepare_state128() {
   ssm_a_buffer.copy_from_host(ssm_a.data(), ssm_a.size() * sizeof(float));
   state_buffer.fill_zero();
 
-  const auto result = nexa::cuda::qwen35_conv_prepare_f32_device_into(
+  const auto result = cubulate::cuda::qwen35_conv_prepare_f32_device_into(
       current_buffer, weight_buffer, state_buffer, kConvKernel, alpha_buffer, beta_buffer,
       dt_bias_buffer, ssm_a_buffer, q_buffer, k_buffer, v_buffer, g_buffer, beta_out_buffer,
       kStateSize, kSourceHeadCount, kHeadCount, kEpsilon);
@@ -679,13 +679,13 @@ void compare_headwise_rms_norm() {
   const auto expected = cpu_qwen35_headwise_rms_norm(input, weight, kStateSize, kHeadCount,
                                                      kEpsilon);
 
-  nexa::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer weight_buffer(weight.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer output_buffer(total_value_count * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer weight_buffer(weight.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer output_buffer(total_value_count * sizeof(float), 0);
   input_buffer.copy_from_host(input.data(), input.size() * sizeof(float));
   weight_buffer.copy_from_host(weight.data(), weight.size() * sizeof(float));
 
-  const auto result = nexa::cuda::qwen35_headwise_rms_norm_f32_device_into(
+  const auto result = cubulate::cuda::qwen35_headwise_rms_norm_f32_device_into(
       input_buffer, weight_buffer, output_buffer, kStateSize, kHeadCount, kEpsilon);
   expect(result.device_index == 0, "unexpected headwise RMS device");
   expect(result.state_size == kStateSize, "unexpected headwise RMS state_size");
@@ -700,50 +700,50 @@ void compare_validation() {
   std::vector<float> current(8, 1.0F);
   std::vector<float> weight(32, 0.25F);
 
-  nexa::cuda::DeviceBuffer current_buffer(current.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer weight_buffer(weight.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer state_buffer(24 * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer output_buffer(current.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer current_buffer(current.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer weight_buffer(weight.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer state_buffer(24 * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer output_buffer(current.size() * sizeof(float), 0);
   current_buffer.copy_from_host(current.data(), current.size() * sizeof(float));
   weight_buffer.copy_from_host(weight.data(), weight.size() * sizeof(float));
   state_buffer.fill_zero();
 
   bool rejected_zero_kernel = false;
   try {
-    (void)nexa::cuda::qwen35_conv_step_f32_device_into(current_buffer, weight_buffer, state_buffer,
+    (void)cubulate::cuda::qwen35_conv_step_f32_device_into(current_buffer, weight_buffer, state_buffer,
                                                        output_buffer, 0, 8);
   } catch (const std::exception&) {
     rejected_zero_kernel = true;
   }
   expect(rejected_zero_kernel, "qwen35 conv should reject zero kernel size");
 
-  nexa::cuda::DeviceBuffer small_state(sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer small_state(sizeof(float), 0);
   bool rejected_small_state = false;
   try {
-    (void)nexa::cuda::qwen35_conv_step_f32_device_into(current_buffer, weight_buffer, small_state,
+    (void)cubulate::cuda::qwen35_conv_step_f32_device_into(current_buffer, weight_buffer, small_state,
                                                        output_buffer, 4, 8);
   } catch (const std::exception&) {
     rejected_small_state = true;
   }
   expect(rejected_small_state, "qwen35 conv should reject too-small state");
 
-  nexa::cuda::DeviceBuffer small_output(sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer small_output(sizeof(float), 0);
   bool rejected_small_output = false;
   try {
-    (void)nexa::cuda::qwen35_conv_step_f32_device_into(current_buffer, weight_buffer, state_buffer,
+    (void)cubulate::cuda::qwen35_conv_step_f32_device_into(current_buffer, weight_buffer, state_buffer,
                                                        small_output, 4, 8);
   } catch (const std::exception&) {
     rejected_small_output = true;
   }
   expect(rejected_small_output, "qwen35 conv should reject too-small output");
 
-  nexa::cuda::DeviceBuffer q_buffer(8 * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer k_buffer(8 * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer v_buffer(8 * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer g_buffer(2 * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer beta_buffer(2 * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer deltanet_state_buffer(8 * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer deltanet_output_buffer(8 * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer q_buffer(8 * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer k_buffer(8 * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer v_buffer(8 * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer g_buffer(2 * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer beta_buffer(2 * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer deltanet_state_buffer(8 * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer deltanet_output_buffer(8 * sizeof(float), 0);
   q_buffer.copy_from_host(current.data(), 8 * sizeof(float));
   k_buffer.copy_from_host(current.data(), 8 * sizeof(float));
   v_buffer.copy_from_host(current.data(), 8 * sizeof(float));
@@ -753,7 +753,7 @@ void compare_validation() {
 
   bool rejected_zero_state_size = false;
   try {
-    (void)nexa::cuda::qwen35_gated_delta_net_f32_device_into(
+    (void)cubulate::cuda::qwen35_gated_delta_net_f32_device_into(
         q_buffer, k_buffer, v_buffer, g_buffer, beta_buffer, deltanet_state_buffer,
         deltanet_output_buffer, 0, 2);
   } catch (const std::exception&) {
@@ -761,10 +761,10 @@ void compare_validation() {
   }
   expect(rejected_zero_state_size, "qwen35 deltanet should reject zero state_size");
 
-  nexa::cuda::DeviceBuffer small_deltanet_state(sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer small_deltanet_state(sizeof(float), 0);
   bool rejected_small_deltanet_state = false;
   try {
-    (void)nexa::cuda::qwen35_gated_delta_net_f32_device_into(
+    (void)cubulate::cuda::qwen35_gated_delta_net_f32_device_into(
         q_buffer, k_buffer, v_buffer, g_buffer, beta_buffer, small_deltanet_state,
         deltanet_output_buffer, 4, 2);
   } catch (const std::exception&) {
@@ -772,20 +772,20 @@ void compare_validation() {
   }
   expect(rejected_small_deltanet_state, "qwen35 deltanet should reject too-small state");
 
-  nexa::cuda::DeviceBuffer prepare_conv_buffer(40 * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer prepare_alpha_buffer(4 * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer prepare_beta_buffer(4 * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer prepare_dt_bias_buffer(4 * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer prepare_ssm_a_buffer(4 * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer prepare_q_buffer(16 * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer prepare_k_buffer(16 * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer prepare_v_buffer(16 * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer prepare_g_buffer(4 * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer prepare_beta_out_buffer(4 * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer prepare_conv_buffer(40 * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer prepare_alpha_buffer(4 * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer prepare_beta_buffer(4 * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer prepare_dt_bias_buffer(4 * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer prepare_ssm_a_buffer(4 * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer prepare_q_buffer(16 * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer prepare_k_buffer(16 * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer prepare_v_buffer(16 * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer prepare_g_buffer(4 * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer prepare_beta_out_buffer(4 * sizeof(float), 0);
 
   bool rejected_bad_prepare_heads = false;
   try {
-    (void)nexa::cuda::qwen35_prepare_f32_device_into(
+    (void)cubulate::cuda::qwen35_prepare_f32_device_into(
         prepare_conv_buffer, prepare_alpha_buffer, prepare_beta_buffer, prepare_dt_bias_buffer,
         prepare_ssm_a_buffer, prepare_q_buffer, prepare_k_buffer, prepare_v_buffer,
         prepare_g_buffer, prepare_beta_out_buffer, 4, 3, 4, 0.001F);
@@ -794,10 +794,10 @@ void compare_validation() {
   }
   expect(rejected_bad_prepare_heads, "qwen35 prepare should reject non-repeatable head geometry");
 
-  nexa::cuda::DeviceBuffer small_norm_weight(sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer small_norm_weight(sizeof(float), 0);
   bool rejected_small_headwise_rms_weight = false;
   try {
-    (void)nexa::cuda::qwen35_headwise_rms_norm_f32_device_into(
+    (void)cubulate::cuda::qwen35_headwise_rms_norm_f32_device_into(
         prepare_q_buffer, small_norm_weight, prepare_k_buffer, 4, 2, 0.001F);
   } catch (const std::exception&) {
     rejected_small_headwise_rms_weight = true;

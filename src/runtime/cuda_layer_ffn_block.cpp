@@ -1,4 +1,4 @@
-#include "nexa/runtime/cuda_layer_ffn_block.hpp"
+#include "cubulate/runtime/cuda_layer_ffn_block.hpp"
 
 #include <cuda_runtime.h>
 
@@ -9,11 +9,11 @@
 #include <string>
 #include <utility>
 
-#include "nexa/cuda/timing.hpp"
-#include "nexa/gguf/quantization.hpp"
-#include "nexa/runtime/cuda_layer_block_runner.hpp"
+#include "cubulate/cuda/timing.hpp"
+#include "cubulate/gguf/quantization.hpp"
+#include "cubulate/runtime/cuda_layer_block_runner.hpp"
 
-namespace nexa::runtime {
+namespace cubulate::runtime {
 namespace {
 
 LayerExecutionPlan build_model_layer_execution_plan(const LoadedCudaModel& model,
@@ -100,8 +100,8 @@ std::string resolve_model_path_or_throw(const LoadedCudaModel& model,
   throw std::runtime_error(context + " requires a non-empty model path");
 }
 
-void copy_device_to_device(const nexa::cuda::DeviceBuffer& source,
-                           nexa::cuda::DeviceBuffer& destination, std::size_t bytes,
+void copy_device_to_device(const cubulate::cuda::DeviceBuffer& source,
+                           cubulate::cuda::DeviceBuffer& destination, std::size_t bytes,
                            const std::string& context) {
   if (source.device_index() < 0 || destination.device_index() < 0) {
     throw std::runtime_error(context + " requires device buffers");
@@ -114,7 +114,7 @@ void copy_device_to_device(const nexa::cuda::DeviceBuffer& source,
   }
 
   DeviceGuard guard(source.device_index());
-  if (nexa::cuda::kernel_timing_enabled()) {
+  if (cubulate::cuda::kernel_timing_enabled()) {
     check_cuda(cudaMemcpy(destination.data(), source.data(), bytes, cudaMemcpyDeviceToDevice),
                context.c_str());
   } else {
@@ -287,7 +287,7 @@ void validate_workspace_buffer(const LayerWorkspaceBuffer& buffer, const std::st
   }
 }
 
-void validate_f32_vector_buffer(const nexa::cuda::DeviceBuffer& buffer, int device_index,
+void validate_f32_vector_buffer(const cubulate::cuda::DeviceBuffer& buffer, int device_index,
                                 std::uint64_t required_bytes, const std::string& context) {
   if (buffer.device_index() != device_index) {
     throw std::runtime_error(context + " buffer is on the wrong device");
@@ -298,7 +298,7 @@ void validate_f32_vector_buffer(const nexa::cuda::DeviceBuffer& buffer, int devi
 }
 
 CudaLayerRmsNormTensorState norm_tensor_state(const LayerRoleExecutionBinding& role,
-                                              const nexa::cuda::DeviceBuffer& buffer) {
+                                              const cubulate::cuda::DeviceBuffer& buffer) {
   CudaLayerRmsNormTensorState state;
   state.tensor_name = role.name;
   state.role = role.role;
@@ -320,7 +320,7 @@ CudaLayerRmsNormWorkspaceState norm_workspace_state(const LayerWorkspaceBuffer& 
 
 CudaLayerFfnTensorState ffn_tensor_state(const LayerRoleExecutionBinding& role,
                                          std::uint32_t ggml_type,
-                                         const nexa::cuda::DeviceBuffer& buffer,
+                                         const cubulate::cuda::DeviceBuffer& buffer,
                                          std::size_t required_encoded_bytes) {
   CudaLayerFfnTensorState state;
   state.tensor_name = role.name;
@@ -346,7 +346,7 @@ bool can_use_int8_ffn_catalog_tensor(const TensorCatalogEntry& tensor,
   if (tensor.dimensions.size() != 2 || tensor.dimensions != role.dimensions) {
     return false;
   }
-  const auto layout = nexa::gguf::ggml_type_layout(tensor.ggml_type);
+  const auto layout = cubulate::gguf::ggml_type_layout(tensor.ggml_type);
   return layout.has_value() && layout->dequantize_supported;
 }
 
@@ -384,11 +384,11 @@ CudaLayerFfnTensorState tensor_state_from_int8_execution(
   return state;
 }
 
-nexa::cuda::CudaKQuantMatvecIntoResult projection_state_from_int8_execution(
+cubulate::cuda::CudaKQuantMatvecIntoResult projection_state_from_int8_execution(
     const CudaInt8FfnTensorState& tensor,
-    const nexa::cuda::CudaInt8RowwiseMatvecIntoResult& projection,
+    const cubulate::cuda::CudaInt8RowwiseMatvecIntoResult& projection,
     const std::string& context) {
-  nexa::cuda::CudaKQuantMatvecIntoResult result;
+  cubulate::cuda::CudaKQuantMatvecIntoResult result;
   result.device_index = projection.device_index;
   result.ggml_type = tensor.ggml_type;
   result.cols = projection.cols;
@@ -436,9 +436,9 @@ CudaLayerFfnResult compute_cuda_layer_ffn_int8(const LoadedCudaModel& model,
                                                const CudaLayerFfnOptions& options,
                                                const LayerExecutionPlan& plan,
                                                const LayerShapeContract& contract,
-                                               const nexa::cuda::DeviceBuffer& hidden,
+                                               const cubulate::cuda::DeviceBuffer& hidden,
                                                CudaLayerBlockRunner* runner,
-                                               const nexa::cuda::DeviceBuffer* fused_norm_weight = nullptr,
+                                               const cubulate::cuda::DeviceBuffer* fused_norm_weight = nullptr,
                                                float fused_norm_epsilon = 0.0F) {
   constexpr const char* kContext = "CUDA layer FFN INT8";
 
@@ -654,7 +654,7 @@ const LayerWorkspaceBuffer& CudaLayerFfnBlockExecutor::ffn_output() const {
 }
 
 CudaLayerFfnBlockExecutionResult CudaLayerFfnBlockExecutor::run(
-    const nexa::cuda::DeviceBuffer& residual_input, nexa::cuda::DeviceBuffer& residual_output) {
+    const cubulate::cuda::DeviceBuffer& residual_input, cubulate::cuda::DeviceBuffer& residual_output) {
   if (model_ == nullptr) {
     throw std::runtime_error("CUDA layer FFN block executor has no model");
   }
@@ -725,22 +725,22 @@ CudaLayerFfnBlockExecutionResult CudaLayerFfnBlockExecutor::run(
   result.plan = plan_;
   result.contract = contract_;
   result.workspace = block_workspace_state(workspace_);
-  result.norm = nexa::cuda::rms_norm_f32_device_into(residual_input, *norm_resident.buffer,
+  result.norm = cubulate::cuda::rms_norm_f32_device_into(residual_input, *norm_resident.buffer,
                                                      *norm_output_buffer.buffer,
                                                      contract_.hidden_size, options_.epsilon);
-  result.gate_projection = nexa::cuda::kquant_matvec_f32_device_into(
+  result.gate_projection = cubulate::cuda::kquant_matvec_f32_device_into(
       *gate_resident.buffer, gate_ggml_type, gate_role.dimensions, *norm_output_buffer.buffer,
       *gate_workspace.buffer, width_size);
-  result.up_projection = nexa::cuda::kquant_matvec_f32_device_into(
+  result.up_projection = cubulate::cuda::kquant_matvec_f32_device_into(
       *up_resident.buffer, up_ggml_type, up_role.dimensions, *norm_output_buffer.buffer,
       *up_workspace.buffer, width_size);
-  result.fuse = nexa::cuda::silu_gate_f32_device_into(*gate_workspace.buffer, *up_workspace.buffer,
+  result.fuse = cubulate::cuda::silu_gate_f32_device_into(*gate_workspace.buffer, *up_workspace.buffer,
                                                       *fused_workspace.buffer,
                                                       contract_.ffn_intermediate_size);
-  result.down_projection = nexa::cuda::kquant_matvec_f32_device_into(
+  result.down_projection = cubulate::cuda::kquant_matvec_f32_device_into(
       *down_resident.buffer, down_ggml_type, down_role.dimensions, *fused_workspace.buffer,
       *output_workspace.buffer, hidden_size);
-  result.residual = nexa::cuda::add_f32_device_into(residual_input, *output_workspace.buffer,
+  result.residual = cubulate::cuda::add_f32_device_into(residual_input, *output_workspace.buffer,
                                                     residual_output, contract_.hidden_size);
 
   result.norm_tensor = norm_tensor_state(norm_role, *norm_resident.buffer);
@@ -760,8 +760,8 @@ CudaLayerFfnBlockExecutionResult CudaLayerFfnBlockExecutor::run(
 
 CudaLayerFfnBlockResult compute_cuda_layer_ffn_block(const LoadedCudaModel& model,
                                                      const CudaLayerFfnBlockOptions& options,
-                                                     const nexa::cuda::DeviceBuffer& residual_input,
-                                                     nexa::cuda::DeviceBuffer& residual_output,
+                                                     const cubulate::cuda::DeviceBuffer& residual_input,
+                                                     cubulate::cuda::DeviceBuffer& residual_output,
                                                      CudaLayerBlockRunner* runner) {
   if (options.epsilon <= 0.0F) {
     throw std::runtime_error("CUDA layer FFN block epsilon must be greater than zero");
@@ -777,7 +777,7 @@ CudaLayerFfnBlockResult compute_cuda_layer_ffn_block(const LoadedCudaModel& mode
   CudaLayerFfnOptions ffn_options;
   ffn_options.layer_index = options.layer_index;
   const auto use_int8_ffn = can_use_int8_ffn_block(model, plan, contract);
-  const auto fuse_rmsnorm_to_int8 = use_int8_ffn && !nexa::cuda::kernel_timing_enabled();
+  const auto fuse_rmsnorm_to_int8 = use_int8_ffn && !cubulate::cuda::kernel_timing_enabled();
   CudaLayerRmsNormResult norm;
   CudaLayerFfnResult ffn;
   if (fuse_rmsnorm_to_int8) {
@@ -829,4 +829,4 @@ CudaLayerFfnBlockResult compute_cuda_layer_ffn_block(const LoadedCudaModel& mode
   return result;
 }
 
-}  // namespace nexa::runtime
+}  // namespace cubulate::runtime

@@ -1,11 +1,11 @@
-#include "nexa/runtime/benchmark_provenance.hpp"
+#include "cubulate/runtime/benchmark_provenance.hpp"
 
 #include <iomanip>
 #include <sstream>
 #include <stdexcept>
 #include <string_view>
 
-namespace nexa::runtime {
+namespace cubulate::runtime {
 namespace {
 
 constexpr std::uint64_t kFnvOffset = 14695981039346656037ULL;
@@ -270,4 +270,4 @@ std::string to_debug_json(const BenchmarkProvenance& value) {
 
 std::string BenchmarkProvenance::debug_json() const { return to_debug_json(*this); }
 
-}  // namespace nexa::runtime
+}  // namespace cubulate::runtime

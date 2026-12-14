@@ -3,24 +3,24 @@
 #include <utility>
 #include <vector>
 
-#include "nexa/runtime/cuda_session_decode.hpp"
+#include "cubulate/runtime/cuda_session_decode.hpp"
 
 namespace {
 
-nexa::runtime::ExecutionBatchDispatch make_dispatch(
+cubulate::runtime::ExecutionBatchDispatch make_dispatch(
     const std::vector<std::pair<std::string, std::uint64_t>>& requests,
     std::uint64_t computed_token_count = 0) {
-  nexa::runtime::ExecutionBatchPlan batch;
+  cubulate::runtime::ExecutionBatchPlan batch;
   batch.step_id = computed_token_count + 1;
   batch.token_budget = requests.size();
-  batch.work_kind = nexa::runtime::BatchWorkKind::kPrefill;
-  batch.residency_mode = nexa::runtime::ResidencyMode::kHostPreferred;
+  batch.work_kind = cubulate::runtime::BatchWorkKind::kPrefill;
+  batch.residency_mode = cubulate::runtime::ResidencyMode::kHostPreferred;
   batch.kv_cache_format.key_dtype = "f16";
   batch.kv_cache_format.value_dtype = "f16";
   batch.kv_cache_format.head_dim = 64;
   batch.kv_cache_format.kv_head_count = 4;
   for (const auto& [request_id, sequence_id] : requests) {
-    nexa::runtime::SequenceBatchPlan sequence;
+    cubulate::runtime::SequenceBatchPlan sequence;
     sequence.request_id = request_id;
     sequence.sequence_id = sequence_id;
     sequence.prompt_token_count = computed_token_count + 1;
@@ -33,16 +33,16 @@ nexa::runtime::ExecutionBatchDispatch make_dispatch(
     batch.sequences.push_back(std::move(sequence));
   }
 
-  nexa::runtime::ExecutionPlacement placement;
+  cubulate::runtime::ExecutionPlacement placement;
   placement.backend = "host";
   placement.device_profile = "reference";
   placement.device_index = -1;
-  placement.residency_mode = nexa::runtime::ResidencyMode::kHostPreferred;
-  std::vector<nexa::runtime::KvOwnership> ownership;
+  placement.residency_mode = cubulate::runtime::ResidencyMode::kHostPreferred;
+  std::vector<cubulate::runtime::KvOwnership> ownership;
   ownership.reserve(batch.sequences.size());
   for (const auto& sequence : batch.sequences) {
-    nexa::runtime::KvOwnership value;
-    value.mode = nexa::runtime::KvOwnership::Mode::kExclusive;
+    cubulate::runtime::KvOwnership value;
+    value.mode = cubulate::runtime::KvOwnership::Mode::kExclusive;
     value.owner_sequence_id = sequence.sequence_id;
     value.block_ids = sequence.kv_block_ids;
     value.read_token_count = sequence.computed_token_count;
@@ -50,15 +50,15 @@ nexa::runtime::ExecutionBatchDispatch make_dispatch(
     value.allow_rollback = true;
     ownership.push_back(std::move(value));
   }
-  return nexa::runtime::ExecutionBatchDispatch::from_batch(
+  return cubulate::runtime::ExecutionBatchDispatch::from_batch(
       std::move(batch), std::move(placement), std::move(ownership), "reference-v1",
       "host_reference", false, true, false, 700 + computed_token_count);
 }
 
-nexa::runtime::CudaSessionRequestContext make_context(
+cubulate::runtime::CudaSessionRequestContext make_context(
     const std::string& request_id, std::uint64_t sequence_id,
-    const nexa::runtime::CudaSessionSharedBinding& binding) {
-  nexa::runtime::CudaSessionRequestContext context;
+    const cubulate::runtime::CudaSessionSharedBinding& binding) {
+  cubulate::runtime::CudaSessionRequestContext context;
   context.request_id = request_id;
   context.sequence_id = sequence_id;
   context.shared_binding_hash = binding.hash();
@@ -67,17 +67,17 @@ nexa::runtime::CudaSessionRequestContext make_context(
   return context;
 }
 
-nexa::runtime::ExecutionBatchResult make_result(
-    const nexa::runtime::ExecutionBatchDispatch& dispatch) {
-  nexa::runtime::ExecutionBatchResult result;
+cubulate::runtime::ExecutionBatchResult make_result(
+    const cubulate::runtime::ExecutionBatchDispatch& dispatch) {
+  cubulate::runtime::ExecutionBatchResult result;
   result.dispatch_id = dispatch.dispatch_id;
   result.dispatch_hash = dispatch.hash();
   result.lease_id = 1;
   for (const auto& sequence : dispatch.batch.sequences) {
-    nexa::runtime::ExecutionSequenceResult sequence_result;
+    cubulate::runtime::ExecutionSequenceResult sequence_result;
     sequence_result.request_id = sequence.request_id;
     sequence_result.sequence_id = sequence.sequence_id;
-    sequence_result.status = nexa::runtime::ExecutionSequenceStatus::kCommitted;
+    sequence_result.status = cubulate::runtime::ExecutionSequenceStatus::kCommitted;
     sequence_result.read_token_count = sequence.computed_token_count;
     sequence_result.write_token_count = sequence.num_new_tokens;
     sequence_result.committed_token_count = sequence.num_new_tokens;
@@ -89,11 +89,11 @@ nexa::runtime::ExecutionBatchResult make_result(
 }  // namespace
 
 int main() {
-  nexa::runtime::PreparedCudaSession session;
-  nexa::runtime::CudaSessionGreedyDecodeOptions options;
+  cubulate::runtime::PreparedCudaSession session;
+  cubulate::runtime::CudaSessionGreedyDecodeOptions options;
   bool legacy_rejected = false;
   try {
-    (void)nexa::runtime::make_cuda_session_continuation_executor(session, options);
+    (void)cubulate::runtime::make_cuda_session_continuation_executor(session, options);
   } catch (const std::invalid_argument&) {
     legacy_rejected = true;
   }
@@ -101,7 +101,7 @@ int main() {
     return 1;
   }
 
-  nexa::runtime::SequenceBatchPlan sequence;
+  cubulate::runtime::SequenceBatchPlan sequence;
   sequence.request_id = "cuda-contract";
   sequence.sequence_id = 9;
   sequence.prompt_token_count = 1;
@@ -112,13 +112,13 @@ int main() {
   sequence.positions = {1};
   sequence.kv_block_ids = {2};
   sequence.validate();
-  nexa::runtime::CudaSessionRequestState request_state;
+  cubulate::runtime::CudaSessionRequestState request_state;
   request_state.hydrate(
-      nexa::runtime::ExecutionContinuationState::from_sequence(sequence, 11, 12, 13, 1,
+      cubulate::runtime::ExecutionContinuationState::from_sequence(sequence, 11, 12, 13, 1,
                                                                 true, true),
       101, 13, 11, 12, true);
 
-  nexa::runtime::CudaSessionSharedBinding shared_binding;
+  cubulate::runtime::CudaSessionSharedBinding shared_binding;
   shared_binding.model_path = "fixture.gguf";
   shared_binding.device_index = 0;
   shared_binding.execution_route_hash = 17;
@@ -128,7 +128,7 @@ int main() {
   // factory has assigned the request and KV identities. This contract is
   // deliberately driver-free; physical allocation is covered by build/link
   // evidence and the runtime factory remains a separate device-level test.
-  nexa::runtime::CudaSessionRequestContext request_context;
+  cubulate::runtime::CudaSessionRequestContext request_context;
   request_context.request_id = "cuda-contract";
   request_context.sequence_id = 9;
   request_context.shared_binding_hash = shared_binding.hash();
@@ -140,21 +140,21 @@ int main() {
 
   // The view is the explicit model/request ownership boundary. Independent
   // request contexts must remain isolated throughout the continuation path.
-  nexa::runtime::PreparedCudaSession view_session;
+  cubulate::runtime::PreparedCudaSession view_session;
   view_session.shared_binding = shared_binding;
   view_session.request_context().shared_binding_hash = shared_binding.hash();
-  const auto legacy_view = nexa::runtime::make_cuda_session_execution_view(
+  const auto legacy_view = cubulate::runtime::make_cuda_session_execution_view(
       view_session, view_session.request_context());
   if (!legacy_view.is_legacy_session_alias()) {
     return 1;
   }
-  nexa::runtime::CudaSessionRequestContext independent_view_context;
+  cubulate::runtime::CudaSessionRequestContext independent_view_context;
   independent_view_context.request_id = "cuda-contract";
   independent_view_context.sequence_id = 9;
   independent_view_context.shared_binding_hash = shared_binding.hash();
   independent_view_context.native_context_identity = 1001;
   independent_view_context.native_kv_identity = 1002;
-  const auto independent_view = nexa::runtime::make_cuda_session_execution_view(
+  const auto independent_view = cubulate::runtime::make_cuda_session_execution_view(
       view_session, independent_view_context);
   if (independent_view.is_legacy_session_alias()) {
     return 1;
@@ -166,8 +166,8 @@ int main() {
   }
   bool independent_continuation_reached_legacy_validation = false;
   try {
-    (void)nexa::runtime::compute_cuda_session_continuation_step(
-        independent_view, nexa::runtime::CudaSessionGreedyDecodeOptions{}, 0, 1);
+    (void)cubulate::runtime::compute_cuda_session_continuation_step(
+        independent_view, cubulate::runtime::CudaSessionGreedyDecodeOptions{}, 0, 1);
   } catch (const std::runtime_error& error) {
     independent_continuation_reached_legacy_validation =
         std::string(error.what()).find("outside KV context") != std::string::npos;
@@ -185,7 +185,7 @@ int main() {
   // Two request views may share the prepared model binding, but their prompt
   // and KV ownership must remain independently mutable.  This is deliberately
   // metadata-only so the contract stays runnable without a CUDA driver.
-  nexa::runtime::CudaSessionRequestContext second_view_context;
+  cubulate::runtime::CudaSessionRequestContext second_view_context;
   second_view_context.request_id = "second-request";
   second_view_context.sequence_id = 10;
   second_view_context.shared_binding_hash = shared_binding.hash();
@@ -195,7 +195,7 @@ int main() {
   second_view_context.kv_cache.plan.context_length = 128;
   independent_view_context.encoded_prompt.token_ids = {4, 5};
   independent_view_context.kv_cache.plan.context_length = 64;
-  const auto second_view = nexa::runtime::make_cuda_session_execution_view(
+  const auto second_view = cubulate::runtime::make_cuda_session_execution_view(
       view_session, second_view_context);
   if (&second_view.shared() != &independent_view.shared() ||
       &second_view.request() == &independent_view.request() ||
@@ -230,7 +230,7 @@ int main() {
     return 1;
   }
 
-  nexa::runtime::CudaSessionRequestContext mismatched_frontier_context;
+  cubulate::runtime::CudaSessionRequestContext mismatched_frontier_context;
   mismatched_frontier_context.request_id = "other-request";
   mismatched_frontier_context.sequence_id = 10;
   mismatched_frontier_context.shared_binding_hash = shared_binding.hash();
@@ -247,14 +247,14 @@ int main() {
     return 1;
   }
 
-  nexa::runtime::CudaSessionRequestRegistry registry(shared_binding);
+  cubulate::runtime::CudaSessionRequestRegistry registry(shared_binding);
   registry.insert(std::move(request_context));
   if (registry.size() != 1 || registry.find(9) == nullptr ||
       registry.find(9)->request_id != "cuda-contract" || registry.find(10) != nullptr) {
     return 1;
   }
   bool duplicate_sequence_rejected = false;
-  nexa::runtime::CudaSessionRequestContext duplicate_context;
+  cubulate::runtime::CudaSessionRequestContext duplicate_context;
   duplicate_context.request_id = "another-request";
   duplicate_context.sequence_id = 9;
   duplicate_context.shared_binding_hash = shared_binding.hash();
@@ -273,7 +273,7 @@ int main() {
       taken_context.request_id != "cuda-contract") {
     return 1;
   }
-  nexa::runtime::CudaSessionRequestContext erased_context;
+  cubulate::runtime::CudaSessionRequestContext erased_context;
   erased_context.request_id = "erase-request";
   erased_context.sequence_id = 10;
   erased_context.shared_binding_hash = shared_binding.hash();
@@ -283,8 +283,8 @@ int main() {
   if (!registry.erase(10) || registry.erase(10) || !registry.empty()) {
     return 1;
   }
-  nexa::runtime::CudaSessionRequestRegistry wrong_binding_registry(shared_binding);
-  nexa::runtime::CudaSessionRequestContext wrong_binding_context;
+  cubulate::runtime::CudaSessionRequestRegistry wrong_binding_registry(shared_binding);
+  cubulate::runtime::CudaSessionRequestContext wrong_binding_context;
   wrong_binding_context.request_id = "wrong-binding";
   wrong_binding_context.sequence_id = 10;
   wrong_binding_context.shared_binding_hash = shared_binding.hash() + 1;
@@ -302,7 +302,7 @@ int main() {
 
   bool explicit_rejected = false;
   try {
-    (void)nexa::runtime::make_cuda_session_continuation_executor(session, options, request_state);
+    (void)cubulate::runtime::make_cuda_session_continuation_executor(session, options, request_state);
   } catch (const std::invalid_argument&) {
     explicit_rejected = true;
   }
@@ -318,10 +318,10 @@ int main() {
   session.shared_binding = shared_binding;
   bool shared_binding_rejected = false;
   try {
-    (void)nexa::runtime::make_cuda_session_continuation_executor(
+    (void)cubulate::runtime::make_cuda_session_continuation_executor(
         session, options,
-        [](const nexa::runtime::ExecutionBatchDispatch&,
-           const nexa::runtime::KvDispatchLease&) {});
+        [](const cubulate::runtime::ExecutionBatchDispatch&,
+           const cubulate::runtime::KvDispatchLease&) {});
   } catch (const std::invalid_argument&) {
     shared_binding_rejected = true;
   }
@@ -344,7 +344,7 @@ int main() {
   session.batch_prefill_hybrid_device_elapsed_ms = 1.25;
   session.prefill_ffn_workspace.batch_capacity = 11;
   session.stats.token_count = 17;
-  nexa::runtime::PreparedCudaSession moved(std::move(session));
+  cubulate::runtime::PreparedCudaSession moved(std::move(session));
   if (moved.request_context().kv_cache.plan.context_length != 4096 ||
       !moved.shared_binding.has_value() ||
       moved.shared_binding->model_path != "fixture.gguf" ||
@@ -355,7 +355,7 @@ int main() {
       moved.prefill_ffn_workspace.batch_capacity != 11 || moved.stats.token_count != 17) {
     return 1;
   }
-  nexa::runtime::PreparedCudaSession assigned;
+  cubulate::runtime::PreparedCudaSession assigned;
   assigned = std::move(moved);
   if (assigned.request_context().kv_cache.plan.context_length != 4096 ||
       !assigned.shared_binding.has_value() ||
@@ -372,13 +372,13 @@ int main() {
   // must support a genuinely multi-request batch, reject half-valid native
   // bindings without mutating either context, and advance both frontiers
   // atomically after a committed receipt.
-  nexa::runtime::CudaSessionRequestRegistry multi_registry(shared_binding);
+  cubulate::runtime::CudaSessionRequestRegistry multi_registry(shared_binding);
   multi_registry.insert(make_context("multi-a", 21, shared_binding));
   multi_registry.insert(make_context("multi-b", 22, shared_binding));
-  nexa::runtime::CudaSessionRequestDispatchAdapter adapter(multi_registry);
+  cubulate::runtime::CudaSessionRequestDispatchAdapter adapter(multi_registry);
   const auto multi_dispatch = make_dispatch({{"multi-a", 21}, {"multi-b", 22}});
   const auto workspace_identity = multi_dispatch.continuations.front().workspace_identity;
-  std::vector<nexa::runtime::CudaSessionRequestNativeBinding> native_bindings{
+  std::vector<cubulate::runtime::CudaSessionRequestNativeBinding> native_bindings{
       {501, 0, workspace_identity, 1, true, true},
       {502, 0, workspace_identity, 1, true, true},
   };
@@ -408,7 +408,7 @@ int main() {
   // A subsequent scheduler step must bind against the advanced frontier and
   // the incremented recurrent epoch without recreating the native state.
   const auto next_dispatch = make_dispatch({{"multi-a", 21}, {"multi-b", 22}}, 1);
-  std::vector<nexa::runtime::CudaSessionRequestNativeBinding> next_bindings{
+  std::vector<cubulate::runtime::CudaSessionRequestNativeBinding> next_bindings{
       {501, 0, next_dispatch.continuations.front().workspace_identity, 2, true, true},
       {502, 0, next_dispatch.continuations.back().workspace_identity, 2, true, true},
   };
@@ -420,13 +420,13 @@ int main() {
 
   // Validate-before-mutate is important for mixed batches: an invalid native
   // binding in the second sequence must not hydrate the first one.
-  nexa::runtime::CudaSessionRequestRegistry invalid_registry(shared_binding);
+  cubulate::runtime::CudaSessionRequestRegistry invalid_registry(shared_binding);
   invalid_registry.insert(make_context("invalid-a", 31, shared_binding));
   invalid_registry.insert(make_context("invalid-b", 32, shared_binding));
-  nexa::runtime::CudaSessionRequestDispatchAdapter invalid_adapter(invalid_registry);
+  cubulate::runtime::CudaSessionRequestDispatchAdapter invalid_adapter(invalid_registry);
   const auto invalid_dispatch = make_dispatch({{"invalid-a", 31}, {"invalid-b", 32}});
   const auto invalid_workspace = invalid_dispatch.continuations.front().workspace_identity;
-  std::vector<nexa::runtime::CudaSessionRequestNativeBinding> invalid_bindings{
+  std::vector<cubulate::runtime::CudaSessionRequestNativeBinding> invalid_bindings{
       {601, 0, invalid_workspace, 1, true, true},
       {602, 0, invalid_workspace + 1, 1, true, true},
   };
@@ -445,7 +445,7 @@ int main() {
   // continuations created by this receipt are removed.
   const auto rollback_receipt = invalid_adapter.bind_dispatch(
       invalid_dispatch,
-      std::vector<nexa::runtime::CudaSessionRequestNativeBinding>{
+      std::vector<cubulate::runtime::CudaSessionRequestNativeBinding>{
           {601, 0, invalid_workspace, 1, true, true},
           {602, 0, invalid_workspace, 1, true, true},
       });

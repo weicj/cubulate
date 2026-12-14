@@ -1,4 +1,4 @@
-#include "nexa/runtime/prefill_plan.hpp"
+#include "cubulate/runtime/prefill_plan.hpp"
 
 #include <iomanip>
 #include <limits>
@@ -6,7 +6,7 @@
 #include <stdexcept>
 #include <string_view>
 
-namespace nexa::runtime {
+namespace cubulate::runtime {
 namespace {
 
 constexpr std::uint64_t kFnvOffset = 14695981039346656037ULL;
@@ -234,4 +234,4 @@ std::string to_debug_json(const ChunkedPrefillPlan& value) {
 
 std::string ChunkedPrefillPlan::debug_json() const { return to_debug_json(*this); }
 
-}  // namespace nexa::runtime
+}  // namespace cubulate::runtime

@@ -1,4 +1,4 @@
-#include "nexa/runtime/cuda_session_native_launcher.hpp"
+#include "cubulate/runtime/cuda_session_native_launcher.hpp"
 
 #include <cuda_runtime.h>
 
@@ -11,7 +11,7 @@
 
 namespace {
 
-using namespace nexa::runtime;
+using namespace cubulate::runtime;
 
 const char* env_or(const char* name, const char* fallback) {
   const auto* value = std::getenv(name);

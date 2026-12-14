@@ -6,7 +6,7 @@
 #include <stdexcept>
 #include <vector>
 
-#include "nexa/runtime/cuda_kv_cache.hpp"
+#include "cubulate/runtime/cuda_kv_cache.hpp"
 
 namespace {
 
@@ -65,7 +65,7 @@ void expect_close(float actual, float expected, float tolerance, const char* mes
   }
 }
 
-std::vector<float> read_cache_floats(const nexa::cuda::DeviceBuffer& buffer,
+std::vector<float> read_cache_floats(const cubulate::cuda::DeviceBuffer& buffer,
                                      std::size_t element_count, std::uint64_t bytes_per_element) {
   if (bytes_per_element == sizeof(float)) {
     std::vector<float> values(element_count);
@@ -84,9 +84,9 @@ std::vector<float> read_cache_floats(const nexa::cuda::DeviceBuffer& buffer,
   throw std::runtime_error("unsupported cache bytes_per_element");
 }
 
-nexa::runtime::AllocatedCudaKvCache make_cache(std::uint64_t context_length = 4,
+cubulate::runtime::AllocatedCudaKvCache make_cache(std::uint64_t context_length = 4,
                                                std::uint64_t bytes_per_element = 4) {
-  nexa::runtime::AllocatedCudaKvCache cache;
+  cubulate::runtime::AllocatedCudaKvCache cache;
   cache.options.device_index = 0;
   cache.plan.plan_ready = true;
   cache.plan.layer_count = 1;
@@ -97,7 +97,7 @@ nexa::runtime::AllocatedCudaKvCache make_cache(std::uint64_t context_length = 4,
   cache.plan.head_dim = 2;
   cache.plan.bytes_per_element = bytes_per_element;
 
-  nexa::runtime::CudaKvCacheLayer layer;
+  cubulate::runtime::CudaKvCacheLayer layer;
   layer.plan.layer_index = 0;
   layer.plan.kv_head_count = 2;
   layer.plan.head_dim = cache.plan.head_dim;
@@ -111,13 +111,13 @@ nexa::runtime::AllocatedCudaKvCache make_cache(std::uint64_t context_length = 4,
   layer.plan.total_bytes = layer.plan.key_bytes + layer.plan.value_bytes +
                            layer.plan.key_scale_bytes + layer.plan.value_scale_bytes;
   layer.key_buffer =
-      std::make_unique<nexa::cuda::DeviceBuffer>(static_cast<std::size_t>(layer.plan.key_bytes), 0);
-  layer.value_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(
+      std::make_unique<cubulate::cuda::DeviceBuffer>(static_cast<std::size_t>(layer.plan.key_bytes), 0);
+  layer.value_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(
       static_cast<std::size_t>(layer.plan.value_bytes), 0);
   if (layer.plan.key_scale_bytes > 0) {
-    layer.key_scale_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(
+    layer.key_scale_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(
         static_cast<std::size_t>(layer.plan.key_scale_bytes), 0);
-    layer.value_scale_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(
+    layer.value_scale_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(
         static_cast<std::size_t>(layer.plan.value_scale_bytes), 0);
   }
   layer.key_buffer->fill_zero();
@@ -139,8 +139,8 @@ nexa::runtime::AllocatedCudaKvCache make_cache(std::uint64_t context_length = 4,
   return cache;
 }
 
-nexa::cuda::DeviceBuffer make_device_floats(const std::vector<float>& values) {
-  nexa::cuda::DeviceBuffer buffer(values.size() * sizeof(float), 0);
+cubulate::cuda::DeviceBuffer make_device_floats(const std::vector<float>& values) {
+  cubulate::cuda::DeviceBuffer buffer(values.size() * sizeof(float), 0);
   buffer.copy_from_host(values.data(), values.size() * sizeof(float));
   return buffer;
 }
@@ -152,11 +152,11 @@ void test_write_f32_success() {
   auto key_buffer = make_device_floats(key);
   auto value_buffer = make_device_floats(value);
 
-  nexa::runtime::CudaKvCacheWriteOptions options;
+  cubulate::runtime::CudaKvCacheWriteOptions options;
   options.layer_index = 0;
   options.token_index = 2;
   const auto result =
-      nexa::runtime::write_cuda_kv_cache_token(cache, options, key_buffer, value_buffer);
+      cubulate::runtime::write_cuda_kv_cache_token(cache, options, key_buffer, value_buffer);
   expect(result.device_index == 0, "unexpected write device");
   expect(result.layer_index == 0, "unexpected write layer");
   expect(result.token_index == 2, "unexpected write token");
@@ -192,11 +192,11 @@ void test_write_f16_success() {
   auto key_buffer = make_device_floats(key);
   auto value_buffer = make_device_floats(value);
 
-  nexa::runtime::CudaKvCacheWriteOptions options;
+  cubulate::runtime::CudaKvCacheWriteOptions options;
   options.layer_index = 0;
   options.token_index = 2;
   const auto result =
-      nexa::runtime::write_cuda_kv_cache_token(cache, options, key_buffer, value_buffer);
+      cubulate::runtime::write_cuda_kv_cache_token(cache, options, key_buffer, value_buffer);
   expect(result.device_index == 0, "unexpected FP16 write device");
   expect(result.layer_index == 0, "unexpected FP16 write layer");
   expect(result.token_index == 2, "unexpected FP16 write token");
@@ -232,11 +232,11 @@ void test_write_int8_success() {
   auto key_buffer = make_device_floats(key);
   auto value_buffer = make_device_floats(value);
 
-  nexa::runtime::CudaKvCacheWriteOptions options;
+  cubulate::runtime::CudaKvCacheWriteOptions options;
   options.layer_index = 0;
   options.token_index = 2;
   const auto result =
-      nexa::runtime::write_cuda_kv_cache_token(cache, options, key_buffer, value_buffer);
+      cubulate::runtime::write_cuda_kv_cache_token(cache, options, key_buffer, value_buffer);
   expect(result.bytes_per_element == 1, "unexpected INT8 bytes per element");
   expect(result.key_offset_bytes == 8, "unexpected INT8 key offset");
   expect(result.value_offset_bytes == 8, "unexpected INT8 value offset");
@@ -275,28 +275,28 @@ void test_write_validation() {
   auto value_buffer = make_device_floats({5.0F, 6.0F, 7.0F, 8.0F});
 
   expect_throws("layer out of range", [&]() {
-    nexa::runtime::CudaKvCacheWriteOptions options;
+    cubulate::runtime::CudaKvCacheWriteOptions options;
     options.layer_index = 1;
     options.token_index = 0;
-    (void)nexa::runtime::write_cuda_kv_cache_token(cache, options, key_buffer, value_buffer);
+    (void)cubulate::runtime::write_cuda_kv_cache_token(cache, options, key_buffer, value_buffer);
   });
   expect_throws("token out of range", [&]() {
-    nexa::runtime::CudaKvCacheWriteOptions options;
+    cubulate::runtime::CudaKvCacheWriteOptions options;
     options.layer_index = 0;
     options.token_index = 4;
-    (void)nexa::runtime::write_cuda_kv_cache_token(cache, options, key_buffer, value_buffer);
+    (void)cubulate::runtime::write_cuda_kv_cache_token(cache, options, key_buffer, value_buffer);
   });
   expect_throws("bytes per element", [&]() {
     auto invalid_cache = make_cache();
     invalid_cache.plan.bytes_per_element = 1;
-    nexa::runtime::CudaKvCacheWriteOptions options;
-    (void)nexa::runtime::write_cuda_kv_cache_token(invalid_cache, options, key_buffer,
+    cubulate::runtime::CudaKvCacheWriteOptions options;
+    (void)cubulate::runtime::write_cuda_kv_cache_token(invalid_cache, options, key_buffer,
                                                    value_buffer);
   });
   expect_throws("small key", [&]() {
     auto small_key = make_device_floats({1.0F});
-    nexa::runtime::CudaKvCacheWriteOptions options;
-    (void)nexa::runtime::write_cuda_kv_cache_token(cache, options, small_key, value_buffer);
+    cubulate::runtime::CudaKvCacheWriteOptions options;
+    (void)cubulate::runtime::write_cuda_kv_cache_token(cache, options, small_key, value_buffer);
   });
 }
 

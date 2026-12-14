@@ -12,10 +12,10 @@
 #include <string>
 #include <vector>
 
-#include "nexa/cuda/timing.hpp"
-#include "nexa/gguf/reader.hpp"
-#include "nexa/gguf/quantization.hpp"
-#include "nexa/runtime/cuda_session_layer_block.hpp"
+#include "cubulate/cuda/timing.hpp"
+#include "cubulate/gguf/reader.hpp"
+#include "cubulate/gguf/quantization.hpp"
+#include "cubulate/runtime/cuda_session_layer_block.hpp"
 
 namespace {
 
@@ -173,7 +173,7 @@ TensorFixtureSpec make_int8_ffn_tensor_spec(const std::string& name, std::uint32
   spec.name = name;
   spec.ggml_type = ggml_type;
   spec.dimensions = std::move(dimensions);
-  const auto element_count = nexa::gguf::tensor_element_count(spec.dimensions, spec.name);
+  const auto element_count = cubulate::gguf::tensor_element_count(spec.dimensions, spec.name);
   switch (ggml_type) {
     case 12:
       spec.payload = repeat_block(q4_k_sample_block(), static_cast<std::size_t>(element_count / 256));
@@ -254,10 +254,10 @@ ScopedFixtureFile write_int8_ffn_fixture(const std::string& stem) {
   return ScopedFixtureFile(path);
 }
 
-nexa::runtime::LoadedCudaTensor make_tensor(const std::string& name, const std::string& type_name,
+cubulate::runtime::LoadedCudaTensor make_tensor(const std::string& name, const std::string& type_name,
                                             const std::vector<std::uint64_t>& dimensions,
                                             const std::vector<std::uint8_t>& encoded) {
-  nexa::runtime::LoadedCudaTensor tensor;
+  cubulate::runtime::LoadedCudaTensor tensor;
   tensor.plan.name = name;
   tensor.plan.type_name = type_name;
   tensor.plan.dimensions = dimensions;
@@ -266,14 +266,14 @@ nexa::runtime::LoadedCudaTensor make_tensor(const std::string& name, const std::
   tensor.plan.logical_size = encoded.size();
   tensor.plan.gpu_resident = true;
   tensor.stats.uploaded_bytes = encoded.size();
-  tensor.buffer = std::make_unique<nexa::cuda::DeviceBuffer>(encoded.size(), 0);
+  tensor.buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(encoded.size(), 0);
   tensor.buffer->copy_from_host(encoded.data(), encoded.size());
   return tensor;
 }
 
-nexa::runtime::LoadedCudaTensor make_f32_tensor(const std::string& name,
+cubulate::runtime::LoadedCudaTensor make_f32_tensor(const std::string& name,
                                                 const std::vector<float>& values) {
-  nexa::runtime::LoadedCudaTensor tensor;
+  cubulate::runtime::LoadedCudaTensor tensor;
   tensor.plan.name = name;
   tensor.plan.type_name = "F32";
   tensor.plan.dimensions = {static_cast<std::uint64_t>(values.size())};
@@ -282,15 +282,15 @@ nexa::runtime::LoadedCudaTensor make_f32_tensor(const std::string& name,
   tensor.plan.logical_size = tensor.plan.planned_size;
   tensor.plan.gpu_resident = true;
   tensor.stats.uploaded_bytes = tensor.plan.planned_size;
-  tensor.buffer = std::make_unique<nexa::cuda::DeviceBuffer>(tensor.plan.planned_size, 0);
+  tensor.buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(tensor.plan.planned_size, 0);
   tensor.buffer->copy_from_host(values.data(), tensor.plan.planned_size);
   return tensor;
 }
 
-void add_binding(nexa::runtime::LoadedCudaModel& model, std::size_t loaded_index,
+void add_binding(cubulate::runtime::LoadedCudaModel& model, std::size_t loaded_index,
                  std::size_t catalog_index, std::uint64_t layer_index, const std::string& role) {
   const auto& tensor = model.loaded_tensors.at(loaded_index);
-  nexa::runtime::WeightBindingEntry binding;
+  cubulate::runtime::WeightBindingEntry binding;
   binding.catalog_index = catalog_index;
   binding.name = tensor.plan.name;
   binding.type_name = tensor.plan.type_name;
@@ -310,9 +310,9 @@ void add_binding(nexa::runtime::LoadedCudaModel& model, std::size_t loaded_index
   ++model.weight_bindings.bound_weight_count;
 }
 
-nexa::runtime::LoadedCudaModel make_loaded_model(std::size_t layer_count = 1,
+cubulate::runtime::LoadedCudaModel make_loaded_model(std::size_t layer_count = 1,
                                                  bool use_post_attention_norm = false) {
-  nexa::runtime::LoadedCudaModel model;
+  cubulate::runtime::LoadedCudaModel model;
   model.options.device_index = 0;
   model.plan.architecture = "lfm2";
   model.plan.block_count_key = "lfm2.block_count";
@@ -383,10 +383,10 @@ nexa::runtime::LoadedCudaModel make_loaded_model(std::size_t layer_count = 1,
   return model;
 }
 
-nexa::runtime::AllocatedCudaKvCache make_kv_cache(std::size_t layer_count = 1,
+cubulate::runtime::AllocatedCudaKvCache make_kv_cache(std::size_t layer_count = 1,
                                                   std::uint64_t bytes_per_element =
                                                       sizeof(float)) {
-  nexa::runtime::AllocatedCudaKvCache cache;
+  cubulate::runtime::AllocatedCudaKvCache cache;
   cache.options.device_index = 0;
   cache.plan.plan_ready = true;
   cache.plan.layer_count = layer_count;
@@ -398,16 +398,16 @@ nexa::runtime::AllocatedCudaKvCache make_kv_cache(std::size_t layer_count = 1,
   cache.plan.bytes_per_element = bytes_per_element;
 
   for (std::size_t layer_index = 0; layer_index < layer_count; ++layer_index) {
-    nexa::runtime::CudaKvCacheLayer layer;
+    cubulate::runtime::CudaKvCacheLayer layer;
     layer.plan.layer_index = static_cast<std::uint64_t>(layer_index);
     layer.plan.kv_head_count = 2;
     layer.plan.head_dim = cache.plan.head_dim;
     layer.plan.key_bytes = 4 * 8 * bytes_per_element;
     layer.plan.value_bytes = 4 * 8 * bytes_per_element;
     layer.plan.total_bytes = layer.plan.key_bytes + layer.plan.value_bytes;
-    layer.key_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(
+    layer.key_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(
         static_cast<std::size_t>(layer.plan.key_bytes), 0);
-    layer.value_buffer = std::make_unique<nexa::cuda::DeviceBuffer>(
+    layer.value_buffer = std::make_unique<cubulate::cuda::DeviceBuffer>(
         static_cast<std::size_t>(layer.plan.value_bytes), 0);
     layer.key_buffer->fill_zero();
     layer.value_buffer->fill_zero();
@@ -426,43 +426,43 @@ nexa::runtime::AllocatedCudaKvCache make_kv_cache(std::size_t layer_count = 1,
   return cache;
 }
 
-nexa::cuda::DeviceBuffer make_residual(std::size_t hidden_size) {
+cubulate::cuda::DeviceBuffer make_residual(std::size_t hidden_size) {
   std::vector<float> input(hidden_size);
   for (std::size_t i = 0; i < input.size(); ++i) {
     input[i] = static_cast<float>((i % 17) + 1) / 17.0F;
   }
-  nexa::cuda::DeviceBuffer buffer(input.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer buffer(input.size() * sizeof(float), 0);
   buffer.copy_from_host(input.data(), input.size() * sizeof(float));
   return buffer;
 }
 
-nexa::runtime::PreparedCudaSession make_session_with_options(
+cubulate::runtime::PreparedCudaSession make_session_with_options(
     std::size_t layer_count, std::uint64_t bytes_per_element, bool use_post_attention_norm) {
-  nexa::runtime::PreparedCudaSession session;
+  cubulate::runtime::PreparedCudaSession session;
   session.model = make_loaded_model(layer_count, use_post_attention_norm);
   session.options.load_options.device_index = 0;
   session.kv_cache = make_kv_cache(layer_count, bytes_per_element);
   session.encoded_prompt.token_ids = {7};
   session.encoded_prompt.prompt_bytes = 5;
   session.encoded_prompt.encoding_kind = "test";
-  session.layer_block_runner = std::make_unique<nexa::runtime::CudaLayerBlockRunner>(session.model);
+  session.layer_block_runner = std::make_unique<cubulate::runtime::CudaLayerBlockRunner>(session.model);
   return session;
 }
 
-nexa::runtime::PreparedCudaSession make_session(std::size_t layer_count = 1,
+cubulate::runtime::PreparedCudaSession make_session(std::size_t layer_count = 1,
                                                 std::uint64_t bytes_per_element =
                                                     sizeof(float)) {
   return make_session_with_options(layer_count, bytes_per_element, false);
 }
 
-nexa::runtime::PreparedCudaSession make_session_with_post_attention_norm(
+cubulate::runtime::PreparedCudaSession make_session_with_post_attention_norm(
     std::size_t layer_count = 1, std::uint64_t bytes_per_element = sizeof(float)) {
   return make_session_with_options(layer_count, bytes_per_element, true);
 }
 
 struct SessionWithInt8Fixture {
   ScopedFixtureFile fixture;
-  nexa::runtime::PreparedCudaSession session;
+  cubulate::runtime::PreparedCudaSession session;
 };
 
 SessionWithInt8Fixture make_session_with_int8_fixture(std::size_t layer_count = 1,
@@ -473,8 +473,8 @@ SessionWithInt8Fixture make_session_with_int8_fixture(std::size_t layer_count = 
   result.session = make_session(layer_count, bytes_per_element);
   result.session.options.model_path = result.fixture.path.string();
   result.session.model.plan.path = result.fixture.path.string();
-  nexa::gguf::Reader reader;
-  result.session.model.catalog = nexa::runtime::build_tensor_catalog(reader.read(result.fixture.path));
+  cubulate::gguf::Reader reader;
+  result.session.model.catalog = cubulate::runtime::build_tensor_catalog(reader.read(result.fixture.path));
   return result;
 }
 
@@ -485,8 +485,8 @@ SessionWithInt8Fixture make_session_with_post_attention_norm_int8_fixture(
   result.session = make_session_with_post_attention_norm(layer_count, bytes_per_element);
   result.session.options.model_path = result.fixture.path.string();
   result.session.model.plan.path = result.fixture.path.string();
-  nexa::gguf::Reader reader;
-  result.session.model.catalog = nexa::runtime::build_tensor_catalog(reader.read(result.fixture.path));
+  cubulate::gguf::Reader reader;
+  result.session.model.catalog = cubulate::runtime::build_tensor_catalog(reader.read(result.fixture.path));
   return result;
 }
 
@@ -494,7 +494,7 @@ void test_session_runner_reuses_int8_attention_output_weights_across_executor_va
   auto scoped = make_session_with_int8_fixture();
   auto& runner = *scoped.session.layer_block_runner;
 
-  nexa::runtime::CudaInt8AttentionOutputOptions first_options;
+  cubulate::runtime::CudaInt8AttentionOutputOptions first_options;
   first_options.layer_index = 0;
   auto& first_executor = runner.int8_attention_output_executor(first_options);
   expect(first_executor.attention_q_size() == 16, "unexpected INT8 attention output q size");
@@ -507,7 +507,7 @@ void test_session_runner_reuses_int8_attention_output_weights_across_executor_va
   expect(first_stats.int8_weight_create_count == 1, "expected one INT8 attention output weight create");
   expect(first_stats.int8_weight_hit_count == 0, "unexpected first INT8 attention output weight hit");
 
-  nexa::runtime::CudaInt8AttentionOutputOptions second_options = first_options;
+  cubulate::runtime::CudaInt8AttentionOutputOptions second_options = first_options;
   second_options.attention_q_size = 16;
   auto& second_executor = runner.int8_attention_output_executor(second_options);
   expect(&first_executor != &second_executor,
@@ -532,7 +532,7 @@ void test_session_runner_reuses_int8_attention_qkv_weights_across_executor_varia
   auto scoped = make_session_with_int8_fixture();
   auto& runner = *scoped.session.layer_block_runner;
 
-  nexa::runtime::CudaInt8AttentionQkvOptions first_options;
+  cubulate::runtime::CudaInt8AttentionQkvOptions first_options;
   first_options.layer_index = 0;
   auto& first_executor = runner.int8_attention_qkv_executor(first_options);
   expect(first_executor.attention_q_size() == 16, "unexpected INT8 attention QKV q size");
@@ -546,7 +546,7 @@ void test_session_runner_reuses_int8_attention_qkv_weights_across_executor_varia
   expect(first_stats.int8_weight_create_count == 3, "expected three INT8 attention QKV weight creates");
   expect(first_stats.int8_weight_hit_count == 0, "unexpected first INT8 attention QKV weight hit");
 
-  nexa::runtime::CudaInt8AttentionQkvOptions second_options = first_options;
+  cubulate::runtime::CudaInt8AttentionQkvOptions second_options = first_options;
   second_options.attention_q_effective_size = 16;
   auto& second_executor = runner.int8_attention_qkv_executor(second_options);
   expect(&first_executor != &second_executor,
@@ -570,13 +570,13 @@ void test_session_runner_reuses_int8_attention_qkv_weights_across_executor_varia
 void test_session_ffn_block_uses_runner_cache() {
   auto session = make_session();
   auto residual = make_residual(64);
-  nexa::cuda::DeviceBuffer output(64 * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer output(64 * sizeof(float), 0);
 
-  nexa::runtime::CudaSessionFfnBlockOptions options;
+  cubulate::runtime::CudaSessionFfnBlockOptions options;
   options.block_options.layer_index = 0;
 
   const auto first =
-      nexa::runtime::compute_cuda_session_ffn_block(session, options, residual, output);
+      cubulate::runtime::compute_cuda_session_ffn_block(session, options, residual, output);
   expect(first.block.hidden_size == 64, "unexpected hidden size");
   expect(first.block.ffn_intermediate_size == 8, "unexpected intermediate size");
   expect(first.block.workspace_allocation_count == 1, "expected one workspace allocation");
@@ -585,7 +585,7 @@ void test_session_ffn_block_uses_runner_cache() {
   expect(first.runner_stats.executor_hit_count == 0, "unexpected first cache hit");
 
   const auto second =
-      nexa::runtime::compute_cuda_session_ffn_block(session, options, residual, output);
+      cubulate::runtime::compute_cuda_session_ffn_block(session, options, residual, output);
   expect(second.block.workspace_allocation_count == 1, "workspace should stay allocated once");
   expect(second.runner_stats.cached_executor_count == 1, "cache size should remain one");
   expect(second.runner_stats.executor_create_count == 1, "runner should not create again");
@@ -595,30 +595,30 @@ void test_session_ffn_block_uses_runner_cache() {
 void test_session_ffn_block_validation_errors() {
   auto session = make_session();
   auto residual = make_residual(64);
-  nexa::cuda::DeviceBuffer output(64 * sizeof(float), 0);
-  nexa::runtime::CudaSessionFfnBlockOptions options;
+  cubulate::cuda::DeviceBuffer output(64 * sizeof(float), 0);
+  cubulate::runtime::CudaSessionFfnBlockOptions options;
   options.block_options.layer_index = 0;
 
   session.encoded_prompt.token_ids.clear();
   expect_throws("missing prompt tokens", [&]() {
-    (void)nexa::runtime::compute_cuda_session_ffn_block(session, options, residual, output);
+    (void)cubulate::runtime::compute_cuda_session_ffn_block(session, options, residual, output);
   });
 
   session = make_session();
   session.layer_block_runner.reset();
   expect_throws("missing layer runner", [&]() {
-    (void)nexa::runtime::compute_cuda_session_ffn_block(session, options, residual, output);
+    (void)cubulate::runtime::compute_cuda_session_ffn_block(session, options, residual, output);
   });
 }
 
 void test_session_token_ffn_block_uses_prompt_embedding() {
   auto session = make_session();
-  nexa::cuda::DeviceBuffer output(64 * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer output(64 * sizeof(float), 0);
 
-  nexa::runtime::CudaSessionTokenFfnBlockOptions options;
+  cubulate::runtime::CudaSessionTokenFfnBlockOptions options;
   options.ffn_block_options.block_options.layer_index = 0;
 
-  const auto first = nexa::runtime::compute_cuda_session_token_ffn_block(session, options, output);
+  const auto first = cubulate::runtime::compute_cuda_session_token_ffn_block(session, options, output);
   expect(first.prompt_token_index == 0, "unexpected prompt token index");
   expect(first.prompt_token_id == 7, "unexpected prompt token id");
   expect(first.hidden.embedding_tensor_name == "token_embd.weight", "unexpected embedding tensor");
@@ -631,7 +631,7 @@ void test_session_token_ffn_block_uses_prompt_embedding() {
   expect(first.ffn_block.runner_stats.executor_create_count == 1, "expected executor create");
   expect(first.ffn_block.runner_stats.executor_hit_count == 0, "unexpected first cache hit");
 
-  const auto second = nexa::runtime::compute_cuda_session_token_ffn_block(session, options, output);
+  const auto second = cubulate::runtime::compute_cuda_session_token_ffn_block(session, options, output);
   expect(second.ffn_block.block.workspace_allocation_count == 1, "workspace should be reused");
   expect(second.ffn_block.runner_stats.cached_executor_count == 1, "cache size should remain one");
   expect(second.ffn_block.runner_stats.executor_create_count == 1,
@@ -641,19 +641,19 @@ void test_session_token_ffn_block_uses_prompt_embedding() {
 
 void test_session_token_ffn_block_validation_errors() {
   auto session = make_session();
-  nexa::cuda::DeviceBuffer output(64 * sizeof(float), 0);
-  nexa::runtime::CudaSessionTokenFfnBlockOptions options;
+  cubulate::cuda::DeviceBuffer output(64 * sizeof(float), 0);
+  cubulate::runtime::CudaSessionTokenFfnBlockOptions options;
   options.ffn_block_options.block_options.layer_index = 0;
   options.prompt_token_index = 1;
   expect_throws("bad prompt token index", [&]() {
-    (void)nexa::runtime::compute_cuda_session_token_ffn_block(session, options, output);
+    (void)cubulate::runtime::compute_cuda_session_token_ffn_block(session, options, output);
   });
 
   session = make_session();
   options.prompt_token_index = 0;
   options.embedding_tensor_name = "missing.weight";
   expect_throws("missing embedding", [&]() {
-    (void)nexa::runtime::compute_cuda_session_token_ffn_block(session, options, output);
+    (void)cubulate::runtime::compute_cuda_session_token_ffn_block(session, options, output);
   });
 }
 
@@ -661,10 +661,10 @@ void test_session_shortconv_uses_runner_cache() {
   auto session = make_session();
   auto hidden = make_residual(64);
 
-  nexa::runtime::CudaSessionShortconvOptions options;
+  cubulate::runtime::CudaSessionShortconvOptions options;
   options.shortconv_options.layer_index = 0;
 
-  const auto first = nexa::runtime::compute_cuda_session_shortconv(session, options, hidden);
+  const auto first = cubulate::runtime::compute_cuda_session_shortconv(session, options, hidden);
   expect(first.shortconv.hidden_size == 64, "unexpected shortconv hidden size");
   expect(first.shortconv.shortconv_kernel_size == 3, "unexpected shortconv kernel");
   expect(first.shortconv.workspace_allocation_count == 1,
@@ -674,7 +674,7 @@ void test_session_shortconv_uses_runner_cache() {
   expect(first.runner_stats.executor_create_count == 1, "expected one shortconv executor create");
   expect(first.runner_stats.executor_hit_count == 0, "unexpected first shortconv cache hit");
 
-  const auto second = nexa::runtime::compute_cuda_session_shortconv(session, options, hidden);
+  const auto second = cubulate::runtime::compute_cuda_session_shortconv(session, options, hidden);
   expect(second.shortconv.workspace_allocation_count == 1,
          "shortconv workspace should stay allocated once");
   expect(second.shortconv.state_reset_count == 1, "rolling shortconv should not reset state");
@@ -687,11 +687,11 @@ void test_session_shortconv_uses_runner_cache() {
 void test_session_token_shortconv_uses_prompt_embedding_and_state() {
   auto session = make_session();
 
-  nexa::runtime::CudaSessionTokenShortconvOptions options;
+  cubulate::runtime::CudaSessionTokenShortconvOptions options;
   options.shortconv_options.shortconv_options.layer_index = 0;
   options.reset_state_before_run = true;
 
-  const auto first = nexa::runtime::compute_cuda_session_token_shortconv(session, options);
+  const auto first = cubulate::runtime::compute_cuda_session_token_shortconv(session, options);
   expect(first.prompt_token_index == 0, "unexpected shortconv prompt token index");
   expect(first.prompt_token_id == 7, "unexpected shortconv prompt token id");
   expect(first.hidden.embedding_tensor_name == "token_embd.weight",
@@ -717,7 +717,7 @@ void test_session_token_shortconv_uses_prompt_embedding_and_state() {
          "unexpected first token shortconv cache hit");
 
   options.reset_state_before_run = false;
-  const auto rolling = nexa::runtime::compute_cuda_session_token_shortconv(session, options);
+  const auto rolling = cubulate::runtime::compute_cuda_session_token_shortconv(session, options);
   expect(rolling.shortconv.shortconv.workspace_allocation_count == 1,
          "token shortconv workspace should be reused");
   expect(rolling.shortconv.shortconv.state_reset_count == 2,
@@ -730,7 +730,7 @@ void test_session_token_shortconv_uses_prompt_embedding_and_state() {
          "expected one token shortconv cache hit");
 
   options.reset_state_before_run = true;
-  const auto reset = nexa::runtime::compute_cuda_session_token_shortconv(session, options);
+  const auto reset = cubulate::runtime::compute_cuda_session_token_shortconv(session, options);
   expect(reset.shortconv.shortconv.workspace_allocation_count == 1,
          "reset token shortconv should keep workspace");
   expect(reset.shortconv.shortconv.state_reset_count == 3,
@@ -741,37 +741,37 @@ void test_session_token_shortconv_uses_prompt_embedding_and_state() {
 
 void test_session_token_shortconv_validation_errors() {
   auto session = make_session();
-  nexa::runtime::CudaSessionTokenShortconvOptions options;
+  cubulate::runtime::CudaSessionTokenShortconvOptions options;
   options.shortconv_options.shortconv_options.layer_index = 0;
   options.prompt_token_index = 1;
   expect_throws("bad shortconv prompt token index", [&]() {
-    (void)nexa::runtime::compute_cuda_session_token_shortconv(session, options);
+    (void)cubulate::runtime::compute_cuda_session_token_shortconv(session, options);
   });
 
   session = make_session();
   options.prompt_token_index = 0;
   options.embedding_tensor_name = "missing.weight";
   expect_throws("missing shortconv embedding", [&]() {
-    (void)nexa::runtime::compute_cuda_session_token_shortconv(session, options);
+    (void)cubulate::runtime::compute_cuda_session_token_shortconv(session, options);
   });
 
   session = make_session();
   options.embedding_tensor_name = "token_embd.weight";
   session.layer_block_runner.reset();
   expect_throws("missing shortconv runner", [&]() {
-    (void)nexa::runtime::compute_cuda_session_token_shortconv(session, options);
+    (void)cubulate::runtime::compute_cuda_session_token_shortconv(session, options);
   });
 }
 
 void test_session_token_ffn_logits_projects_block_output() {
   auto session = make_session();
-  nexa::cuda::DeviceBuffer output(64 * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer output(64 * sizeof(float), 0);
 
-  nexa::runtime::CudaSessionTokenFfnLogitsOptions options;
+  cubulate::runtime::CudaSessionTokenFfnLogitsOptions options;
   options.token_ffn_options.ffn_block_options.block_options.layer_index = 0;
   options.logits_options.logits_limit = 4;
 
-  const auto first = nexa::runtime::compute_cuda_session_token_ffn_logits(session, options, output);
+  const auto first = cubulate::runtime::compute_cuda_session_token_ffn_logits(session, options, output);
   expect(first.token_ffn.prompt_token_index == 0, "unexpected prompt token index");
   expect(first.token_ffn.prompt_token_id == 7, "unexpected prompt token id");
   expect(first.token_ffn.hidden.hidden_size == 64, "unexpected hidden size");
@@ -788,7 +788,7 @@ void test_session_token_ffn_logits_projects_block_output() {
          "unexpected first cache hit");
 
   const auto second =
-      nexa::runtime::compute_cuda_session_token_ffn_logits(session, options, output);
+      cubulate::runtime::compute_cuda_session_token_ffn_logits(session, options, output);
   expect(second.token_ffn.ffn_block.block.workspace_allocation_count == 1,
          "workspace should be reused");
   expect(second.token_ffn.ffn_block.runner_stats.cached_executor_count == 1,
@@ -800,33 +800,33 @@ void test_session_token_ffn_logits_projects_block_output() {
 
 void test_session_token_ffn_logits_validation_errors() {
   auto session = make_session();
-  nexa::cuda::DeviceBuffer output(64 * sizeof(float), 0);
-  nexa::runtime::CudaSessionTokenFfnLogitsOptions options;
+  cubulate::cuda::DeviceBuffer output(64 * sizeof(float), 0);
+  cubulate::runtime::CudaSessionTokenFfnLogitsOptions options;
   options.token_ffn_options.ffn_block_options.block_options.layer_index = 0;
   options.logits_options.output_tensor_name = "missing.weight";
   expect_throws("missing output tensor", [&]() {
-    (void)nexa::runtime::compute_cuda_session_token_ffn_logits(session, options, output);
+    (void)cubulate::runtime::compute_cuda_session_token_ffn_logits(session, options, output);
   });
 
   session = make_session();
   options.logits_options.output_tensor_name = "output.weight";
   options.logits_options.logits_limit = 0;
   expect_throws("bad logits limit", [&]() {
-    (void)nexa::runtime::compute_cuda_session_token_ffn_logits(session, options, output);
+    (void)cubulate::runtime::compute_cuda_session_token_ffn_logits(session, options, output);
   });
 }
 
 void test_session_token_standard_block_int8_ffn_logits_projects_block_output() {
   auto scoped = make_session_with_int8_fixture();
   auto& session = scoped.session;
-  nexa::cuda::DeviceBuffer output(64 * sizeof(float), 0);
-  nexa::runtime::CudaSessionTokenStandardBlockInt8FfnLogitsOptions options;
+  cubulate::cuda::DeviceBuffer output(64 * sizeof(float), 0);
+  cubulate::runtime::CudaSessionTokenStandardBlockInt8FfnLogitsOptions options;
   options.token_standard_int8_ffn_options.attention_block_options.layer_index = 0;
   options.token_standard_int8_ffn_options.attention_block_options.score_scale = 0.5F;
   options.token_standard_int8_ffn_options.int8_ffn_options.layer_index = 0;
   options.logits_options.logits_limit = 4;
 
-  const auto result = nexa::runtime::compute_cuda_session_token_standard_block_int8_ffn_logits(
+  const auto result = cubulate::runtime::compute_cuda_session_token_standard_block_int8_ffn_logits(
       session, options, output);
   expect(result.token_standard_int8_ffn.prompt_token_index == 0,
          "unexpected INT8 standard prompt token index");
@@ -870,7 +870,7 @@ void test_session_token_standard_block_int8_ffn_logits_projects_block_output() {
   expect(first_runner_stats.executor_hit_count == 0,
          "unexpected first INT8 standard executor hit count");
 
-  (void)nexa::runtime::compute_cuda_session_token_standard_block_int8_ffn_logits(
+  (void)cubulate::runtime::compute_cuda_session_token_standard_block_int8_ffn_logits(
       session, options, output);
   const auto second_runner_stats = session.layer_block_runner->stats();
   expect(second_runner_stats.cached_executor_count == 4,
@@ -885,23 +885,23 @@ void test_session_token_standard_block_int8_ffn_logits_fuses_rmsnorm_inputs() {
   auto baseline_scoped = make_session_with_int8_fixture();
   auto scoped = make_session_with_int8_fixture();
   auto& session = scoped.session;
-  nexa::cuda::DeviceBuffer baseline_output(64 * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer output(64 * sizeof(float), 0);
-  nexa::runtime::CudaSessionTokenStandardBlockInt8FfnLogitsOptions options;
+  cubulate::cuda::DeviceBuffer baseline_output(64 * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer output(64 * sizeof(float), 0);
+  cubulate::runtime::CudaSessionTokenStandardBlockInt8FfnLogitsOptions options;
   options.token_standard_int8_ffn_options.attention_block_options.layer_index = 0;
   options.token_standard_int8_ffn_options.attention_block_options.score_scale = 0.5F;
   options.token_standard_int8_ffn_options.int8_ffn_options.layer_index = 0;
   options.logits_options.logits_limit = 4;
 
   {
-    nexa::cuda::ScopedKernelTiming timing(true);
-    (void)nexa::runtime::compute_cuda_session_token_standard_block_int8_ffn_logits(
+    cubulate::cuda::ScopedKernelTiming timing(true);
+    (void)cubulate::runtime::compute_cuda_session_token_standard_block_int8_ffn_logits(
         baseline_scoped.session, options, baseline_output);
   }
-  nexa::runtime::CudaSessionTokenStandardBlockInt8FfnLogitsResult result;
+  cubulate::runtime::CudaSessionTokenStandardBlockInt8FfnLogitsResult result;
   {
-    nexa::cuda::ScopedKernelTiming timing(false);
-    result = nexa::runtime::compute_cuda_session_token_standard_block_int8_ffn_logits(
+    cubulate::cuda::ScopedKernelTiming timing(false);
+    result = cubulate::runtime::compute_cuda_session_token_standard_block_int8_ffn_logits(
         session, options, output);
   }
   const auto& attention = result.token_standard_int8_ffn.attention_block;
@@ -934,14 +934,14 @@ void test_session_token_standard_block_int8_ffn_logits_fuses_rmsnorm_inputs() {
 void test_session_token_standard_block_int8_ffn_logits_f16_projects_block_output() {
   auto scoped = make_session_with_int8_fixture(1, 2);
   auto& session = scoped.session;
-  nexa::cuda::DeviceBuffer output(64 * sizeof(float), 0);
-  nexa::runtime::CudaSessionTokenStandardBlockInt8FfnLogitsOptions options;
+  cubulate::cuda::DeviceBuffer output(64 * sizeof(float), 0);
+  cubulate::runtime::CudaSessionTokenStandardBlockInt8FfnLogitsOptions options;
   options.token_standard_int8_ffn_options.attention_block_options.layer_index = 0;
   options.token_standard_int8_ffn_options.attention_block_options.score_scale = 0.5F;
   options.token_standard_int8_ffn_options.int8_ffn_options.layer_index = 0;
   options.logits_options.logits_limit = 4;
 
-  const auto result = nexa::runtime::compute_cuda_session_token_standard_block_int8_ffn_logits(
+  const auto result = cubulate::runtime::compute_cuda_session_token_standard_block_int8_ffn_logits(
       session, options, output);
   expect(result.token_standard_int8_ffn.attention_block.kv_write.bytes_per_element == 2,
          "unexpected FP16 INT8 standard bytes_per_element");
@@ -968,13 +968,13 @@ void test_session_token_standard_block_int8_ffn_logits_f16_projects_block_output
 
 void test_session_token_standard_block_int8_ffn_logits_validation_errors() {
   auto session = make_session();
-  nexa::cuda::DeviceBuffer output(64 * sizeof(float), 0);
-  nexa::runtime::CudaSessionTokenStandardBlockInt8FfnLogitsOptions options;
+  cubulate::cuda::DeviceBuffer output(64 * sizeof(float), 0);
+  cubulate::runtime::CudaSessionTokenStandardBlockInt8FfnLogitsOptions options;
   options.token_standard_int8_ffn_options.attention_block_options.layer_index = 0;
   options.token_standard_int8_ffn_options.int8_ffn_options.layer_index = 0;
   options.logits_options.logits_limit = 4;
   expect_throws("missing INT8 model path", [&]() {
-    (void)nexa::runtime::compute_cuda_session_token_standard_block_int8_ffn_logits(
+    (void)cubulate::runtime::compute_cuda_session_token_standard_block_int8_ffn_logits(
         session, options, output);
   });
 
@@ -982,7 +982,7 @@ void test_session_token_standard_block_int8_ffn_logits_validation_errors() {
   auto& valid_session = scoped.session;
   options.token_standard_int8_ffn_options.prompt_token_index = 1;
   expect_throws("bad INT8 standard prompt token index", [&]() {
-    (void)nexa::runtime::compute_cuda_session_token_standard_block_int8_ffn_logits(
+    (void)cubulate::runtime::compute_cuda_session_token_standard_block_int8_ffn_logits(
         valid_session, options, output);
   });
 }
@@ -991,13 +991,13 @@ void test_session_int8_ffn_block_uses_post_attention_norm_fallback() {
   auto scoped = make_session_with_post_attention_norm_int8_fixture();
   auto& session = scoped.session;
   auto residual = make_residual(64);
-  nexa::cuda::DeviceBuffer output(64 * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer output(64 * sizeof(float), 0);
 
-  nexa::runtime::CudaSessionInt8FfnBlockOptions options;
+  cubulate::runtime::CudaSessionInt8FfnBlockOptions options;
   options.layer_index = 0;
 
   const auto fallback =
-      nexa::runtime::compute_cuda_session_int8_ffn_block(session, options, residual, output);
+      cubulate::runtime::compute_cuda_session_int8_ffn_block(session, options, residual, output);
   expect(fallback.norm.tensor.tensor_name == "blk.0.post_attention_norm.weight",
          "unexpected INT8 fallback norm tensor");
   expect(fallback.norm.tensor.role == "post_attention_norm.weight",
@@ -1005,7 +1005,7 @@ void test_session_int8_ffn_block_uses_post_attention_norm_fallback() {
 
   options.norm_tensor_name = "blk.0.ffn_norm.weight";
   const auto explicit_default =
-      nexa::runtime::compute_cuda_session_int8_ffn_block(session, options, residual, output);
+      cubulate::runtime::compute_cuda_session_int8_ffn_block(session, options, residual, output);
   expect(explicit_default.norm.tensor.tensor_name == "blk.0.post_attention_norm.weight",
          "unexpected explicit INT8 fallback norm tensor");
 }
@@ -1015,15 +1015,15 @@ void test_session_prefill_standard_block_int8_ffn_logits_projects_sequence() {
   auto& session = scoped.session;
   session.encoded_prompt.token_ids = {7, 7, 7};
   session.stats.token_count = session.encoded_prompt.token_ids.size();
-  nexa::cuda::DeviceBuffer output(64 * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer output(64 * sizeof(float), 0);
 
-  nexa::runtime::CudaSessionPrefillStandardBlockInt8FfnLogitsOptions options;
+  cubulate::runtime::CudaSessionPrefillStandardBlockInt8FfnLogitsOptions options;
   options.attention_block_options.layer_index = 0;
   options.attention_block_options.score_scale = 0.5F;
   options.int8_ffn_options.layer_index = 0;
   options.logits_options.logits_limit = 4;
 
-  const auto result = nexa::runtime::compute_cuda_session_prefill_standard_block_int8_ffn_logits(
+  const auto result = cubulate::runtime::compute_cuda_session_prefill_standard_block_int8_ffn_logits(
       session, options, output);
   expect(result.prefill_ready, "expected INT8 prefill readiness");
   expect(result.prefill_token_count == 3, "unexpected INT8 prefill token count");
@@ -1073,15 +1073,15 @@ void test_session_prefill_standard_block_int8_ffn_logits_f16_projects_sequence()
   auto& session = scoped.session;
   session.encoded_prompt.token_ids = {7, 7, 7};
   session.stats.token_count = session.encoded_prompt.token_ids.size();
-  nexa::cuda::DeviceBuffer output(64 * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer output(64 * sizeof(float), 0);
 
-  nexa::runtime::CudaSessionPrefillStandardBlockInt8FfnLogitsOptions options;
+  cubulate::runtime::CudaSessionPrefillStandardBlockInt8FfnLogitsOptions options;
   options.attention_block_options.layer_index = 0;
   options.attention_block_options.score_scale = 0.5F;
   options.int8_ffn_options.layer_index = 0;
   options.logits_options.logits_limit = 4;
 
-  const auto result = nexa::runtime::compute_cuda_session_prefill_standard_block_int8_ffn_logits(
+  const auto result = cubulate::runtime::compute_cuda_session_prefill_standard_block_int8_ffn_logits(
       session, options, output);
   expect(result.steps.size() == 3, "unexpected FP16 INT8 prefill step count");
   const auto& last_step = result.steps.back().step.token_standard_int8_ffn.attention_block;
@@ -1104,13 +1104,13 @@ void test_session_prefill_standard_block_int8_ffn_logits_f16_projects_sequence()
 
 void test_session_prefill_standard_block_int8_ffn_logits_validation_errors() {
   auto session = make_session();
-  nexa::cuda::DeviceBuffer output(64 * sizeof(float), 0);
-  nexa::runtime::CudaSessionPrefillStandardBlockInt8FfnLogitsOptions options;
+  cubulate::cuda::DeviceBuffer output(64 * sizeof(float), 0);
+  cubulate::runtime::CudaSessionPrefillStandardBlockInt8FfnLogitsOptions options;
   options.attention_block_options.layer_index = 0;
   options.int8_ffn_options.layer_index = 0;
   options.logits_options.logits_limit = 4;
   expect_throws("missing INT8 prefill model path", [&]() {
-    (void)nexa::runtime::compute_cuda_session_prefill_standard_block_int8_ffn_logits(
+    (void)cubulate::runtime::compute_cuda_session_prefill_standard_block_int8_ffn_logits(
         session, options, output);
   });
 
@@ -1118,7 +1118,7 @@ void test_session_prefill_standard_block_int8_ffn_logits_validation_errors() {
   auto& valid_session = scoped.session;
   valid_session.encoded_prompt.token_ids.clear();
   expect_throws("missing INT8 prefill prompt tokens", [&]() {
-    (void)nexa::runtime::compute_cuda_session_prefill_standard_block_int8_ffn_logits(
+    (void)cubulate::runtime::compute_cuda_session_prefill_standard_block_int8_ffn_logits(
         valid_session, options, output);
   });
 
@@ -1126,7 +1126,7 @@ void test_session_prefill_standard_block_int8_ffn_logits_validation_errors() {
   valid_session.stats.token_count = valid_session.encoded_prompt.token_ids.size();
   options.prefill_token_count = 4;
   expect_throws("oversize INT8 prefill token count", [&]() {
-    (void)nexa::runtime::compute_cuda_session_prefill_standard_block_int8_ffn_logits(
+    (void)cubulate::runtime::compute_cuda_session_prefill_standard_block_int8_ffn_logits(
         valid_session, options, output);
   });
 
@@ -1134,21 +1134,21 @@ void test_session_prefill_standard_block_int8_ffn_logits_validation_errors() {
   valid_session.stats.token_count = valid_session.encoded_prompt.token_ids.size();
   options.prefill_token_count = 0;
   expect_throws("INT8 prefill context overflow", [&]() {
-    (void)nexa::runtime::compute_cuda_session_prefill_standard_block_int8_ffn_logits(
+    (void)cubulate::runtime::compute_cuda_session_prefill_standard_block_int8_ffn_logits(
         valid_session, options, output);
   });
 }
 
 void test_session_token_standard_block_logits_projects_block_output() {
   auto session = make_session();
-  nexa::cuda::DeviceBuffer output(64 * sizeof(float), 0);
-  nexa::runtime::CudaSessionTokenStandardBlockLogitsOptions options;
+  cubulate::cuda::DeviceBuffer output(64 * sizeof(float), 0);
+  cubulate::runtime::CudaSessionTokenStandardBlockLogitsOptions options;
   options.token_standard_options.block_options.layer_index = 0;
   options.token_standard_options.block_options.score_scale = 0.5F;
   options.logits_options.logits_limit = 4;
 
   const auto result =
-      nexa::runtime::compute_cuda_session_token_standard_block_logits(session, options, output);
+      cubulate::runtime::compute_cuda_session_token_standard_block_logits(session, options, output);
   expect(result.token_standard.prompt_token_index == 0, "unexpected standard prompt token index");
   expect(result.token_standard.prompt_token_id == 7, "unexpected standard prompt token id");
   expect(result.token_standard.hidden.hidden_size == 64, "unexpected standard hidden size");
@@ -1178,14 +1178,14 @@ void test_session_token_standard_block_logits_projects_block_output() {
 
 void test_session_token_standard_block_logits_f16_projects_block_output() {
   auto session = make_session(1, 2);
-  nexa::cuda::DeviceBuffer output(64 * sizeof(float), 0);
-  nexa::runtime::CudaSessionTokenStandardBlockLogitsOptions options;
+  cubulate::cuda::DeviceBuffer output(64 * sizeof(float), 0);
+  cubulate::runtime::CudaSessionTokenStandardBlockLogitsOptions options;
   options.token_standard_options.block_options.layer_index = 0;
   options.token_standard_options.block_options.score_scale = 0.5F;
   options.logits_options.logits_limit = 4;
 
   const auto result =
-      nexa::runtime::compute_cuda_session_token_standard_block_logits(session, options, output);
+      cubulate::runtime::compute_cuda_session_token_standard_block_logits(session, options, output);
   expect(result.token_standard.standard_block.attention.kv_write.bytes_per_element == 2,
          "unexpected FP16 session standard bytes_per_element");
   expect(result.token_standard.standard_block.attention.qkv_execution.source ==
@@ -1211,14 +1211,14 @@ void test_session_token_standard_block_logits_f16_projects_block_output() {
 void test_session_token_standard_block_logits_int8_qkv_projects_block_output() {
   auto scoped = make_session_with_int8_fixture();
   auto& session = scoped.session;
-  nexa::cuda::DeviceBuffer output(64 * sizeof(float), 0);
-  nexa::runtime::CudaSessionTokenStandardBlockLogitsOptions options;
+  cubulate::cuda::DeviceBuffer output(64 * sizeof(float), 0);
+  cubulate::runtime::CudaSessionTokenStandardBlockLogitsOptions options;
   options.token_standard_options.block_options.layer_index = 0;
   options.token_standard_options.block_options.score_scale = 0.5F;
   options.logits_options.logits_limit = 4;
 
   const auto result =
-      nexa::runtime::compute_cuda_session_token_standard_block_logits(session, options, output);
+      cubulate::runtime::compute_cuda_session_token_standard_block_logits(session, options, output);
   expect(result.token_standard.standard_block.attention.qkv_execution.source ==
              "gguf_repacked_cuda",
          "unexpected INT8 session standard block attention QKV source");
@@ -1238,16 +1238,16 @@ void test_session_token_standard_block_logits_int8_qkv_projects_block_output() {
 void test_session_token_standard_block_logits_int8_qkv_fuses_attention_rmsnorm() {
   auto scoped = make_session_with_int8_fixture();
   auto& session = scoped.session;
-  nexa::cuda::DeviceBuffer output(64 * sizeof(float), 0);
-  nexa::runtime::CudaSessionTokenStandardBlockLogitsOptions options;
+  cubulate::cuda::DeviceBuffer output(64 * sizeof(float), 0);
+  cubulate::runtime::CudaSessionTokenStandardBlockLogitsOptions options;
   options.token_standard_options.block_options.layer_index = 0;
   options.token_standard_options.block_options.score_scale = 0.5F;
   options.logits_options.logits_limit = 4;
 
-  nexa::runtime::CudaSessionTokenStandardBlockLogitsResult result;
+  cubulate::runtime::CudaSessionTokenStandardBlockLogitsResult result;
   {
-    nexa::cuda::ScopedKernelTiming timing(false);
-    result = nexa::runtime::compute_cuda_session_token_standard_block_logits(session, options, output);
+    cubulate::cuda::ScopedKernelTiming timing(false);
+    result = cubulate::runtime::compute_cuda_session_token_standard_block_logits(session, options, output);
   }
   const auto& attention = result.token_standard.standard_block.attention;
   expect(attention.qkv_execution.input_rmsnorm_int8_fused,
@@ -1273,29 +1273,29 @@ void test_session_token_standard_block_logits_int8_qkv_fuses_attention_rmsnorm()
 
 void test_session_token_standard_block_logits_validation_errors() {
   auto session = make_session();
-  nexa::cuda::DeviceBuffer output(64 * sizeof(float), 0);
-  nexa::runtime::CudaSessionTokenStandardBlockLogitsOptions options;
+  cubulate::cuda::DeviceBuffer output(64 * sizeof(float), 0);
+  cubulate::runtime::CudaSessionTokenStandardBlockLogitsOptions options;
   options.token_standard_options.block_options.layer_index = 0;
   options.token_standard_options.prompt_token_index = 1;
   expect_throws("bad standard prompt token index", [&]() {
-    (void)nexa::runtime::compute_cuda_session_token_standard_block_logits(session, options, output);
+    (void)cubulate::runtime::compute_cuda_session_token_standard_block_logits(session, options, output);
   });
 
   session = make_session();
   options.token_standard_options.prompt_token_index = 0;
   options.logits_options.output_tensor_name = "missing.weight";
   expect_throws("missing standard output tensor", [&]() {
-    (void)nexa::runtime::compute_cuda_session_token_standard_block_logits(session, options, output);
+    (void)cubulate::runtime::compute_cuda_session_token_standard_block_logits(session, options, output);
   });
 }
 
 void test_session_token_shortconv_logits_projects_block_output() {
   auto session = make_session();
-  nexa::runtime::CudaSessionTokenShortconvLogitsOptions options;
+  cubulate::runtime::CudaSessionTokenShortconvLogitsOptions options;
   options.token_shortconv_options.shortconv_options.shortconv_options.layer_index = 0;
   options.logits_options.logits_limit = 4;
 
-  const auto first = nexa::runtime::compute_cuda_session_token_shortconv_logits(session, options);
+  const auto first = cubulate::runtime::compute_cuda_session_token_shortconv_logits(session, options);
   expect(first.token_shortconv.prompt_token_index == 0, "unexpected prompt token index");
   expect(first.token_shortconv.prompt_token_id == 7, "unexpected prompt token id");
   expect(first.token_shortconv.shortconv.shortconv.hidden_size == 64, "unexpected hidden size");
@@ -1312,7 +1312,7 @@ void test_session_token_shortconv_logits_projects_block_output() {
   expect(first.token_shortconv.shortconv.runner_stats.executor_hit_count == 0,
          "unexpected first cache hit");
 
-  const auto second = nexa::runtime::compute_cuda_session_token_shortconv_logits(session, options);
+  const auto second = cubulate::runtime::compute_cuda_session_token_shortconv_logits(session, options);
   expect(second.token_shortconv.shortconv.shortconv.workspace_allocation_count == 1,
          "shortconv workspace should be reused");
   expect(second.token_shortconv.shortconv.runner_stats.cached_executor_count == 1,
@@ -1325,31 +1325,31 @@ void test_session_token_shortconv_logits_projects_block_output() {
 
 void test_session_token_shortconv_logits_validation_errors() {
   auto session = make_session();
-  nexa::runtime::CudaSessionTokenShortconvLogitsOptions options;
+  cubulate::runtime::CudaSessionTokenShortconvLogitsOptions options;
   options.token_shortconv_options.shortconv_options.shortconv_options.layer_index = 0;
   options.logits_options.output_tensor_name = "missing.weight";
   expect_throws("missing output tensor", [&]() {
-    (void)nexa::runtime::compute_cuda_session_token_shortconv_logits(session, options);
+    (void)cubulate::runtime::compute_cuda_session_token_shortconv_logits(session, options);
   });
 
   session = make_session();
   options.logits_options.output_tensor_name = "output.weight";
   options.logits_options.logits_limit = 0;
   expect_throws("bad logits limit", [&]() {
-    (void)nexa::runtime::compute_cuda_session_token_shortconv_logits(session, options);
+    (void)cubulate::runtime::compute_cuda_session_token_shortconv_logits(session, options);
   });
 }
 
 void test_session_token_shortconv_ffn_logits_projects_block_output() {
   auto session = make_session();
-  nexa::cuda::DeviceBuffer output(64 * sizeof(float), 0);
-  nexa::runtime::CudaSessionTokenShortconvFfnLogitsOptions options;
+  cubulate::cuda::DeviceBuffer output(64 * sizeof(float), 0);
+  cubulate::runtime::CudaSessionTokenShortconvFfnLogitsOptions options;
   options.token_shortconv_options.shortconv_options.shortconv_options.layer_index = 0;
   options.ffn_block_options.block_options.layer_index = 0;
   options.logits_options.logits_limit = 4;
 
   const auto first =
-      nexa::runtime::compute_cuda_session_token_shortconv_ffn_logits(session, options, output);
+      cubulate::runtime::compute_cuda_session_token_shortconv_ffn_logits(session, options, output);
   expect(first.token_shortconv.prompt_token_index == 0, "unexpected prompt token index");
   expect(first.token_shortconv.prompt_token_id == 7, "unexpected prompt token id");
   expect(first.token_shortconv.shortconv.shortconv.hidden_size == 64, "unexpected shortconv hidden");
@@ -1365,7 +1365,7 @@ void test_session_token_shortconv_ffn_logits_projects_block_output() {
   expect(first.ffn_block.runner_stats.executor_hit_count == 0, "unexpected first cache hit");
 
   const auto second =
-      nexa::runtime::compute_cuda_session_token_shortconv_ffn_logits(session, options, output);
+      cubulate::runtime::compute_cuda_session_token_shortconv_ffn_logits(session, options, output);
   expect(second.ffn_block.runner_stats.cached_executor_count == 2,
          "cache size should remain two executors");
   expect(second.ffn_block.runner_stats.executor_create_count == 2,
@@ -1375,34 +1375,34 @@ void test_session_token_shortconv_ffn_logits_projects_block_output() {
 
 void test_session_token_shortconv_ffn_logits_validation_errors() {
   auto session = make_session();
-  nexa::cuda::DeviceBuffer output(64 * sizeof(float), 0);
-  nexa::runtime::CudaSessionTokenShortconvFfnLogitsOptions options;
+  cubulate::cuda::DeviceBuffer output(64 * sizeof(float), 0);
+  cubulate::runtime::CudaSessionTokenShortconvFfnLogitsOptions options;
   options.token_shortconv_options.shortconv_options.shortconv_options.layer_index = 0;
   options.ffn_block_options.block_options.layer_index = 0;
   options.logits_options.output_tensor_name = "missing.weight";
   expect_throws("missing output tensor", [&]() {
-    (void)nexa::runtime::compute_cuda_session_token_shortconv_ffn_logits(session, options, output);
+    (void)cubulate::runtime::compute_cuda_session_token_shortconv_ffn_logits(session, options, output);
   });
 
   session = make_session();
   options.logits_options.output_tensor_name = "output.weight";
   options.logits_options.logits_limit = 0;
   expect_throws("bad logits limit", [&]() {
-    (void)nexa::runtime::compute_cuda_session_token_shortconv_ffn_logits(session, options, output);
+    (void)cubulate::runtime::compute_cuda_session_token_shortconv_ffn_logits(session, options, output);
   });
 }
 
 void test_session_token_layer_pipeline_wraps_composed_path() {
   auto session = make_session();
-  nexa::cuda::DeviceBuffer output(64 * sizeof(float), 0);
-  nexa::runtime::CudaSessionTokenLayerPipelineOptions options;
+  cubulate::cuda::DeviceBuffer output(64 * sizeof(float), 0);
+  cubulate::runtime::CudaSessionTokenLayerPipelineOptions options;
   options.shortconv_ffn_logits_options.token_shortconv_options.shortconv_options
       .shortconv_options.layer_index = 0;
   options.shortconv_ffn_logits_options.ffn_block_options.block_options.layer_index = 0;
   options.shortconv_ffn_logits_options.logits_options.logits_limit = 4;
 
   const auto first =
-      nexa::runtime::compute_cuda_session_token_layer_pipeline(session, options, output);
+      cubulate::runtime::compute_cuda_session_token_layer_pipeline(session, options, output);
   expect(first.layer_pipeline_ready, "expected layer pipeline readiness");
   expect(first.layer_index == 0, "unexpected pipeline layer index");
   expect(first.stage_count == 4, "unexpected pipeline stage count");
@@ -1422,7 +1422,7 @@ void test_session_token_layer_pipeline_wraps_composed_path() {
          "unexpected first pipeline cache hit");
 
   const auto second =
-      nexa::runtime::compute_cuda_session_token_layer_pipeline(session, options, output);
+      cubulate::runtime::compute_cuda_session_token_layer_pipeline(session, options, output);
   expect(second.layer_pipeline_ready, "expected second pipeline readiness");
   expect(second.shortconv_ffn_logits.ffn_block.runner_stats.cached_executor_count == 2,
          "pipeline cache size should remain two executors");
@@ -1434,19 +1434,19 @@ void test_session_token_layer_pipeline_wraps_composed_path() {
 
 void test_session_token_layer_pipeline_validation_errors() {
   auto session = make_session();
-  nexa::cuda::DeviceBuffer output(64 * sizeof(float), 0);
-  nexa::runtime::CudaSessionTokenLayerPipelineOptions options;
+  cubulate::cuda::DeviceBuffer output(64 * sizeof(float), 0);
+  cubulate::runtime::CudaSessionTokenLayerPipelineOptions options;
   options.shortconv_ffn_logits_options.token_shortconv_options.shortconv_options
       .shortconv_options.layer_index = 0;
   options.shortconv_ffn_logits_options.ffn_block_options.block_options.layer_index = 1;
   expect_throws("mismatched pipeline layer indices", [&]() {
-    (void)nexa::runtime::compute_cuda_session_token_layer_pipeline(session, options, output);
+    (void)cubulate::runtime::compute_cuda_session_token_layer_pipeline(session, options, output);
   });
 }
 
 void test_session_token_layer_sequence_pipeline_runs_contiguous_layers() {
   auto session = make_session(2);
-  nexa::runtime::CudaSessionTokenLayerSequencePipelineOptions options;
+  cubulate::runtime::CudaSessionTokenLayerSequencePipelineOptions options;
   options.layer_start = 0;
   options.layer_count = 2;
   options.layer_pipeline_options.shortconv_ffn_logits_options.token_shortconv_options
@@ -1456,7 +1456,7 @@ void test_session_token_layer_sequence_pipeline_runs_contiguous_layers() {
   options.layer_pipeline_options.shortconv_ffn_logits_options.logits_options.logits_limit = 4;
 
   const auto first =
-      nexa::runtime::compute_cuda_session_token_layer_sequence_pipeline(session, options);
+      cubulate::runtime::compute_cuda_session_token_layer_sequence_pipeline(session, options);
   expect(first.layer_sequence_pipeline_ready, "expected layer sequence readiness");
   expect(first.prompt_token_index == 0, "unexpected sequence prompt token index");
   expect(first.prompt_token_id == 7, "unexpected sequence prompt token id");
@@ -1485,7 +1485,7 @@ void test_session_token_layer_sequence_pipeline_runs_contiguous_layers() {
          "unexpected first sequence cache hit");
 
   const auto second =
-      nexa::runtime::compute_cuda_session_token_layer_sequence_pipeline(session, options);
+      cubulate::runtime::compute_cuda_session_token_layer_sequence_pipeline(session, options);
   expect(second.layer_sequence_pipeline_ready, "expected second sequence readiness");
   expect(second.layers.size() == 2, "unexpected second sequence result count");
   expect(second.layers[1].ffn_block.runner_stats.cached_executor_count == 4,
@@ -1503,7 +1503,7 @@ void test_session_token_layer_sequence_pipeline_runs_contiguous_layers() {
   options.layer_pipeline_options.shortconv_ffn_logits_options.ffn_block_options.block_options
       .layer_index = 1;
   const auto tail =
-      nexa::runtime::compute_cuda_session_token_layer_sequence_pipeline(tail_session, options);
+      cubulate::runtime::compute_cuda_session_token_layer_sequence_pipeline(tail_session, options);
   expect(tail.layer_sequence_pipeline_ready, "expected tail sequence readiness");
   expect(tail.layer_range_valid, "expected tail sequence valid range");
   expect(tail.model_block_count == 2, "unexpected sequence model block count");
@@ -1517,22 +1517,22 @@ void test_session_token_layer_sequence_pipeline_runs_contiguous_layers() {
 
 void test_session_token_layer_sequence_pipeline_validation_errors() {
   auto session = make_session(1);
-  nexa::runtime::CudaSessionTokenLayerSequencePipelineOptions options;
+  cubulate::runtime::CudaSessionTokenLayerSequencePipelineOptions options;
   options.layer_start = 0;
   options.layer_count = 0;
   expect_throws("zero sequence layer count", [&]() {
-    (void)nexa::runtime::compute_cuda_session_token_layer_sequence_pipeline(session, options);
+    (void)cubulate::runtime::compute_cuda_session_token_layer_sequence_pipeline(session, options);
   });
 
   options.layer_count = 2;
   expect_throws("oversize sequence layer range", [&]() {
-    (void)nexa::runtime::compute_cuda_session_token_layer_sequence_pipeline(session, options);
+    (void)cubulate::runtime::compute_cuda_session_token_layer_sequence_pipeline(session, options);
   });
 
   options.layer_start = 1;
   options.layer_count = 1;
   expect_throws("sequence layer start outside model range", [&]() {
-    (void)nexa::runtime::compute_cuda_session_token_layer_sequence_pipeline(session, options);
+    (void)cubulate::runtime::compute_cuda_session_token_layer_sequence_pipeline(session, options);
   });
 
   auto missing_block_count_session = make_session(1);
@@ -1541,7 +1541,7 @@ void test_session_token_layer_sequence_pipeline_validation_errors() {
   options.layer_start = 0;
   options.layer_count = 1;
   expect_throws("missing sequence model block_count", [&]() {
-    (void)nexa::runtime::compute_cuda_session_token_layer_sequence_pipeline(
+    (void)cubulate::runtime::compute_cuda_session_token_layer_sequence_pipeline(
         missing_block_count_session, options);
   });
 }

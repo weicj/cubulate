@@ -1,4 +1,4 @@
-#include "nexa/compute/backend_runtime.hpp"
+#include "cubulate/compute/backend_runtime.hpp"
 
 #include <algorithm>
 #include <cstring>
@@ -7,7 +7,7 @@
 #include <utility>
 #include <vector>
 
-namespace nexa::compute {
+namespace cubulate::compute {
 namespace {
 
 void require_ok(const ValidationReport& report, const char* context) {
@@ -278,4 +278,4 @@ std::unique_ptr<Backend> make_host_backend(PhysicalDevice device) {
   return std::make_unique<HostBackend>(std::move(device));
 }
 
-}  // namespace nexa::compute
+}  // namespace cubulate::compute

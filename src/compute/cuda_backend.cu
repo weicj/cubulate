@@ -1,4 +1,4 @@
-#include "nexa/compute/backend_runtime.hpp"
+#include "cubulate/compute/backend_runtime.hpp"
 
 #include <cuda_runtime.h>
 
@@ -13,7 +13,7 @@
 #include <string>
 #include <utility>
 
-namespace nexa::compute {
+namespace cubulate::compute {
 namespace {
 
 void check_cuda(cudaError_t status, const char* context) {
@@ -594,4 +594,4 @@ std::unique_ptr<Backend> make_cuda_backend(PhysicalDevice device) {
   return std::make_unique<CudaBackend>(std::move(device));
 }
 
-}  // namespace nexa::compute
+}  // namespace cubulate::compute

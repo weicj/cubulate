@@ -1,9 +1,9 @@
-#include "nexa/runtime/execution_coordinator.hpp"
+#include "cubulate/runtime/execution_coordinator.hpp"
 
 #include <stdexcept>
 #include <string_view>
 
-namespace nexa::runtime {
+namespace cubulate::runtime {
 namespace {
 
 void require(bool condition, const std::string& message) {
@@ -291,4 +291,4 @@ ExecutionBatchRunReceipt ExecutionBatchCoordinator::run(
   }
 }
 
-}  // namespace nexa::runtime
+}  // namespace cubulate::runtime

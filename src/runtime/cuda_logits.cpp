@@ -1,4 +1,4 @@
-#include "nexa/runtime/cuda_logits.hpp"
+#include "cubulate/runtime/cuda_logits.hpp"
 
 #include <cuda_runtime.h>
 
@@ -10,13 +10,13 @@
 #include <string_view>
 #include <utility>
 
-#include "nexa/cuda/norm.hpp"
-#include "nexa/cuda/timing.hpp"
-#include "nexa/gguf/quantization.hpp"
-#include "nexa/runtime/cuda_int8_attention.hpp"
-#include "nexa/runtime/cuda_layer_block_runner.hpp"
+#include "cubulate/cuda/norm.hpp"
+#include "cubulate/cuda/timing.hpp"
+#include "cubulate/gguf/quantization.hpp"
+#include "cubulate/runtime/cuda_int8_attention.hpp"
+#include "cubulate/runtime/cuda_layer_block_runner.hpp"
 
-namespace nexa::runtime {
+namespace cubulate::runtime {
 namespace {
 
 void check_cuda(cudaError_t status, const char* context) {
@@ -194,7 +194,7 @@ std::optional<std::uint32_t> ggml_type_from_name(const std::string& type_name) {
       0, 1, 2, 3, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 24, 25, 26, 27, 28, 30,
   };
   for (const auto ggml_type : kKnownTypes) {
-    const auto layout = nexa::gguf::ggml_type_layout(ggml_type);
+    const auto layout = cubulate::gguf::ggml_type_layout(ggml_type);
     if (layout.has_value() && layout->name == type_name) {
       return ggml_type;
     }
@@ -208,7 +208,7 @@ bool resolve_int8_rowwise_runtime_supported_type(const std::string& type_name,
   if (!resolved.has_value()) {
     return false;
   }
-  const auto layout = nexa::gguf::ggml_type_layout(*resolved);
+  const auto layout = cubulate::gguf::ggml_type_layout(*resolved);
   if (!layout.has_value() || !layout->dequantize_supported) {
     return false;
   }
@@ -216,7 +216,7 @@ bool resolve_int8_rowwise_runtime_supported_type(const std::string& type_name,
   return true;
 }
 
-std::uint64_t buffer_size_u64(const nexa::cuda::DeviceBuffer& buffer) {
+std::uint64_t buffer_size_u64(const cubulate::cuda::DeviceBuffer& buffer) {
   return static_cast<std::uint64_t>(buffer.size_bytes());
 }
 
@@ -234,8 +234,8 @@ bool model_path_available(const LoadedCudaModel& model) {
   return !model.plan.path.empty() || !model.options.model_path.empty();
 }
 
-void copy_device_to_device_prefix(const nexa::cuda::DeviceBuffer& source,
-                                  nexa::cuda::DeviceBuffer& destination, std::size_t bytes,
+void copy_device_to_device_prefix(const cubulate::cuda::DeviceBuffer& source,
+                                  cubulate::cuda::DeviceBuffer& destination, std::size_t bytes,
                                   const std::string& context) {
   if (source.device_index() < 0 || destination.device_index() < 0) {
     throw std::runtime_error(context + " requires device buffers");
@@ -248,7 +248,7 @@ void copy_device_to_device_prefix(const nexa::cuda::DeviceBuffer& source,
   }
 
   DeviceGuard guard(source.device_index());
-  if (nexa::cuda::kernel_timing_enabled()) {
+  if (cubulate::cuda::kernel_timing_enabled()) {
     check_cuda(cudaMemcpy(destination.data(), source.data(), bytes, cudaMemcpyDeviceToDevice),
                context.c_str());
   } else {
@@ -295,12 +295,12 @@ CudaEmbeddingHiddenResult compute_cuda_embedding_hidden(const LoadedCudaModel& m
   result.hidden_size = hidden_size;
   result.vocab_size = vocab_size;
   if (is_f32_type(embedding->plan.type_name)) {
-    result.hidden = nexa::cuda::f32_extract_row_f32_device(
+    result.hidden = cubulate::cuda::f32_extract_row_f32_device(
         *embedding->buffer, embedding->plan.dimensions, options.token_id);
   } else {
     const auto embedding_type =
         kquant_type_from_name(embedding->plan.type_name, "CUDA embedding hidden embedding");
-    result.hidden = nexa::cuda::kquant_extract_row_f32_device(
+    result.hidden = cubulate::cuda::kquant_extract_row_f32_device(
         *embedding->buffer, embedding_type, embedding->plan.dimensions, options.token_id);
   }
   return result;
@@ -309,7 +309,7 @@ CudaEmbeddingHiddenResult compute_cuda_embedding_hidden(const LoadedCudaModel& m
 CudaEmbeddingHiddenResult compute_cuda_embedding_hidden_int8(
     const LoadedCudaModel& model, const CudaEmbeddingHiddenOptions& options,
     CudaLayerBlockRunner& runner,
-    std::unique_ptr<nexa::cuda::DeviceBuffer>* reuse_output) {
+    std::unique_ptr<cubulate::cuda::DeviceBuffer>* reuse_output) {
   if (options.embedding_tensor_name.empty()) {
     throw std::runtime_error("CUDA INT8 embedding hidden requires a non-empty embedding tensor name");
   }
@@ -329,7 +329,7 @@ CudaEmbeddingHiddenResult compute_cuda_embedding_hidden_int8(
     throw std::runtime_error("CUDA INT8 embedding hidden token_id is outside embedding rows");
   }
 
-  const auto embedding_type_name = nexa::gguf::ggml_type_name(embedding->ggml_type);
+  const auto embedding_type_name = cubulate::gguf::ggml_type_name(embedding->ggml_type);
   const auto resolved_embedding_type = ggml_type_from_name(embedding_type_name);
   if (!resolved_embedding_type.has_value()) {
     throw std::runtime_error("CUDA INT8 embedding hidden requires a rowwise-supported source type");
@@ -361,22 +361,22 @@ CudaEmbeddingHiddenResult compute_cuda_embedding_hidden_int8(
     throw std::runtime_error("CUDA INT8 embedding hidden has an incompatible execution weight");
   }
 
-  nexa::cuda::CudaInt8RowwiseRowExtractResult extracted;
+  cubulate::cuda::CudaInt8RowwiseRowExtractResult extracted;
   if (reuse_output != nullptr) {
     const auto output_bytes = static_cast<std::size_t>(weight.cols) * sizeof(float);
     if (*reuse_output == nullptr || (*reuse_output)->device_index() != model.options.device_index ||
         (*reuse_output)->size_bytes() < output_bytes) {
-      *reuse_output = std::make_unique<nexa::cuda::DeviceBuffer>(
+      *reuse_output = std::make_unique<cubulate::cuda::DeviceBuffer>(
           output_bytes, model.options.device_index);
     }
-    extracted = nexa::cuda::int8_rowwise_extract_row_f32_device_into(
+    extracted = cubulate::cuda::int8_rowwise_extract_row_f32_device_into(
         *weight.weight_values, *weight.row_scales, weight.rows, weight.cols, options.token_id,
         **reuse_output);
   } else {
-    extracted = nexa::cuda::int8_rowwise_extract_row_f32_device(
+    extracted = cubulate::cuda::int8_rowwise_extract_row_f32_device(
         *weight.weight_values, *weight.row_scales, weight.rows, weight.cols, options.token_id);
   }
-  nexa::cuda::CudaKQuantRowExtractResult hidden;
+  cubulate::cuda::CudaKQuantRowExtractResult hidden;
   hidden.device_index = extracted.device_index;
   hidden.ggml_type = embedding_ggml_type;
   hidden.cols = extracted.cols;
@@ -410,7 +410,7 @@ CudaEmbeddingHiddenResult compute_cuda_embedding_hidden_int8(
 
 CudaHiddenLogitsResult compute_cuda_hidden_logits(const LoadedCudaModel& model,
                                                   const CudaHiddenLogitsOptions& options,
-                                                  const nexa::cuda::DeviceBuffer& hidden) {
+                                                  const cubulate::cuda::DeviceBuffer& hidden) {
   if (options.output_tensor_name.empty()) {
     throw std::runtime_error("CUDA hidden logits requires a non-empty output tensor name");
   }
@@ -441,16 +441,16 @@ CudaHiddenLogitsResult compute_cuda_hidden_logits(const LoadedCudaModel& model,
     throw std::runtime_error("CUDA hidden logits tensors must be on the same device");
   }
 
-  const nexa::cuda::DeviceBuffer* logits_input = &hidden;
-  std::unique_ptr<nexa::cuda::DeviceBuffer> normalized_hidden;
+  const cubulate::cuda::DeviceBuffer* logits_input = &hidden;
+  std::unique_ptr<cubulate::cuda::DeviceBuffer> normalized_hidden;
   if (!options.skip_output_norm) {
   if (const auto* output_norm = find_output_norm_tensor(model, *output); output_norm != nullptr) {
     if (hidden.device_index() != output_norm->buffer->device_index()) {
       throw std::runtime_error("CUDA hidden logits output norm tensor is on the wrong device");
     }
-    normalized_hidden = std::make_unique<nexa::cuda::DeviceBuffer>(
+    normalized_hidden = std::make_unique<cubulate::cuda::DeviceBuffer>(
         static_cast<std::size_t>(required_hidden_bytes), hidden.device_index());
-    (void)nexa::cuda::rms_norm_f32_device_into(hidden, *output_norm->buffer, *normalized_hidden,
+    (void)cubulate::cuda::rms_norm_f32_device_into(hidden, *output_norm->buffer, *normalized_hidden,
                                                output_cols, output_norm_epsilon(model));
     logits_input = normalized_hidden.get();
   }
@@ -470,12 +470,12 @@ CudaHiddenLogitsResult compute_cuda_hidden_logits(const LoadedCudaModel& model,
   result.vocab_size = output_rows;
   result.logits_rows = output_rows;
   if (is_f32_type(output->plan.type_name)) {
-    result.logits = nexa::cuda::f32_matvec_f32_device(*output->buffer, output->plan.dimensions,
+    result.logits = cubulate::cuda::f32_matvec_f32_device(*output->buffer, output->plan.dimensions,
                                                       *logits_input, options.logits_limit);
   } else {
     const auto output_type =
         kquant_type_from_name(output->plan.type_name, "CUDA hidden logits output");
-    result.logits = nexa::cuda::kquant_matvec_f32_device(
+    result.logits = cubulate::cuda::kquant_matvec_f32_device(
         *output->buffer, output_type, output->plan.dimensions, *logits_input, options.logits_limit);
   }
   return result;
@@ -483,7 +483,7 @@ CudaHiddenLogitsResult compute_cuda_hidden_logits(const LoadedCudaModel& model,
 
 CudaHiddenLogitsResult compute_cuda_hidden_logits_int8_output(
     const LoadedCudaModel& model, const CudaHiddenLogitsOptions& options,
-    const nexa::cuda::DeviceBuffer& hidden, CudaLayerBlockRunner* runner) {
+    const cubulate::cuda::DeviceBuffer& hidden, CudaLayerBlockRunner* runner) {
   if (options.output_tensor_name.empty()) {
     throw std::runtime_error("CUDA INT8 hidden logits requires a non-empty output tensor name");
   }
@@ -502,7 +502,7 @@ CudaHiddenLogitsResult compute_cuda_hidden_logits_int8_output(
     const auto* output = find_model_output_tensor_info_or_throw(
         model, options.output_tensor_name, "CUDA INT8 hidden logits");
     output_tensor_name = output->name;
-    output_type_name = nexa::gguf::ggml_type_name(output->ggml_type);
+    output_type_name = cubulate::gguf::ggml_type_name(output->ggml_type);
     output_dimensions = output->dimensions;
     output_ggml_type = output->ggml_type;
   } else {
@@ -551,16 +551,16 @@ CudaHiddenLogitsResult compute_cuda_hidden_logits_int8_output(
   const auto* output_norm =
       find_output_norm_tensor(model, output_tensor_name, output_dimensions);
   const auto use_fused_output_norm = !options.skip_output_norm && options.fuse_input_rmsnorm_int8 && output_norm != nullptr &&
-                                     !nexa::cuda::kernel_timing_enabled();
-  const nexa::cuda::DeviceBuffer* logits_input = &hidden;
-  std::unique_ptr<nexa::cuda::DeviceBuffer> normalized_hidden;
+                                     !cubulate::cuda::kernel_timing_enabled();
+  const cubulate::cuda::DeviceBuffer* logits_input = &hidden;
+  std::unique_ptr<cubulate::cuda::DeviceBuffer> normalized_hidden;
   if (!options.skip_output_norm && output_norm != nullptr && !use_fused_output_norm) {
     if (hidden.device_index() != output_norm->buffer->device_index()) {
       throw std::runtime_error("CUDA INT8 hidden logits output norm tensor is on the wrong device");
     }
-    normalized_hidden = std::make_unique<nexa::cuda::DeviceBuffer>(
+    normalized_hidden = std::make_unique<cubulate::cuda::DeviceBuffer>(
         static_cast<std::size_t>(required_hidden_bytes), hidden.device_index());
-    (void)nexa::cuda::rms_norm_f32_device_into(hidden, *output_norm->buffer, *normalized_hidden,
+    (void)cubulate::cuda::rms_norm_f32_device_into(hidden, *output_norm->buffer, *normalized_hidden,
                                                output_cols, output_norm_epsilon(model));
     logits_input = normalized_hidden.get();
   }
@@ -624,7 +624,7 @@ CudaHiddenLogitsResult compute_cuda_hidden_logits_int8_output(
     result.borrowed_logits_output = &executor->output_buffer();
   } else {
     result.logits.output =
-        std::make_unique<nexa::cuda::DeviceBuffer>(output_bytes, hidden.device_index());
+        std::make_unique<cubulate::cuda::DeviceBuffer>(output_bytes, hidden.device_index());
     copy_device_to_device_prefix(executor->output_buffer(), *result.logits.output, output_bytes,
                                  "CUDA INT8 hidden logits output copy");
   }
@@ -633,7 +633,7 @@ CudaHiddenLogitsResult compute_cuda_hidden_logits_int8_output(
 
 namespace {
 
-const nexa::cuda::DeviceBuffer* resolve_output_norm_buffer(
+const cubulate::cuda::DeviceBuffer* resolve_output_norm_buffer(
     const LoadedCudaModel& model, const std::string& output_tensor_name,
     std::uint64_t hidden_size) {
   // Qwen3.5 ties the output projection to token_embd.weight while retaining
@@ -652,8 +652,8 @@ const nexa::cuda::DeviceBuffer* resolve_output_norm_buffer(
   return norm->buffer.get();
 }
 
-void validate_output_norm_destination(const nexa::cuda::DeviceBuffer& hidden,
-                                      const nexa::cuda::DeviceBuffer& output,
+void validate_output_norm_destination(const cubulate::cuda::DeviceBuffer& hidden,
+                                      const cubulate::cuda::DeviceBuffer& output,
                                       std::uint64_t elements, const char* context) {
   const auto bytes = elements * sizeof(float);
   if (hidden.device_index() < 0 || output.device_index() != hidden.device_index()) {
@@ -668,8 +668,8 @@ void validate_output_norm_destination(const nexa::cuda::DeviceBuffer& hidden,
 
 void normalize_cuda_output_hidden(const LoadedCudaModel& model,
                                   const std::string& output_tensor_name,
-                                  const nexa::cuda::DeviceBuffer& hidden,
-                                  nexa::cuda::DeviceBuffer& normalized_hidden) {
+                                  const cubulate::cuda::DeviceBuffer& hidden,
+                                  cubulate::cuda::DeviceBuffer& normalized_hidden) {
   // The target hidden is always F32 in the CUDA session.  Derive its width
   // from the destination so this helper remains usable with tied-output
   // fixtures that omit complete GGUF metadata.
@@ -678,7 +678,7 @@ void normalize_cuda_output_hidden(const LoadedCudaModel& model,
                                    "CUDA output hidden normalization");
   if (const auto* norm = resolve_output_norm_buffer(model, output_tensor_name, hidden_size);
       norm != nullptr) {
-    (void)nexa::cuda::rms_norm_f32_device_into(hidden, *norm, normalized_hidden, hidden_size,
+    (void)cubulate::cuda::rms_norm_f32_device_into(hidden, *norm, normalized_hidden, hidden_size,
                                                output_norm_epsilon(model));
     return;
   }
@@ -690,8 +690,8 @@ void normalize_cuda_output_hidden(const LoadedCudaModel& model,
 
 void normalize_cuda_output_hidden_batched(
     const LoadedCudaModel& model, const std::string& output_tensor_name,
-    const nexa::cuda::DeviceBuffer& hidden, std::uint64_t batch,
-    nexa::cuda::DeviceBuffer& normalized_hidden) {
+    const cubulate::cuda::DeviceBuffer& hidden, std::uint64_t batch,
+    cubulate::cuda::DeviceBuffer& normalized_hidden) {
   if (batch == 0) return;
   const auto bytes = normalized_hidden.size_bytes();
   if (bytes % (batch * sizeof(float)) != 0) {
@@ -702,7 +702,7 @@ void normalize_cuda_output_hidden_batched(
                                    "CUDA batched output hidden normalization");
   if (const auto* norm = resolve_output_norm_buffer(model, output_tensor_name, hidden_size);
       norm != nullptr) {
-    (void)nexa::cuda::rms_norm_f32_batched_device_into(
+    (void)cubulate::cuda::rms_norm_f32_batched_device_into(
         hidden, *norm, normalized_hidden, batch, hidden_size, output_norm_epsilon(model));
     return;
   }
@@ -773,4 +773,4 @@ CudaSessionLogitsResult compute_cuda_session_logits(const PreparedCudaSession& s
   return result;
 }
 
-}  // namespace nexa::runtime
+}  // namespace cubulate::runtime

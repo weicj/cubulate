@@ -6,8 +6,8 @@
 #include <stdexcept>
 #include <vector>
 
-#include "nexa/cuda/buffer.hpp"
-#include "nexa/cuda/softmax.hpp"
+#include "cubulate/cuda/buffer.hpp"
+#include "cubulate/cuda/softmax.hpp"
 
 namespace {
 
@@ -108,11 +108,11 @@ void compare_softmax(std::size_t width) {
   auto input = make_input(width);
   const auto expected = cpu_softmax(input);
 
-  nexa::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), 0);
   input_buffer.copy_from_host(input.data(), input.size() * sizeof(float));
 
   const auto result =
-      nexa::cuda::softmax_f32_device(input_buffer, static_cast<std::uint64_t>(width));
+      cubulate::cuda::softmax_f32_device(input_buffer, static_cast<std::uint64_t>(width));
   expect(result.device_index == 0, "unexpected Softmax device");
   expect(result.width == width, "unexpected Softmax width");
   expect(result.input_bytes == width * sizeof(float), "unexpected Softmax input bytes");
@@ -123,8 +123,8 @@ void compare_softmax(std::size_t width) {
   result.output->copy_to_host(actual.data(), result.output_bytes);
   expect_close(actual, expected, "CUDA Softmax mismatch");
 
-  nexa::cuda::DeviceBuffer output_buffer(width * sizeof(float), 0);
-  const auto into_result = nexa::cuda::softmax_f32_device_into(input_buffer, output_buffer,
+  cubulate::cuda::DeviceBuffer output_buffer(width * sizeof(float), 0);
+  const auto into_result = cubulate::cuda::softmax_f32_device_into(input_buffer, output_buffer,
                                                                static_cast<std::uint64_t>(width));
   expect(into_result.device_index == 0, "unexpected Softmax into device");
   expect(into_result.width == width, "unexpected Softmax into width");
@@ -136,7 +136,7 @@ void compare_softmax(std::size_t width) {
   expect_close(actual_into, expected, "CUDA Softmax into mismatch");
 
   input_buffer.copy_from_host(input.data(), input.size() * sizeof(float));
-  const auto in_place_result = nexa::cuda::softmax_f32_device_into(
+  const auto in_place_result = cubulate::cuda::softmax_f32_device_into(
       input_buffer, input_buffer, static_cast<std::uint64_t>(width));
   expect(in_place_result.output_bytes == width * sizeof(float),
          "unexpected Softmax in-place output bytes");
@@ -155,10 +155,10 @@ void compare_row_softmax(std::size_t row_count, std::size_t width) {
   }
   const auto expected = cpu_row_softmax(input, row_count, width);
 
-  nexa::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), 0);
   input_buffer.copy_from_host(input.data(), input.size() * sizeof(float));
 
-  const auto result = nexa::cuda::softmax_rows_f32_device(
+  const auto result = cubulate::cuda::softmax_rows_f32_device(
       input_buffer, static_cast<std::uint64_t>(row_count), static_cast<std::uint64_t>(width));
   expect(result.device_index == 0, "unexpected row Softmax device");
   expect(result.row_count == row_count, "unexpected row Softmax row count");
@@ -172,8 +172,8 @@ void compare_row_softmax(std::size_t row_count, std::size_t width) {
   result.output->copy_to_host(actual.data(), result.output_bytes);
   expect_row_softmax_close(actual, expected, row_count, width, "CUDA row Softmax mismatch");
 
-  nexa::cuda::DeviceBuffer output_buffer(input.size() * sizeof(float), 0);
-  const auto into_result = nexa::cuda::softmax_rows_f32_device_into(
+  cubulate::cuda::DeviceBuffer output_buffer(input.size() * sizeof(float), 0);
+  const auto into_result = cubulate::cuda::softmax_rows_f32_device_into(
       input_buffer, output_buffer, static_cast<std::uint64_t>(row_count),
       static_cast<std::uint64_t>(width));
   expect(into_result.device_index == 0, "unexpected row Softmax into device");
@@ -190,7 +190,7 @@ void compare_row_softmax(std::size_t row_count, std::size_t width) {
                            "CUDA row Softmax into mismatch");
 
   input_buffer.copy_from_host(input.data(), input.size() * sizeof(float));
-  const auto in_place_result = nexa::cuda::softmax_rows_f32_device_into(
+  const auto in_place_result = cubulate::cuda::softmax_rows_f32_device_into(
       input_buffer, input_buffer, static_cast<std::uint64_t>(row_count),
       static_cast<std::uint64_t>(width));
   expect(in_place_result.output_bytes == input.size() * sizeof(float),
@@ -208,12 +208,12 @@ void compare_argmax(std::size_t width) {
   input[first_max_index] = 48.0F;
   input[second_max_index] = 48.0F;
 
-  nexa::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer input_buffer(input.size() * sizeof(float), 0);
   input_buffer.copy_from_host(input.data(), input.size() * sizeof(float));
   const auto workspace_bytes =
-      nexa::cuda::argmax_f32_workspace_bytes(static_cast<std::uint64_t>(width));
-  nexa::cuda::DeviceBuffer workspace(workspace_bytes, 0);
-  const auto result = nexa::cuda::argmax_f32_device_into(
+      cubulate::cuda::argmax_f32_workspace_bytes(static_cast<std::uint64_t>(width));
+  cubulate::cuda::DeviceBuffer workspace(workspace_bytes, 0);
+  const auto result = cubulate::cuda::argmax_f32_device_into(
       input_buffer, workspace, static_cast<std::uint64_t>(width));
   expect(result.device_index == 0, "unexpected argmax device");
   expect(result.width == width, "unexpected argmax width");
@@ -221,7 +221,7 @@ void compare_argmax(std::size_t width) {
   expect(result.workspace_bytes == workspace_bytes, "unexpected argmax workspace bytes");
   expect(result.partial_count > 0, "unexpected argmax partial count");
 
-  nexa::cuda::CudaArgmaxF32Value actual;
+  cubulate::cuda::CudaArgmaxF32Value actual;
   workspace.copy_to_host(&actual, sizeof(actual));
   expect(actual.index == first_max_index, "argmax should select the first tied maximum");
   expect(actual.value == 48.0F, "unexpected argmax value");
@@ -229,31 +229,31 @@ void compare_argmax(std::size_t width) {
 
 void compare_validation() {
   std::vector<float> values(8, 1.0F);
-  nexa::cuda::DeviceBuffer input_buffer(values.size() * sizeof(float), 0);
-  nexa::cuda::DeviceBuffer output_buffer(values.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer input_buffer(values.size() * sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer output_buffer(values.size() * sizeof(float), 0);
   input_buffer.copy_from_host(values.data(), values.size() * sizeof(float));
 
   bool rejected_width = false;
   try {
-    (void)nexa::cuda::softmax_f32_device(input_buffer, 0);
+    (void)cubulate::cuda::softmax_f32_device(input_buffer, 0);
   } catch (const std::exception&) {
     rejected_width = true;
   }
   expect(rejected_width, "Softmax should reject zero width");
 
-  nexa::cuda::DeviceBuffer small_input(sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer small_input(sizeof(float), 0);
   bool rejected_input = false;
   try {
-    (void)nexa::cuda::softmax_f32_device_into(small_input, output_buffer, 8);
+    (void)cubulate::cuda::softmax_f32_device_into(small_input, output_buffer, 8);
   } catch (const std::exception&) {
     rejected_input = true;
   }
   expect(rejected_input, "Softmax into should reject too-small input");
 
-  nexa::cuda::DeviceBuffer small_output(sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer small_output(sizeof(float), 0);
   bool rejected_output = false;
   try {
-    (void)nexa::cuda::softmax_f32_device_into(input_buffer, small_output, 8);
+    (void)cubulate::cuda::softmax_f32_device_into(input_buffer, small_output, 8);
   } catch (const std::exception&) {
     rejected_output = true;
   }
@@ -261,7 +261,7 @@ void compare_validation() {
 
   bool rejected_rows = false;
   try {
-    (void)nexa::cuda::softmax_rows_f32_device(input_buffer, 0, 8);
+    (void)cubulate::cuda::softmax_rows_f32_device(input_buffer, 0, 8);
   } catch (const std::exception&) {
     rejected_rows = true;
   }
@@ -269,7 +269,7 @@ void compare_validation() {
 
   bool rejected_row_width = false;
   try {
-    (void)nexa::cuda::softmax_rows_f32_device(input_buffer, 1, 0);
+    (void)cubulate::cuda::softmax_rows_f32_device(input_buffer, 1, 0);
   } catch (const std::exception&) {
     rejected_row_width = true;
   }
@@ -277,7 +277,7 @@ void compare_validation() {
 
   bool rejected_row_input = false;
   try {
-    (void)nexa::cuda::softmax_rows_f32_device_into(small_input, output_buffer, 2, 4);
+    (void)cubulate::cuda::softmax_rows_f32_device_into(small_input, output_buffer, 2, 4);
   } catch (const std::exception&) {
     rejected_row_input = true;
   }
@@ -285,7 +285,7 @@ void compare_validation() {
 
   bool rejected_row_output = false;
   try {
-    (void)nexa::cuda::softmax_rows_f32_device_into(input_buffer, small_output, 2, 4);
+    (void)cubulate::cuda::softmax_rows_f32_device_into(input_buffer, small_output, 2, 4);
   } catch (const std::exception&) {
     rejected_row_output = true;
   }
@@ -293,16 +293,16 @@ void compare_validation() {
 
   bool rejected_argmax_width = false;
   try {
-    (void)nexa::cuda::argmax_f32_workspace_bytes(0);
+    (void)cubulate::cuda::argmax_f32_workspace_bytes(0);
   } catch (const std::exception&) {
     rejected_argmax_width = true;
   }
   expect(rejected_argmax_width, "argmax should reject zero width");
 
-  nexa::cuda::DeviceBuffer small_argmax_workspace(sizeof(float), 0);
+  cubulate::cuda::DeviceBuffer small_argmax_workspace(sizeof(float), 0);
   bool rejected_argmax_workspace = false;
   try {
-    (void)nexa::cuda::argmax_f32_device_into(input_buffer, small_argmax_workspace, 8);
+    (void)cubulate::cuda::argmax_f32_device_into(input_buffer, small_argmax_workspace, 8);
   } catch (const std::exception&) {
     rejected_argmax_workspace = true;
   }

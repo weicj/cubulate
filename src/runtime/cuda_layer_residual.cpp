@@ -1,10 +1,10 @@
-#include "nexa/runtime/cuda_layer_residual.hpp"
+#include "cubulate/runtime/cuda_layer_residual.hpp"
 
 #include <limits>
 #include <stdexcept>
 #include <string>
 
-namespace nexa::runtime {
+namespace cubulate::runtime {
 namespace {
 
 std::uint64_t checked_multiply_u64(std::uint64_t left, std::uint64_t right, const char* context) {
@@ -21,7 +21,7 @@ std::size_t to_size(std::uint64_t value, const char* context) {
   return static_cast<std::size_t>(value);
 }
 
-void validate_f32_vector_buffer(const nexa::cuda::DeviceBuffer& buffer, int device_index,
+void validate_f32_vector_buffer(const cubulate::cuda::DeviceBuffer& buffer, int device_index,
                                 std::uint64_t required_bytes, const char* name) {
   if (buffer.device_index() != device_index) {
     throw std::runtime_error(std::string("CUDA layer residual add ") + name +
@@ -37,8 +37,8 @@ void validate_f32_vector_buffer(const nexa::cuda::DeviceBuffer& buffer, int devi
 
 CudaLayerResidualAddResult compute_cuda_layer_residual_add(
     const LoadedCudaModel& model, const CudaLayerResidualAddOptions& options,
-    const nexa::cuda::DeviceBuffer& residual, const nexa::cuda::DeviceBuffer& update,
-    nexa::cuda::DeviceBuffer& output) {
+    const cubulate::cuda::DeviceBuffer& residual, const cubulate::cuda::DeviceBuffer& update,
+    cubulate::cuda::DeviceBuffer& output) {
   if (model.options.device_index < 0) {
     throw std::runtime_error("CUDA layer residual add requires a non-negative device index");
   }
@@ -61,8 +61,8 @@ CudaLayerResidualAddResult compute_cuda_layer_residual_add(
   result.hidden_size = contract.hidden_size;
   result.plan = plan;
   result.contract = contract;
-  result.add = nexa::cuda::add_f32_device_into(residual, update, output, contract.hidden_size);
+  result.add = cubulate::cuda::add_f32_device_into(residual, update, output, contract.hidden_size);
   return result;
 }
 
-}  // namespace nexa::runtime
+}  // namespace cubulate::runtime

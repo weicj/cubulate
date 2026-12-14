@@ -1,8 +1,8 @@
-#include "nexa/model/model_compatibility_view.hpp"
+#include "cubulate/model/model_compatibility_view.hpp"
 
 #include <string>
 
-namespace nexa::model {
+namespace cubulate::model {
 
 namespace {
 
@@ -66,4 +66,4 @@ bool ModelSpecCompatibilityView::is_hybrid_layer(const std::uint64_t index) cons
   return layer(index).is_hybrid();
 }
 
-}  // namespace nexa::model
+}  // namespace cubulate::model

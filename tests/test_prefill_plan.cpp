@@ -2,12 +2,12 @@
 #include <stdexcept>
 #include <string>
 
-#include "nexa/runtime/prefill_plan.hpp"
+#include "cubulate/runtime/prefill_plan.hpp"
 
 namespace {
 
-using nexa::runtime::ChunkedPrefillPlan;
-using nexa::runtime::PrefillWorkspacePlan;
+using cubulate::runtime::ChunkedPrefillPlan;
+using cubulate::runtime::PrefillWorkspacePlan;
 
 void expect(bool condition, const char* message) {
   if (!condition) {

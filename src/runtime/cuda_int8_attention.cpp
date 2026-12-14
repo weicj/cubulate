@@ -1,4 +1,4 @@
-#include "nexa/runtime/cuda_int8_attention.hpp"
+#include "cubulate/runtime/cuda_int8_attention.hpp"
 
 #include <cuda_runtime.h>
 
@@ -10,11 +10,11 @@
 #include <string_view>
 #include <utility>
 
-#include "nexa/cuda/norm.hpp"
-#include "nexa/cuda/timing.hpp"
-#include "nexa/gguf/reader.hpp"
+#include "cubulate/cuda/norm.hpp"
+#include "cubulate/cuda/timing.hpp"
+#include "cubulate/gguf/reader.hpp"
 
-namespace nexa::runtime {
+namespace cubulate::runtime {
 namespace {
 
 void check_cuda(cudaError_t status, const char* context) {
@@ -162,7 +162,7 @@ std::string first_non_empty_path(std::string_view first, std::string_view second
 CudaInt8AttentionBufferState make_buffer_state(const std::string& name,
                                                const std::string& element_type,
                                                std::uint64_t element_count,
-                                               const nexa::cuda::DeviceBuffer& buffer) {
+                                               const cubulate::cuda::DeviceBuffer& buffer) {
   CudaInt8AttentionBufferState state;
   state.name = name;
   state.element_type = element_type;
@@ -171,7 +171,7 @@ CudaInt8AttentionBufferState make_buffer_state(const std::string& name,
   return state;
 }
 
-void validate_f32_vector_buffer(const nexa::cuda::DeviceBuffer& buffer, int device_index,
+void validate_f32_vector_buffer(const cubulate::cuda::DeviceBuffer& buffer, int device_index,
                                 std::uint64_t element_count, const std::string& context) {
   if (buffer.device_index() != device_index) {
     throw std::runtime_error(context + " buffer is on the wrong device");
@@ -182,15 +182,15 @@ void validate_f32_vector_buffer(const nexa::cuda::DeviceBuffer& buffer, int devi
   }
 }
 
-const nexa::cuda::DeviceBuffer& require_buffer(
-    const std::unique_ptr<nexa::cuda::DeviceBuffer>& buffer, const std::string& context) {
+const cubulate::cuda::DeviceBuffer& require_buffer(
+    const std::unique_ptr<cubulate::cuda::DeviceBuffer>& buffer, const std::string& context) {
   if (buffer == nullptr) {
     throw std::runtime_error(context + " buffer is not initialized");
   }
   return *buffer;
 }
 
-nexa::cuda::DeviceBuffer& require_buffer(std::unique_ptr<nexa::cuda::DeviceBuffer>& buffer,
+cubulate::cuda::DeviceBuffer& require_buffer(std::unique_ptr<cubulate::cuda::DeviceBuffer>& buffer,
                                          const std::string& context) {
   if (buffer == nullptr) {
     throw std::runtime_error(context + " buffer is not initialized");
@@ -198,8 +198,8 @@ nexa::cuda::DeviceBuffer& require_buffer(std::unique_ptr<nexa::cuda::DeviceBuffe
   return *buffer;
 }
 
-void assign_projection_from_dual(nexa::cuda::CudaInt8RowwiseMatvecIntoResult& destination,
-                                 const nexa::cuda::CudaInt8RowwiseDualMatvecIntoResult& dual_result,
+void assign_projection_from_dual(cubulate::cuda::CudaInt8RowwiseMatvecIntoResult& destination,
+                                 const cubulate::cuda::CudaInt8RowwiseDualMatvecIntoResult& dual_result,
                                  std::size_t weight_value_bytes, std::size_t row_scale_bytes,
                                  std::size_t output_bytes, double kernel_elapsed_ms) {
   destination.device_index = dual_result.device_index;
@@ -230,9 +230,9 @@ void require_weight_state(const std::shared_ptr<const CudaInt8RowwiseWeightDevic
   }
 }
 
-void copy_device_to_device_slice(const nexa::cuda::DeviceBuffer& source,
+void copy_device_to_device_slice(const cubulate::cuda::DeviceBuffer& source,
                                  std::size_t source_offset_bytes,
-                                 nexa::cuda::DeviceBuffer& destination,
+                                 cubulate::cuda::DeviceBuffer& destination,
                                  std::size_t destination_offset_bytes, std::size_t bytes,
                                  const std::string& context) {
   if (source.device_index() < 0 || destination.device_index() < 0) {
@@ -256,7 +256,7 @@ void copy_device_to_device_slice(const nexa::cuda::DeviceBuffer& source,
       static_cast<const unsigned char*>(source.data()) + source_offset_bytes);
 
   DeviceGuard guard(source.device_index());
-  if (nexa::cuda::kernel_timing_enabled()) {
+  if (cubulate::cuda::kernel_timing_enabled()) {
     check_cuda(cudaMemcpy(destination_ptr, source_ptr, bytes, cudaMemcpyDeviceToDevice),
                context.c_str());
   } else {
@@ -272,7 +272,7 @@ void copy_device_to_device_slice(const nexa::cuda::DeviceBuffer& source,
 CudaInt8AttentionQkvExecutor::CudaInt8AttentionQkvExecutor(
     const CudaInt8AttentionQkvOptions& options)
     : options_(normalized_options(options)) {
-  nexa::gguf::Reader reader;
+  cubulate::gguf::Reader reader;
   const auto info = reader.read(options_.model_path);
 
   CudaInt8RowwiseWeightLoadOptions q_options;
@@ -369,32 +369,32 @@ void CudaInt8AttentionQkvExecutor::initialize_from_weights(
   k_ = make_tensor_state(*k_state_);
   v_ = make_tensor_state(*v_state_);
 
-  input_quant_buffer_ = std::make_unique<nexa::cuda::DeviceBuffer>(
+  input_quant_buffer_ = std::make_unique<cubulate::cuda::DeviceBuffer>(
       checked_to_size(hidden_size_, "CUDA INT8 attention input quant bytes"),
       options_.device_index);
-  input_quant_partials_buffer_ = std::make_unique<nexa::cuda::DeviceBuffer>(
-      nexa::cuda::symmetric_int8_quantize_partial_count(hidden_size_) * sizeof(float),
+  input_quant_partials_buffer_ = std::make_unique<cubulate::cuda::DeviceBuffer>(
+      cubulate::cuda::symmetric_int8_quantize_partial_count(hidden_size_) * sizeof(float),
       options_.device_index);
-  input_quant_scale_buffer_ = std::make_unique<nexa::cuda::DeviceBuffer>(
+  input_quant_scale_buffer_ = std::make_unique<cubulate::cuda::DeviceBuffer>(
       sizeof(float) + sizeof(std::int32_t), options_.device_index);
   if (attention_q_projection_size_ != attention_q_size_) {
-    q_projection_output_buffer_ = std::make_unique<nexa::cuda::DeviceBuffer>(
+    q_projection_output_buffer_ = std::make_unique<cubulate::cuda::DeviceBuffer>(
         bytes_for_f32_count(attention_q_projection_size_,
                             "CUDA INT8 attention Q projection output bytes"),
         options_.device_index);
   }
-  q_output_buffer_ = std::make_unique<nexa::cuda::DeviceBuffer>(
+  q_output_buffer_ = std::make_unique<cubulate::cuda::DeviceBuffer>(
       bytes_for_f32_count(attention_q_size_, "CUDA INT8 attention Q output bytes"),
       options_.device_index);
   if (q_projection_packed_gate_) {
-    q_gate_output_buffer_ = std::make_unique<nexa::cuda::DeviceBuffer>(
+    q_gate_output_buffer_ = std::make_unique<cubulate::cuda::DeviceBuffer>(
         bytes_for_f32_count(attention_q_size_, "CUDA INT8 attention Q gate output bytes"),
         options_.device_index);
   }
-  k_output_buffer_ = std::make_unique<nexa::cuda::DeviceBuffer>(
+  k_output_buffer_ = std::make_unique<cubulate::cuda::DeviceBuffer>(
       bytes_for_f32_count(attention_kv_size_, "CUDA INT8 attention K output bytes"),
       options_.device_index);
-  v_output_buffer_ = std::make_unique<nexa::cuda::DeviceBuffer>(
+  v_output_buffer_ = std::make_unique<cubulate::cuda::DeviceBuffer>(
       bytes_for_f32_count(attention_kv_size_, "CUDA INT8 attention V output bytes"),
       options_.device_index);
 }
@@ -456,50 +456,50 @@ const CudaInt8RowwiseWeightDeviceState& CudaInt8AttentionQkvExecutor::v_weight_s
   return *v_state_;
 }
 
-const nexa::cuda::DeviceBuffer& CudaInt8AttentionQkvExecutor::input_quant_buffer() const {
+const cubulate::cuda::DeviceBuffer& CudaInt8AttentionQkvExecutor::input_quant_buffer() const {
   return require_buffer(input_quant_buffer_, "CUDA INT8 attention input quant");
 }
 
-const nexa::cuda::DeviceBuffer& CudaInt8AttentionQkvExecutor::q_projection_output_buffer() const {
+const cubulate::cuda::DeviceBuffer& CudaInt8AttentionQkvExecutor::q_projection_output_buffer() const {
   if (q_projection_output_buffer_ != nullptr) {
     return *q_projection_output_buffer_;
   }
   return q_output_buffer();
 }
 
-nexa::cuda::DeviceBuffer& CudaInt8AttentionQkvExecutor::q_projection_output_buffer_mutable() {
+cubulate::cuda::DeviceBuffer& CudaInt8AttentionQkvExecutor::q_projection_output_buffer_mutable() {
   if (q_projection_output_buffer_ != nullptr) {
     return *q_projection_output_buffer_;
   }
   return q_output_buffer_mutable();
 }
 
-const nexa::cuda::DeviceBuffer& CudaInt8AttentionQkvExecutor::q_output_buffer() const {
+const cubulate::cuda::DeviceBuffer& CudaInt8AttentionQkvExecutor::q_output_buffer() const {
   return require_buffer(q_output_buffer_, "CUDA INT8 attention Q output");
 }
 
-nexa::cuda::DeviceBuffer& CudaInt8AttentionQkvExecutor::q_output_buffer_mutable() {
+cubulate::cuda::DeviceBuffer& CudaInt8AttentionQkvExecutor::q_output_buffer_mutable() {
   return require_buffer(q_output_buffer_, "CUDA INT8 attention Q output");
 }
 
-const nexa::cuda::DeviceBuffer* CudaInt8AttentionQkvExecutor::q_gate_output_buffer()
+const cubulate::cuda::DeviceBuffer* CudaInt8AttentionQkvExecutor::q_gate_output_buffer()
     const noexcept {
   return q_gate_output_buffer_.get();
 }
 
-nexa::cuda::DeviceBuffer* CudaInt8AttentionQkvExecutor::q_gate_output_buffer_mutable() noexcept {
+cubulate::cuda::DeviceBuffer* CudaInt8AttentionQkvExecutor::q_gate_output_buffer_mutable() noexcept {
   return q_gate_output_buffer_.get();
 }
 
-const nexa::cuda::DeviceBuffer& CudaInt8AttentionQkvExecutor::k_output_buffer() const {
+const cubulate::cuda::DeviceBuffer& CudaInt8AttentionQkvExecutor::k_output_buffer() const {
   return require_buffer(k_output_buffer_, "CUDA INT8 attention K output");
 }
 
-nexa::cuda::DeviceBuffer& CudaInt8AttentionQkvExecutor::k_output_buffer_mutable() {
+cubulate::cuda::DeviceBuffer& CudaInt8AttentionQkvExecutor::k_output_buffer_mutable() {
   return require_buffer(k_output_buffer_, "CUDA INT8 attention K output");
 }
 
-const nexa::cuda::DeviceBuffer& CudaInt8AttentionQkvExecutor::v_output_buffer() const {
+const cubulate::cuda::DeviceBuffer& CudaInt8AttentionQkvExecutor::v_output_buffer() const {
   return require_buffer(v_output_buffer_, "CUDA INT8 attention V output");
 }
 
@@ -528,11 +528,11 @@ CudaInt8AttentionQkvExecutionResult CudaInt8AttentionQkvExecutor::run_quantized_
   auto& q_projection_output =
       q_projection_output_buffer_ != nullptr ? *q_projection_output_buffer_ : *q_output_buffer_;
   result.q_projection =
-      use_device_scales ? nexa::cuda::int8_rowwise_matvec_f32_device_scale_into(
+      use_device_scales ? cubulate::cuda::int8_rowwise_matvec_f32_device_scale_into(
                               *q_state_->weight_values, *q_state_->row_scales, q_.rows, q_.cols,
                               *input_quant_buffer_, *input_quant_scale_buffer_, q_projection_output,
                               checked_to_size(q_.rows, "CUDA INT8 attention Q rows"))
-                        : nexa::cuda::int8_rowwise_matvec_f32_device_into(
+                        : cubulate::cuda::int8_rowwise_matvec_f32_device_into(
                               *q_state_->weight_values, *q_state_->row_scales, q_.rows, q_.cols,
                               *input_quant_buffer_, result.input_quant.scale, q_projection_output,
                               checked_to_size(q_.rows, "CUDA INT8 attention Q rows"));
@@ -556,12 +556,12 @@ CudaInt8AttentionQkvExecutionResult CudaInt8AttentionQkvExecutor::run_quantized_
   if (k_.rows == v_.rows && k_.cols == v_.cols) {
     const auto kv_projection =
         use_device_scales
-            ? nexa::cuda::int8_rowwise_dual_matvec_f32_device_scale_into(
+            ? cubulate::cuda::int8_rowwise_dual_matvec_f32_device_scale_into(
                   *k_state_->weight_values, *k_state_->row_scales, *v_state_->weight_values,
                   *v_state_->row_scales, k_.rows, k_.cols, *input_quant_buffer_,
                   *input_quant_scale_buffer_, *k_output_buffer_, *v_output_buffer_,
                   checked_to_size(k_.rows, "CUDA INT8 attention K rows"))
-            : nexa::cuda::int8_rowwise_dual_matvec_f32_device_into(
+            : cubulate::cuda::int8_rowwise_dual_matvec_f32_device_into(
                   *k_state_->weight_values, *k_state_->row_scales, *v_state_->weight_values,
                   *v_state_->row_scales, k_.rows, k_.cols, *input_quant_buffer_,
                   result.input_quant.scale, *k_output_buffer_, *v_output_buffer_,
@@ -577,20 +577,20 @@ CudaInt8AttentionQkvExecutionResult CudaInt8AttentionQkvExecutor::run_quantized_
                                 kv_projection.second_output_bytes, shared_kernel_elapsed_ms);
   } else {
     result.k_projection =
-        use_device_scales ? nexa::cuda::int8_rowwise_matvec_f32_device_scale_into(
+        use_device_scales ? cubulate::cuda::int8_rowwise_matvec_f32_device_scale_into(
                                 *k_state_->weight_values, *k_state_->row_scales, k_.rows, k_.cols,
                                 *input_quant_buffer_, *input_quant_scale_buffer_, *k_output_buffer_,
                                 checked_to_size(k_.rows, "CUDA INT8 attention K rows"))
-                          : nexa::cuda::int8_rowwise_matvec_f32_device_into(
+                          : cubulate::cuda::int8_rowwise_matvec_f32_device_into(
                                 *k_state_->weight_values, *k_state_->row_scales, k_.rows, k_.cols,
                                 *input_quant_buffer_, result.input_quant.scale, *k_output_buffer_,
                                 checked_to_size(k_.rows, "CUDA INT8 attention K rows"));
     result.v_projection =
-        use_device_scales ? nexa::cuda::int8_rowwise_matvec_f32_device_scale_into(
+        use_device_scales ? cubulate::cuda::int8_rowwise_matvec_f32_device_scale_into(
                                 *v_state_->weight_values, *v_state_->row_scales, v_.rows, v_.cols,
                                 *input_quant_buffer_, *input_quant_scale_buffer_, *v_output_buffer_,
                                 checked_to_size(v_.rows, "CUDA INT8 attention V rows"))
-                          : nexa::cuda::int8_rowwise_matvec_f32_device_into(
+                          : cubulate::cuda::int8_rowwise_matvec_f32_device_into(
                                 *v_state_->weight_values, *v_state_->row_scales, v_.rows, v_.cols,
                                 *input_quant_buffer_, result.input_quant.scale, *v_output_buffer_,
                                 checked_to_size(v_.rows, "CUDA INT8 attention V rows"));
@@ -619,13 +619,13 @@ void CudaInt8AttentionQkvExecutor::run_quantized_input_device_scale_fast() {
   const auto can_fuse_qkv =
       q_.cols == k_.cols && q_.cols == v_.cols && k_.rows == v_.rows && q_.rows >= k_.rows;
   if (can_fuse_qkv) {
-    (void)nexa::cuda::int8_rowwise_qkv_matvec_f32_device_scale_into(
+    (void)cubulate::cuda::int8_rowwise_qkv_matvec_f32_device_scale_into(
         *q_state_->weight_values, *q_state_->row_scales, q_.rows, *k_state_->weight_values,
         *k_state_->row_scales, *v_state_->weight_values, *v_state_->row_scales, k_.rows, q_.cols,
         *input_quant_buffer_, *input_quant_scale_buffer_, q_projection_output, *k_output_buffer_,
         *v_output_buffer_);
   } else {
-    (void)nexa::cuda::int8_rowwise_matvec_f32_device_scale_into(
+    (void)cubulate::cuda::int8_rowwise_matvec_f32_device_scale_into(
         *q_state_->weight_values, *q_state_->row_scales, q_.rows, q_.cols, *input_quant_buffer_,
         *input_quant_scale_buffer_, q_projection_output,
         checked_to_size(q_.rows, "CUDA INT8 attention Q rows"));
@@ -649,17 +649,17 @@ void CudaInt8AttentionQkvExecutor::run_quantized_input_device_scale_fast() {
 
   if (!can_fuse_qkv) {
     if (k_.rows == v_.rows && k_.cols == v_.cols) {
-      (void)nexa::cuda::int8_rowwise_dual_matvec_f32_device_scale_into(
+      (void)cubulate::cuda::int8_rowwise_dual_matvec_f32_device_scale_into(
           *k_state_->weight_values, *k_state_->row_scales, *v_state_->weight_values,
           *v_state_->row_scales, k_.rows, k_.cols, *input_quant_buffer_, *input_quant_scale_buffer_,
           *k_output_buffer_, *v_output_buffer_,
           checked_to_size(k_.rows, "CUDA INT8 attention K rows"));
     } else {
-      (void)nexa::cuda::int8_rowwise_matvec_f32_device_scale_into(
+      (void)cubulate::cuda::int8_rowwise_matvec_f32_device_scale_into(
           *k_state_->weight_values, *k_state_->row_scales, k_.rows, k_.cols, *input_quant_buffer_,
           *input_quant_scale_buffer_, *k_output_buffer_,
           checked_to_size(k_.rows, "CUDA INT8 attention K rows"));
-      (void)nexa::cuda::int8_rowwise_matvec_f32_device_scale_into(
+      (void)cubulate::cuda::int8_rowwise_matvec_f32_device_scale_into(
           *v_state_->weight_values, *v_state_->row_scales, v_.rows, v_.cols, *input_quant_buffer_,
           *input_quant_scale_buffer_, *v_output_buffer_,
           checked_to_size(v_.rows, "CUDA INT8 attention V rows"));
@@ -668,32 +668,32 @@ void CudaInt8AttentionQkvExecutor::run_quantized_input_device_scale_fast() {
 }
 
 CudaInt8AttentionQkvExecutionResult CudaInt8AttentionQkvExecutor::run(
-    const nexa::cuda::DeviceBuffer& input) {
+    const cubulate::cuda::DeviceBuffer& input) {
   validate_f32_vector_buffer(input, options_.device_index, hidden_size_,
                              "CUDA INT8 attention input");
 
-  const auto use_device_scales = !nexa::cuda::kernel_timing_enabled();
+  const auto use_device_scales = !cubulate::cuda::kernel_timing_enabled();
   auto result = make_execution_result();
   result.input_quant = use_device_scales
-                           ? nexa::cuda::quantize_f32_to_int8_symmetric_device_scale_into(
+                           ? cubulate::cuda::quantize_f32_to_int8_symmetric_device_scale_into(
                                  input, *input_quant_buffer_, *input_quant_partials_buffer_,
                                  *input_quant_scale_buffer_, hidden_size_)
-                           : nexa::cuda::quantize_f32_to_int8_symmetric_device_into(
+                           : cubulate::cuda::quantize_f32_to_int8_symmetric_device_into(
                                  input, *input_quant_buffer_, hidden_size_);
   return run_quantized_input(std::move(result), use_device_scales);
 }
 
 CudaInt8AttentionQkvExecutionResult CudaInt8AttentionQkvExecutor::run_fused_rmsnorm_quantized(
-    const nexa::cuda::DeviceBuffer& input, const nexa::cuda::DeviceBuffer& norm_weight,
+    const cubulate::cuda::DeviceBuffer& input, const cubulate::cuda::DeviceBuffer& norm_weight,
     float epsilon) {
-  if (nexa::cuda::kernel_timing_enabled()) {
+  if (cubulate::cuda::kernel_timing_enabled()) {
     throw std::runtime_error(
         "CUDA fused RMSNorm INT8 attention input requires kernel timing to be disabled");
   }
   validate_f32_vector_buffer(input, options_.device_index, hidden_size_,
                              "CUDA INT8 attention input");
 
-  const auto fused = nexa::cuda::rms_norm_f32_quantize_int8_symmetric_device_scale_into(
+  const auto fused = cubulate::cuda::rms_norm_f32_quantize_int8_symmetric_device_scale_into(
       input, norm_weight, *input_quant_buffer_, *input_quant_scale_buffer_, hidden_size_, epsilon);
   auto result = make_execution_result();
   result.input_rmsnorm_int8_fused = true;
@@ -710,21 +710,21 @@ CudaInt8AttentionQkvExecutionResult CudaInt8AttentionQkvExecutor::run_fused_rmsn
 }
 
 void CudaInt8AttentionQkvExecutor::run_fused_rmsnorm_quantized_fast(
-    const nexa::cuda::DeviceBuffer& input, const nexa::cuda::DeviceBuffer& norm_weight,
+    const cubulate::cuda::DeviceBuffer& input, const cubulate::cuda::DeviceBuffer& norm_weight,
     float epsilon) {
-  if (nexa::cuda::kernel_timing_enabled()) {
+  if (cubulate::cuda::kernel_timing_enabled()) {
     throw std::runtime_error(
         "CUDA fused RMSNorm INT8 attention fast input requires kernel timing to be disabled");
   }
   validate_f32_vector_buffer(input, options_.device_index, hidden_size_,
                              "CUDA INT8 attention input");
-  (void)nexa::cuda::rms_norm_f32_quantize_int8_symmetric_device_scale_into(
+  (void)cubulate::cuda::rms_norm_f32_quantize_int8_symmetric_device_scale_into(
       input, norm_weight, *input_quant_buffer_, *input_quant_scale_buffer_, hidden_size_, epsilon);
   run_quantized_input_device_scale_fast();
 }
 
 CudaInt8AttentionQkvExecutionResult compute_cuda_int8_attention_qkv(
-    const CudaInt8AttentionQkvOptions& options, const nexa::cuda::DeviceBuffer& input) {
+    const CudaInt8AttentionQkvOptions& options, const cubulate::cuda::DeviceBuffer& input) {
   CudaInt8AttentionQkvExecutor executor(options);
   return executor.run(input);
 }
@@ -732,7 +732,7 @@ CudaInt8AttentionQkvExecutionResult compute_cuda_int8_attention_qkv(
 CudaInt8AttentionOutputExecutor::CudaInt8AttentionOutputExecutor(
     const CudaInt8AttentionOutputOptions& options)
     : options_(normalized_options(options)) {
-  nexa::gguf::Reader reader;
+  cubulate::gguf::Reader reader;
   const auto info = reader.read(options_.model_path);
 
   CudaInt8RowwiseWeightLoadOptions output_options;
@@ -774,15 +774,15 @@ void CudaInt8AttentionOutputExecutor::initialize_from_weight(
   execution_format_ = output_state_->execution_format;
   output_ = make_tensor_state(*output_state_);
 
-  input_quant_buffer_ = std::make_unique<nexa::cuda::DeviceBuffer>(
+  input_quant_buffer_ = std::make_unique<cubulate::cuda::DeviceBuffer>(
       checked_to_size(attention_q_size_, "CUDA INT8 attention output input quant bytes"),
       options_.device_index);
-  input_quant_partials_buffer_ = std::make_unique<nexa::cuda::DeviceBuffer>(
-      nexa::cuda::symmetric_int8_quantize_partial_count(attention_q_size_) * sizeof(float),
+  input_quant_partials_buffer_ = std::make_unique<cubulate::cuda::DeviceBuffer>(
+      cubulate::cuda::symmetric_int8_quantize_partial_count(attention_q_size_) * sizeof(float),
       options_.device_index);
-  input_quant_scale_buffer_ = std::make_unique<nexa::cuda::DeviceBuffer>(
+  input_quant_scale_buffer_ = std::make_unique<cubulate::cuda::DeviceBuffer>(
       sizeof(float) + sizeof(std::int32_t), options_.device_index);
-  output_buffer_ = std::make_unique<nexa::cuda::DeviceBuffer>(
+  output_buffer_ = std::make_unique<cubulate::cuda::DeviceBuffer>(
       bytes_for_f32_count(hidden_size_, "CUDA INT8 attention output projection bytes"),
       options_.device_index);
 }
@@ -825,11 +825,11 @@ CudaInt8AttentionOutputExecutor::output_weight_state() const {
   return *output_state_;
 }
 
-const nexa::cuda::DeviceBuffer& CudaInt8AttentionOutputExecutor::input_quant_buffer() const {
+const cubulate::cuda::DeviceBuffer& CudaInt8AttentionOutputExecutor::input_quant_buffer() const {
   return require_buffer(input_quant_buffer_, "CUDA INT8 attention output input quant");
 }
 
-const nexa::cuda::DeviceBuffer& CudaInt8AttentionOutputExecutor::output_buffer() const {
+const cubulate::cuda::DeviceBuffer& CudaInt8AttentionOutputExecutor::output_buffer() const {
   return require_buffer(output_buffer_, "CUDA INT8 attention output buffer");
 }
 
@@ -853,11 +853,11 @@ CudaInt8AttentionOutputExecutionResult CudaInt8AttentionOutputExecutor::run_quan
     CudaInt8AttentionOutputExecutionResult result, bool use_device_scales) {
   result.output_projection =
       use_device_scales
-          ? nexa::cuda::int8_rowwise_matvec_f32_device_scale_into(
+          ? cubulate::cuda::int8_rowwise_matvec_f32_device_scale_into(
                 *output_state_->weight_values, *output_state_->row_scales, output_.rows,
                 output_.cols, *input_quant_buffer_, *input_quant_scale_buffer_, *output_buffer_,
                 checked_to_size(output_.rows, "CUDA INT8 attention output rows"))
-          : nexa::cuda::int8_rowwise_matvec_f32_device_into(
+          : cubulate::cuda::int8_rowwise_matvec_f32_device_into(
                 *output_state_->weight_values, *output_state_->row_scales, output_.rows,
                 output_.cols, *input_quant_buffer_, result.input_quant.scale, *output_buffer_,
                 checked_to_size(output_.rows, "CUDA INT8 attention output rows"));
@@ -869,32 +869,32 @@ CudaInt8AttentionOutputExecutionResult CudaInt8AttentionOutputExecutor::run_quan
 }
 
 void CudaInt8AttentionOutputExecutor::run_quantized_input_device_scale_fast() {
-  (void)nexa::cuda::int8_rowwise_matvec_f32_device_scale_into(
+  (void)cubulate::cuda::int8_rowwise_matvec_f32_device_scale_into(
       *output_state_->weight_values, *output_state_->row_scales, output_.rows, output_.cols,
       *input_quant_buffer_, *input_quant_scale_buffer_, *output_buffer_,
       checked_to_size(output_.rows, "CUDA INT8 attention output rows"));
 }
 
 CudaInt8AttentionOutputExecutionResult CudaInt8AttentionOutputExecutor::run(
-    const nexa::cuda::DeviceBuffer& input) {
+    const cubulate::cuda::DeviceBuffer& input) {
   validate_f32_vector_buffer(input, options_.device_index, attention_q_size_,
                              "CUDA INT8 attention output input");
 
-  const auto use_device_scales = !nexa::cuda::kernel_timing_enabled();
+  const auto use_device_scales = !cubulate::cuda::kernel_timing_enabled();
   auto result = make_execution_result();
   result.input_quant = use_device_scales
-                           ? nexa::cuda::quantize_f32_to_int8_symmetric_device_scale_into(
+                           ? cubulate::cuda::quantize_f32_to_int8_symmetric_device_scale_into(
                                  input, *input_quant_buffer_, *input_quant_partials_buffer_,
                                  *input_quant_scale_buffer_, attention_q_size_)
-                           : nexa::cuda::quantize_f32_to_int8_symmetric_device_into(
+                           : cubulate::cuda::quantize_f32_to_int8_symmetric_device_into(
                                  input, *input_quant_buffer_, attention_q_size_);
   return run_quantized_input(std::move(result), use_device_scales);
 }
 
 CudaInt8AttentionOutputExecutionResult CudaInt8AttentionOutputExecutor::run_fused_rmsnorm_quantized(
-    const nexa::cuda::DeviceBuffer& input, const nexa::cuda::DeviceBuffer& norm_weight,
+    const cubulate::cuda::DeviceBuffer& input, const cubulate::cuda::DeviceBuffer& norm_weight,
     float epsilon) {
-  if (nexa::cuda::kernel_timing_enabled()) {
+  if (cubulate::cuda::kernel_timing_enabled()) {
     throw std::runtime_error(
         "CUDA fused RMSNorm INT8 attention output requires kernel timing to be disabled");
   }
@@ -903,7 +903,7 @@ CudaInt8AttentionOutputExecutionResult CudaInt8AttentionOutputExecutor::run_fuse
   validate_f32_vector_buffer(norm_weight, options_.device_index, attention_q_size_,
                              "CUDA INT8 attention output norm weight");
 
-  const auto fused = nexa::cuda::rms_norm_f32_quantize_int8_symmetric_device_scale_into(
+  const auto fused = cubulate::cuda::rms_norm_f32_quantize_int8_symmetric_device_scale_into(
       input, norm_weight, *input_quant_buffer_, *input_quant_scale_buffer_, attention_q_size_,
       epsilon);
   auto result = make_execution_result();
@@ -920,23 +920,23 @@ CudaInt8AttentionOutputExecutionResult CudaInt8AttentionOutputExecutor::run_fuse
   return run_quantized_input(std::move(result), true);
 }
 
-void CudaInt8AttentionOutputExecutor::run_fast(const nexa::cuda::DeviceBuffer& input) {
-  if (nexa::cuda::kernel_timing_enabled()) {
+void CudaInt8AttentionOutputExecutor::run_fast(const cubulate::cuda::DeviceBuffer& input) {
+  if (cubulate::cuda::kernel_timing_enabled()) {
     throw std::runtime_error(
         "CUDA INT8 attention output fast run requires kernel timing to be disabled");
   }
   validate_f32_vector_buffer(input, options_.device_index, attention_q_size_,
                              "CUDA INT8 attention output input");
-  (void)nexa::cuda::quantize_f32_to_int8_symmetric_device_scale_into(
+  (void)cubulate::cuda::quantize_f32_to_int8_symmetric_device_scale_into(
       input, *input_quant_buffer_, *input_quant_partials_buffer_, *input_quant_scale_buffer_,
       attention_q_size_);
   run_quantized_input_device_scale_fast();
 }
 
 void CudaInt8AttentionOutputExecutor::run_fused_rmsnorm_quantized_fast(
-    const nexa::cuda::DeviceBuffer& input, const nexa::cuda::DeviceBuffer& norm_weight,
+    const cubulate::cuda::DeviceBuffer& input, const cubulate::cuda::DeviceBuffer& norm_weight,
     float epsilon) {
-  if (nexa::cuda::kernel_timing_enabled()) {
+  if (cubulate::cuda::kernel_timing_enabled()) {
     throw std::runtime_error(
         "CUDA fused RMSNorm INT8 attention output fast run requires kernel timing to be disabled");
   }
@@ -944,16 +944,16 @@ void CudaInt8AttentionOutputExecutor::run_fused_rmsnorm_quantized_fast(
                              "CUDA INT8 attention output input");
   validate_f32_vector_buffer(norm_weight, options_.device_index, attention_q_size_,
                              "CUDA INT8 attention output norm weight");
-  (void)nexa::cuda::rms_norm_f32_quantize_int8_symmetric_device_scale_into(
+  (void)cubulate::cuda::rms_norm_f32_quantize_int8_symmetric_device_scale_into(
       input, norm_weight, *input_quant_buffer_, *input_quant_scale_buffer_, attention_q_size_,
       epsilon);
   run_quantized_input_device_scale_fast();
 }
 
 CudaInt8AttentionOutputExecutionResult compute_cuda_int8_attention_output_projection(
-    const CudaInt8AttentionOutputOptions& options, const nexa::cuda::DeviceBuffer& input) {
+    const CudaInt8AttentionOutputOptions& options, const cubulate::cuda::DeviceBuffer& input) {
   CudaInt8AttentionOutputExecutor executor(options);
   return executor.run(input);
 }
 
-}  // namespace nexa::runtime
+}  // namespace cubulate::runtime

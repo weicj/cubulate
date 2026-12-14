@@ -1,4 +1,4 @@
-#include "nexa/compute/kernel_registry.hpp"
+#include "cubulate/compute/kernel_registry.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -8,7 +8,7 @@
 #include <stdexcept>
 #include <tuple>
 
-namespace nexa::compute {
+namespace cubulate::compute {
 namespace {
 
 constexpr std::uint64_t kFnvOffset = 14695981039346656037ULL;
@@ -449,4 +449,4 @@ std::string KernelRegistry::debug_dump() const {
   return output.str();
 }
 
-}  // namespace nexa::compute
+}  // namespace cubulate::compute

@@ -1,11 +1,11 @@
-#include "nexa/runtime/cuda_layer_shortconv.hpp"
+#include "cubulate/runtime/cuda_layer_shortconv.hpp"
 
 #include <limits>
 #include <stdexcept>
 #include <string>
 #include <utility>
 
-namespace nexa::runtime {
+namespace cubulate::runtime {
 namespace {
 
 const LayerRoleExecutionBinding* find_layer_role_or_throw(const LayerExecutionPlan& plan,
@@ -144,7 +144,7 @@ void validate_workspace_buffer(const LayerWorkspaceBuffer& buffer, const std::st
 
 CudaLayerShortconvTensorState kquant_tensor_state(const LayerRoleExecutionBinding& role,
                                                   std::uint32_t ggml_type,
-                                                  const nexa::cuda::DeviceBuffer& buffer,
+                                                  const cubulate::cuda::DeviceBuffer& buffer,
                                                   std::size_t required_encoded_bytes) {
   CudaLayerShortconvTensorState state;
   state.tensor_name = role.name;
@@ -159,7 +159,7 @@ CudaLayerShortconvTensorState kquant_tensor_state(const LayerRoleExecutionBindin
 }
 
 CudaLayerShortconvF32TensorState f32_tensor_state(const LayerRoleExecutionBinding& role,
-                                                  const nexa::cuda::DeviceBuffer& buffer,
+                                                  const cubulate::cuda::DeviceBuffer& buffer,
                                                   std::size_t required_bytes) {
   CudaLayerShortconvF32TensorState state;
   state.tensor_name = role.name;
@@ -280,7 +280,7 @@ void CudaLayerShortconvExecutor::reset_state() {
 }
 
 CudaLayerShortconvExecutionResult CudaLayerShortconvExecutor::run(
-    const nexa::cuda::DeviceBuffer& hidden) {
+    const cubulate::cuda::DeviceBuffer& hidden) {
   constexpr const char* kContext = "CUDA layer shortconv";
   if (model_ == nullptr) {
     throw std::runtime_error("CUDA layer shortconv executor has no model");
@@ -347,13 +347,13 @@ CudaLayerShortconvExecutionResult CudaLayerShortconvExecutor::run(
   result.state_reset_count = state_reset_count_;
   result.plan = plan_;
   result.contract = contract_;
-  result.in_projection = nexa::cuda::kquant_matvec_f32_device_into(
+  result.in_projection = cubulate::cuda::kquant_matvec_f32_device_into(
       *in_proj_resident.buffer, in_proj_ggml_type, in_proj_role.dimensions, hidden,
       *projection_workspace.buffer, projection_count);
-  result.conv_step = nexa::cuda::lfm2_shortconv_step_f32_device_into(
+  result.conv_step = cubulate::cuda::lfm2_shortconv_step_f32_device_into(
       *projection_workspace.buffer, *conv_resident.buffer, *state_workspace.buffer,
       *conv_output_workspace.buffer, contract_.hidden_size, contract_.shortconv_kernel_size);
-  result.out_projection = nexa::cuda::kquant_matvec_f32_device_into(
+  result.out_projection = cubulate::cuda::kquant_matvec_f32_device_into(
       *out_proj_resident.buffer, out_proj_ggml_type, out_proj_role.dimensions,
       *conv_output_workspace.buffer, *output_workspace.buffer, hidden_size);
   result.in_proj = kquant_tensor_state(in_proj_role, in_proj_ggml_type, *in_proj_resident.buffer,
@@ -372,7 +372,7 @@ CudaLayerShortconvExecutionResult CudaLayerShortconvExecutor::run(
 
 CudaLayerShortconvResult compute_cuda_layer_shortconv(const LoadedCudaModel& model,
                                                       const CudaLayerShortconvOptions& options,
-                                                      const nexa::cuda::DeviceBuffer& hidden) {
+                                                      const cubulate::cuda::DeviceBuffer& hidden) {
   CudaLayerShortconvExecutor executor(model, options);
   auto execution = executor.run(hidden);
 
@@ -399,4 +399,4 @@ CudaLayerShortconvResult compute_cuda_layer_shortconv(const LoadedCudaModel& mod
   return result;
 }
 
-}  // namespace nexa::runtime
+}  // namespace cubulate::runtime

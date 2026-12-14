@@ -4,8 +4,8 @@
 #include <stdexcept>
 #include <vector>
 
-#include "nexa/cuda/dequant.hpp"
-#include "nexa/gguf/quantization.hpp"
+#include "cubulate/cuda/dequant.hpp"
+#include "cubulate/gguf/quantization.hpp"
 
 namespace {
 
@@ -64,18 +64,18 @@ std::vector<std::uint8_t> q5_k_sample_block() {
 void compare_cuda_dequant(std::uint32_t ggml_type,
                           const char* type_name,
                           const std::vector<std::uint8_t>& encoded) {
-  const auto cpu = nexa::gguf::dequantize_to_f32(ggml_type, encoded, 256, 256);
+  const auto cpu = cubulate::gguf::dequantize_to_f32(ggml_type, encoded, 256, 256);
   expect(cpu.ok, "CPU reference dequant failed");
   expect(cpu.values.size() == 256, "unexpected CPU output count");
 
   const auto cuda =
-      nexa::cuda::dequantize_to_f32(0, ggml_type, encoded.data(), encoded.size(), 256, 256);
+      cubulate::cuda::dequantize_to_f32(0, ggml_type, encoded.data(), encoded.size(), 256, 256);
   expect(cuda.values.size() == cpu.values.size(), "unexpected CUDA output count");
   expect(cuda.output_count == cpu.values.size(), "unexpected CUDA result metadata");
 
-  nexa::cuda::DeviceBuffer encoded_buffer(encoded.size(), 0);
+  cubulate::cuda::DeviceBuffer encoded_buffer(encoded.size(), 0);
   encoded_buffer.copy_from_host(encoded.data(), encoded.size());
-  const auto device_dequant = nexa::cuda::dequantize_to_f32_device(encoded_buffer, ggml_type, 256, 256);
+  const auto device_dequant = cubulate::cuda::dequantize_to_f32_device(encoded_buffer, ggml_type, 256, 256);
   expect(device_dequant.output_count == cpu.values.size(), "unexpected CUDA device output count");
   expect(device_dequant.output_bytes == cpu.values.size() * sizeof(float),
          "unexpected CUDA device output bytes");

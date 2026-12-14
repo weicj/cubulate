@@ -36,7 +36,7 @@ For CUDA builds, installation, and the local HTTP server, see the
 
 ## Repository layout
 
-- `include/nexa/` contains shared C++ interfaces.
+- `include/cubulate/` contains shared C++ interfaces.
 - `src/` contains GGUF loading, model planning, runtime, CPU and CUDA execution,
   and the HTTP server.
 - `tests/` contains C++ contract tests and Python smoke tests.

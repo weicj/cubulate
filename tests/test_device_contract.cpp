@@ -1,5 +1,5 @@
-#include "nexa/compute/backend.hpp"
-#include "nexa/compute/kernel_registry.hpp"
+#include "cubulate/compute/backend.hpp"
+#include "cubulate/compute/kernel_registry.hpp"
 
 #include <cstdint>
 #include <iostream>
@@ -8,16 +8,16 @@
 
 namespace {
 
-using nexa::compute::BackendKind;
-using nexa::compute::CapabilitySet;
-using nexa::compute::DeviceId;
-using nexa::compute::DeviceTopology;
-using nexa::compute::KernelCapabilityPredicate;
-using nexa::compute::KernelRegistry;
-using nexa::compute::OpContract;
-using nexa::compute::PhysicalDevice;
-using nexa::compute::TopologyLink;
-using nexa::compute::LinkKind;
+using cubulate::compute::BackendKind;
+using cubulate::compute::CapabilitySet;
+using cubulate::compute::DeviceId;
+using cubulate::compute::DeviceTopology;
+using cubulate::compute::KernelCapabilityPredicate;
+using cubulate::compute::KernelRegistry;
+using cubulate::compute::OpContract;
+using cubulate::compute::PhysicalDevice;
+using cubulate::compute::TopologyLink;
+using cubulate::compute::LinkKind;
 
 void expect(bool condition, const char* message) {
   if (!condition) {
@@ -43,8 +43,8 @@ PhysicalDevice make_cpu_device() {
 }
 
 void test_named_contracts_are_source_compatible() {
-  static_assert(std::is_same_v<CapabilitySet, nexa::compute::HardwareCapabilities>);
-  static_assert(std::is_same_v<DeviceTopology, nexa::compute::TopologyGraph>);
+  static_assert(std::is_same_v<CapabilitySet, cubulate::compute::HardwareCapabilities>);
+  static_assert(std::is_same_v<DeviceTopology, cubulate::compute::TopologyGraph>);
 
   CapabilitySet capabilities;
   capabilities.memory_alignment_bytes = 64;
@@ -92,7 +92,7 @@ void test_kernel_registry_dispatch_consumes_capability_set() {
   generic.operation = "activation.silu";
   generic.capability.backend = BackendKind::cpu;
   generic.capability.architecture = "x86_64";
-  generic.determinism = nexa::compute::KernelDeterminism::deterministic;
+  generic.determinism = cubulate::compute::KernelDeterminism::deterministic;
   generic.estimated_cost = 2.0;
   generic.abi = "compute-v1";
   registry.register_kernel(generic);
@@ -103,7 +103,7 @@ void test_kernel_registry_dispatch_consumes_capability_set() {
   fp16.capability.backend = BackendKind::cpu;
   fp16.capability.architecture = "x86_64";
   fp16.capability.require_fp16 = true;
-  fp16.determinism = nexa::compute::KernelDeterminism::deterministic;
+  fp16.determinism = cubulate::compute::KernelDeterminism::deterministic;
   fp16.estimated_cost = 1.0;
   fp16.priority = 5;
   fp16.abi = "compute-v1";

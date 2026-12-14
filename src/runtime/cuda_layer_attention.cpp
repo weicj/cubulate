@@ -1,4 +1,4 @@
-#include "nexa/runtime/cuda_layer_attention.hpp"
+#include "cubulate/runtime/cuda_layer_attention.hpp"
 
 #include <cuda_runtime.h>
 
@@ -8,12 +8,12 @@
 #include <stdexcept>
 #include <string>
 
-#include "nexa/cuda/activation.hpp"
-#include "nexa/cuda/timing.hpp"
-#include "nexa/runtime/cuda_int8_attention.hpp"
-#include "nexa/runtime/cuda_layer_block_runner.hpp"
+#include "cubulate/cuda/activation.hpp"
+#include "cubulate/cuda/timing.hpp"
+#include "cubulate/runtime/cuda_int8_attention.hpp"
+#include "cubulate/runtime/cuda_layer_block_runner.hpp"
 
-namespace nexa::runtime {
+namespace cubulate::runtime {
 namespace {
 
 constexpr const char* kContext = "CUDA layer attention QKV";
@@ -173,7 +173,7 @@ void validate_workspace_buffer(const LayerWorkspaceBuffer& buffer, const std::st
 
 CudaLayerAttentionTensorState tensor_state(const LayerRoleExecutionBinding& role,
                                            std::uint32_t ggml_type,
-                                           const nexa::cuda::DeviceBuffer& buffer,
+                                           const cubulate::cuda::DeviceBuffer& buffer,
                                            std::size_t required_encoded_bytes) {
   CudaLayerAttentionTensorState state;
   state.tensor_name = role.name;
@@ -221,10 +221,10 @@ CudaLayerAttentionTensorState tensor_state_from_int8_execution(
   return state;
 }
 
-nexa::cuda::CudaKQuantMatvecIntoResult projection_state_from_int8_execution(
+cubulate::cuda::CudaKQuantMatvecIntoResult projection_state_from_int8_execution(
     const CudaInt8AttentionTensorState& tensor,
-    const nexa::cuda::CudaInt8RowwiseMatvecIntoResult& projection, const std::string& context) {
-  nexa::cuda::CudaKQuantMatvecIntoResult result;
+    const cubulate::cuda::CudaInt8RowwiseMatvecIntoResult& projection, const std::string& context) {
+  cubulate::cuda::CudaKQuantMatvecIntoResult result;
   result.device_index = projection.device_index;
   result.ggml_type = tensor.ggml_type;
   result.cols = projection.cols;
@@ -239,9 +239,9 @@ nexa::cuda::CudaKQuantMatvecIntoResult projection_state_from_int8_execution(
   return result;
 }
 
-void copy_device_to_device_slice(const nexa::cuda::DeviceBuffer& source,
+void copy_device_to_device_slice(const cubulate::cuda::DeviceBuffer& source,
                                  std::size_t source_offset_bytes,
-                                 nexa::cuda::DeviceBuffer& destination,
+                                 cubulate::cuda::DeviceBuffer& destination,
                                  std::size_t destination_offset_bytes, std::size_t bytes,
                                  const std::string& context) {
   if (source.device_index() < 0 || destination.device_index() < 0) {
@@ -265,7 +265,7 @@ void copy_device_to_device_slice(const nexa::cuda::DeviceBuffer& source,
       static_cast<const unsigned char*>(source.data()) + source_offset_bytes);
 
   DeviceGuard guard(source.device_index());
-  if (nexa::cuda::kernel_timing_enabled()) {
+  if (cubulate::cuda::kernel_timing_enabled()) {
     check_cuda(cudaMemcpy(destination_ptr, source_ptr, bytes, cudaMemcpyDeviceToDevice),
                context.c_str());
   } else {
@@ -282,7 +282,7 @@ CudaLayerAttentionWorkspaceState workspace_state(const LayerWorkspaceBuffer& buf
   return state;
 }
 
-CudaLayerAttentionWorkspaceState scores_state(const nexa::cuda::DeviceBuffer& buffer,
+CudaLayerAttentionWorkspaceState scores_state(const cubulate::cuda::DeviceBuffer& buffer,
                                               std::uint64_t score_count,
                                               const std::string& name = "attention_scores") {
   CudaLayerAttentionWorkspaceState state;
@@ -296,7 +296,7 @@ CudaLayerAttentionWorkspaceState scores_state(const nexa::cuda::DeviceBuffer& bu
   return state;
 }
 
-CudaLayerAttentionWorkspaceState f32_buffer_state(const nexa::cuda::DeviceBuffer& buffer,
+CudaLayerAttentionWorkspaceState f32_buffer_state(const cubulate::cuda::DeviceBuffer& buffer,
                                                   std::uint64_t element_count,
                                                   const std::string& name) {
   CudaLayerAttentionWorkspaceState state;
@@ -314,7 +314,7 @@ CudaLayerAttentionWorkspaceState f32_buffer_state(const nexa::cuda::DeviceBuffer
 
 CudaLayerAttentionQkResult compute_cuda_layer_attention_qk(const LoadedCudaModel& model,
                                                            const CudaLayerAttentionOptions& options,
-                                                           const nexa::cuda::DeviceBuffer& hidden) {
+                                                           const cubulate::cuda::DeviceBuffer& hidden) {
   const auto plan = build_layer_execution_plan(model.weight_bindings, options.layer_index);
   const auto contract = build_layer_shape_contract(plan);
   if (!plan.ready || !contract.layer_shape_contract_ready) {
@@ -396,9 +396,9 @@ CudaLayerAttentionQkResult compute_cuda_layer_attention_qk(const LoadedCudaModel
   result.plan = plan;
   result.contract = contract;
   result.q_projection =
-      nexa::cuda::kquant_matvec_f32_device_into(*q_resident.buffer, q_ggml_type, q_role->dimensions,
+      cubulate::cuda::kquant_matvec_f32_device_into(*q_resident.buffer, q_ggml_type, q_role->dimensions,
                                                 hidden, *q_projection_buffer, q_projection_size);
-  result.k_projection = nexa::cuda::kquant_matvec_f32_device_into(
+  result.k_projection = cubulate::cuda::kquant_matvec_f32_device_into(
       *k_resident.buffer, k_ggml_type, k_role->dimensions, hidden, *k_workspace.buffer, kv_size);
   if (contract.attention_q_packed_gate) {
     copy_device_to_device_slice(*q_projection_buffer, 0, *q_workspace.buffer, 0, q_bytes,
@@ -426,7 +426,7 @@ CudaLayerAttentionQkResult compute_cuda_layer_attention_qk(const LoadedCudaModel
 
 CudaLayerAttentionQkvResult compute_cuda_layer_attention_qkv(
     const LoadedCudaModel& model, const CudaLayerAttentionOptions& options,
-    const nexa::cuda::DeviceBuffer& hidden) {
+    const cubulate::cuda::DeviceBuffer& hidden) {
   auto qk = compute_cuda_layer_attention_qk(model, options, hidden);
   const auto* v_role = find_layer_role_or_throw(qk.plan, "attn_v.weight");
   validate_attention_projection_role(*v_role, "attn_v.weight", qk.contract.hidden_size,
@@ -448,7 +448,7 @@ CudaLayerAttentionQkvResult compute_cuda_layer_attention_qkv(
   result.attention_q_size = qk.attention_q_size;
   result.attention_q_packed_gate = qk.attention_q_packed_gate;
   result.attention_kv_size = qk.attention_kv_size;
-  result.v_projection = nexa::cuda::kquant_matvec_f32_device_into(
+  result.v_projection = cubulate::cuda::kquant_matvec_f32_device_into(
       *v_resident.buffer, v_ggml_type, v_role->dimensions, hidden, *v_workspace.buffer, kv_size);
   result.v =
       tensor_state(*v_role, v_ggml_type, *v_resident.buffer, result.v_projection.encoded_bytes);
@@ -469,7 +469,7 @@ CudaLayerAttentionQkvResult compute_cuda_layer_attention_qkv(
 
 CudaLayerAttentionScoresResult compute_cuda_layer_attention_scores(
     const LoadedCudaModel& model, const CudaLayerAttentionScoresOptions& options,
-    const nexa::cuda::DeviceBuffer& hidden) {
+    const cubulate::cuda::DeviceBuffer& hidden) {
   if (options.head_size == 0 || options.q_head_count == 0 || options.kv_head_count == 0) {
     throw std::runtime_error("CUDA layer attention scores requires non-zero head geometry");
   }
@@ -499,12 +499,12 @@ CudaLayerAttentionScoresResult compute_cuda_layer_attention_scores(
     throw std::runtime_error("CUDA layer attention scores requires Q/K workspace buffers");
   }
 
-  auto scores = std::make_unique<nexa::cuda::DeviceBuffer>(
+  auto scores = std::make_unique<cubulate::cuda::DeviceBuffer>(
       to_size(checked_multiply_u64(options.q_head_count, sizeof(float),
                                    "CUDA layer attention scores bytes"),
               "CUDA layer attention scores bytes"),
       model.options.device_index);
-  auto scores_step = nexa::cuda::attention_scores_f32_device_into(
+  auto scores_step = cubulate::cuda::attention_scores_f32_device_into(
       *q_workspace.buffer, *k_workspace.buffer, *scores, options.head_size, options.q_head_count,
       options.kv_head_count, options.scale);
 
@@ -522,8 +522,8 @@ CudaLayerAttentionScoresResult compute_cuda_layer_attention_scores(
 
 CudaLayerAttentionKCacheScoresResult compute_cuda_layer_attention_kcache_scores(
     const LoadedCudaModel& model, const CudaLayerAttentionKCacheScoresOptions& options,
-    const nexa::cuda::DeviceBuffer& hidden, const nexa::cuda::DeviceBuffer& key_cache,
-    const nexa::cuda::DeviceBuffer* key_scale_cache) {
+    const cubulate::cuda::DeviceBuffer& hidden, const cubulate::cuda::DeviceBuffer& key_cache,
+    const cubulate::cuda::DeviceBuffer* key_scale_cache) {
   CudaLayerAttentionOptions qk_options;
   qk_options.layer_index = options.layer_index;
   return compute_cuda_layer_attention_kcache_scores_from_qk(
@@ -533,8 +533,8 @@ CudaLayerAttentionKCacheScoresResult compute_cuda_layer_attention_kcache_scores(
 
 CudaLayerAttentionKCacheScoresResult compute_cuda_layer_attention_kcache_scores_from_qk(
     const LoadedCudaModel& model, const CudaLayerAttentionKCacheScoresOptions& options,
-    CudaLayerAttentionQkResult qk, const nexa::cuda::DeviceBuffer& key_cache,
-    const nexa::cuda::DeviceBuffer* key_scale_cache) {
+    CudaLayerAttentionQkResult qk, const cubulate::cuda::DeviceBuffer& key_cache,
+    const cubulate::cuda::DeviceBuffer* key_scale_cache) {
   if (options.head_size == 0 || options.q_head_count == 0 || options.kv_head_count == 0 ||
       options.context_length == 0) {
     throw std::runtime_error("CUDA layer attention K-cache scores requires non-zero geometry");
@@ -581,12 +581,12 @@ CudaLayerAttentionKCacheScoresResult compute_cuda_layer_attention_kcache_scores_
 
   const auto score_count = checked_multiply_u64(options.q_head_count, options.context_length,
                                                 "CUDA layer attention K-cache score count");
-  auto scores = std::make_unique<nexa::cuda::DeviceBuffer>(
+  auto scores = std::make_unique<cubulate::cuda::DeviceBuffer>(
       to_size(checked_multiply_u64(score_count, sizeof(float),
                                    "CUDA layer attention K-cache scores bytes"),
               "CUDA layer attention K-cache scores bytes"),
       model.options.device_index);
-  nexa::cuda::CudaAttentionKCacheScoresF32IntoResult scores_step;
+  cubulate::cuda::CudaAttentionKCacheScoresF32IntoResult scores_step;
   if (options.bytes_per_element == sizeof(std::int8_t)) {
     if (key_scale_cache == nullptr) {
       throw std::runtime_error("CUDA layer attention INT8 K-cache scores requires key scales");
@@ -596,12 +596,12 @@ CudaLayerAttentionKCacheScoresResult compute_cuda_layer_attention_kcache_scores_
       throw std::runtime_error(
           "CUDA layer attention INT8 K-cache scores requires query quantization workspaces");
     }
-    scores_step = nexa::cuda::attention_kcache_scores_int8_device_into(
+    scores_step = cubulate::cuda::attention_kcache_scores_int8_device_into(
         *q_workspace.buffer, key_cache, *key_scale_cache, *options.int8_query_quant_workspace,
         *options.int8_query_scale_workspace, *scores, options.head_size, options.q_head_count,
         options.kv_head_count, options.context_length, options.scale);
   } else {
-    scores_step = nexa::cuda::attention_kcache_scores_f32_device_into(
+    scores_step = cubulate::cuda::attention_kcache_scores_f32_device_into(
         *q_workspace.buffer, key_cache, *scores, options.head_size, options.q_head_count,
         options.kv_head_count, options.context_length, options.scale, options.bytes_per_element);
   }
@@ -621,9 +621,9 @@ CudaLayerAttentionKCacheScoresResult compute_cuda_layer_attention_kcache_scores_
 
 CudaLayerAttentionContextResult compute_cuda_layer_attention_context(
     const LoadedCudaModel& model, const CudaLayerAttentionKCacheScoresOptions& options,
-    const nexa::cuda::DeviceBuffer& hidden, const nexa::cuda::DeviceBuffer& key_cache,
-    const nexa::cuda::DeviceBuffer& value_cache, const nexa::cuda::DeviceBuffer* key_scale_cache,
-    const nexa::cuda::DeviceBuffer* value_scale_cache) {
+    const cubulate::cuda::DeviceBuffer& hidden, const cubulate::cuda::DeviceBuffer& key_cache,
+    const cubulate::cuda::DeviceBuffer& value_cache, const cubulate::cuda::DeviceBuffer* key_scale_cache,
+    const cubulate::cuda::DeviceBuffer* value_scale_cache) {
   CudaLayerAttentionOptions qk_options;
   qk_options.layer_index = options.layer_index;
   return compute_cuda_layer_attention_context_from_qk(
@@ -633,9 +633,9 @@ CudaLayerAttentionContextResult compute_cuda_layer_attention_context(
 
 CudaLayerAttentionContextResult compute_cuda_layer_attention_context_from_qk(
     const LoadedCudaModel& model, const CudaLayerAttentionKCacheScoresOptions& options,
-    CudaLayerAttentionQkResult qk, const nexa::cuda::DeviceBuffer& key_cache,
-    const nexa::cuda::DeviceBuffer& value_cache, const nexa::cuda::DeviceBuffer* key_scale_cache,
-    const nexa::cuda::DeviceBuffer* value_scale_cache) {
+    CudaLayerAttentionQkResult qk, const cubulate::cuda::DeviceBuffer& key_cache,
+    const cubulate::cuda::DeviceBuffer& value_cache, const cubulate::cuda::DeviceBuffer* key_scale_cache,
+    const cubulate::cuda::DeviceBuffer* value_scale_cache) {
   if (value_cache.device_index() != model.options.device_index) {
     throw std::runtime_error("CUDA layer attention context value cache is on the wrong device");
   }
@@ -648,31 +648,31 @@ CudaLayerAttentionContextResult compute_cuda_layer_attention_context_from_qk(
 
   const auto score_count = checked_multiply_u64(options.q_head_count, options.context_length,
                                                 "CUDA layer attention context score count");
-  auto weights = std::make_unique<nexa::cuda::DeviceBuffer>(
+  auto weights = std::make_unique<cubulate::cuda::DeviceBuffer>(
       to_size(checked_multiply_u64(score_count, sizeof(float),
                                    "CUDA layer attention context weight bytes"),
               "CUDA layer attention context weight bytes"),
       model.options.device_index);
-  auto softmax_step = nexa::cuda::softmax_rows_f32_device_into(
+  auto softmax_step = cubulate::cuda::softmax_rows_f32_device_into(
       *scores.scores, *weights, options.q_head_count, options.context_length);
 
   const auto context_count = checked_multiply_u64(options.q_head_count, options.head_size,
                                                   "CUDA layer attention context output count");
-  auto context = std::make_unique<nexa::cuda::DeviceBuffer>(
+  auto context = std::make_unique<cubulate::cuda::DeviceBuffer>(
       to_size(checked_multiply_u64(context_count, sizeof(float),
                                    "CUDA layer attention context output bytes"),
               "CUDA layer attention context output bytes"),
       model.options.device_index);
-  nexa::cuda::CudaAttentionValuesF32IntoResult values_step;
+  cubulate::cuda::CudaAttentionValuesF32IntoResult values_step;
   if (options.bytes_per_element == sizeof(std::int8_t)) {
     if (value_scale_cache == nullptr) {
       throw std::runtime_error("CUDA layer attention INT8 context requires value scales");
     }
-    values_step = nexa::cuda::attention_values_int8_device_into(
+    values_step = cubulate::cuda::attention_values_int8_device_into(
         *weights, value_cache, *value_scale_cache, *context, options.head_size,
         options.q_head_count, options.kv_head_count, options.context_length);
   } else {
-    values_step = nexa::cuda::attention_values_f32_device_into(
+    values_step = cubulate::cuda::attention_values_f32_device_into(
         *weights, value_cache, *context, options.head_size, options.q_head_count,
         options.kv_head_count, options.context_length, options.bytes_per_element);
   }
@@ -690,7 +690,7 @@ CudaLayerAttentionContextResult compute_cuda_layer_attention_context_from_qk(
   if (scores.qk.attention_q_packed_gate) {
     auto& q_gate_workspace =
         find_layer_workspace_buffer_or_throw(scores.qk.workspace, "attention_q_gate");
-    (void)nexa::cuda::sigmoid_multiply_f32_device_into(*q_gate_workspace.buffer, *context, *context,
+    (void)cubulate::cuda::sigmoid_multiply_f32_device_into(*q_gate_workspace.buffer, *context, *context,
                                                        context_count);
   }
   result.context = std::move(context);
@@ -701,9 +701,9 @@ CudaLayerAttentionContextResult compute_cuda_layer_attention_context_from_qk(
 
 CudaLayerAttentionOutputProjectionResult compute_cuda_layer_attention_output_projection(
     const LoadedCudaModel& model, const CudaLayerAttentionKCacheScoresOptions& options,
-    const nexa::cuda::DeviceBuffer& hidden, const nexa::cuda::DeviceBuffer& key_cache,
-    const nexa::cuda::DeviceBuffer& value_cache, const nexa::cuda::DeviceBuffer* key_scale_cache,
-    const nexa::cuda::DeviceBuffer* value_scale_cache) {
+    const cubulate::cuda::DeviceBuffer& hidden, const cubulate::cuda::DeviceBuffer& key_cache,
+    const cubulate::cuda::DeviceBuffer& value_cache, const cubulate::cuda::DeviceBuffer* key_scale_cache,
+    const cubulate::cuda::DeviceBuffer* value_scale_cache) {
   CudaLayerAttentionOptions qk_options;
   qk_options.layer_index = options.layer_index;
   return compute_cuda_layer_attention_output_projection_from_qk(
@@ -713,9 +713,9 @@ CudaLayerAttentionOutputProjectionResult compute_cuda_layer_attention_output_pro
 
 CudaLayerAttentionOutputProjectionResult compute_cuda_layer_attention_output_projection_from_qk(
     const LoadedCudaModel& model, const CudaLayerAttentionKCacheScoresOptions& options,
-    CudaLayerAttentionQkResult qk, const nexa::cuda::DeviceBuffer& key_cache,
-    const nexa::cuda::DeviceBuffer& value_cache, const nexa::cuda::DeviceBuffer* key_scale_cache,
-    const nexa::cuda::DeviceBuffer* value_scale_cache) {
+    CudaLayerAttentionQkResult qk, const cubulate::cuda::DeviceBuffer& key_cache,
+    const cubulate::cuda::DeviceBuffer& value_cache, const cubulate::cuda::DeviceBuffer* key_scale_cache,
+    const cubulate::cuda::DeviceBuffer* value_scale_cache) {
   auto context = compute_cuda_layer_attention_context_from_qk(
       model, options, std::move(qk), key_cache, value_cache, key_scale_cache, value_scale_cache);
   if (context.context == nullptr) {
@@ -754,7 +754,7 @@ CudaLayerAttentionOutputProjectionResult compute_cuda_layer_attention_output_pro
   result.attention_q_size = contract.attention_q_size;
   if (is_f32_type(output_role->type_name)) {
     result.output_source = "cuda_resident_f32";
-    result.output_projection = nexa::cuda::f32_matvec_f32_device_into(
+    result.output_projection = cubulate::cuda::f32_matvec_f32_device_into(
         *output_resident.buffer, output_role->dimensions, *context.context, *output_workspace.buffer,
         hidden_size);
     result.output = tensor_state(*output_role, 0, *output_resident.buffer,
@@ -763,7 +763,7 @@ CudaLayerAttentionOutputProjectionResult compute_cuda_layer_attention_output_pro
     result.output_source = "cuda_resident_kquant_f32";
     const auto output_ggml_type =
         kquant_type_from_name(output_role->type_name, "CUDA layer attention output projection");
-    result.output_projection = nexa::cuda::kquant_matvec_f32_device_into(
+    result.output_projection = cubulate::cuda::kquant_matvec_f32_device_into(
         *output_resident.buffer, output_ggml_type, output_role->dimensions, *context.context,
         *output_workspace.buffer, hidden_size);
     result.output = tensor_state(*output_role, output_ggml_type, *output_resident.buffer,
@@ -777,9 +777,9 @@ CudaLayerAttentionOutputProjectionResult compute_cuda_layer_attention_output_pro
 CudaLayerAttentionOutputProjectionResult
 compute_cuda_layer_attention_output_projection_int8_from_qk(
     const LoadedCudaModel& model, const CudaLayerAttentionKCacheScoresOptions& options,
-    CudaLayerAttentionQkResult qk, const nexa::cuda::DeviceBuffer& key_cache,
-    const nexa::cuda::DeviceBuffer& value_cache, const nexa::cuda::DeviceBuffer* key_scale_cache,
-    const nexa::cuda::DeviceBuffer* value_scale_cache, CudaLayerBlockRunner* runner) {
+    CudaLayerAttentionQkResult qk, const cubulate::cuda::DeviceBuffer& key_cache,
+    const cubulate::cuda::DeviceBuffer& value_cache, const cubulate::cuda::DeviceBuffer* key_scale_cache,
+    const cubulate::cuda::DeviceBuffer* value_scale_cache, CudaLayerBlockRunner* runner) {
   auto context = compute_cuda_layer_attention_context_from_qk(
       model, options, std::move(qk), key_cache, value_cache, key_scale_cache, value_scale_cache);
   if (context.context == nullptr) {
@@ -864,4 +864,4 @@ compute_cuda_layer_attention_output_projection_int8_from_qk(
   return result;
 }
 
-}  // namespace nexa::runtime
+}  // namespace cubulate::runtime

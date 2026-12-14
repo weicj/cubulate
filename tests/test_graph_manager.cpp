@@ -1,13 +1,13 @@
-#include "nexa/runtime/graph_manager.hpp"
+#include "cubulate/runtime/graph_manager.hpp"
 
 #include <iostream>
 #include <stdexcept>
 
 namespace {
 
-using nexa::runtime::GraphKey;
-using nexa::runtime::GraphLifecycleState;
-using nexa::runtime::GraphManager;
+using cubulate::runtime::GraphKey;
+using cubulate::runtime::GraphLifecycleState;
+using cubulate::runtime::GraphManager;
 
 void expect(bool condition, const char* message) {
   if (!condition) {
@@ -33,7 +33,7 @@ GraphKey make_key() {
 }
 
 void test_lifecycle_and_cache_hit() {
-  auto backend = nexa::compute::make_host_backend();
+  auto backend = cubulate::compute::make_host_backend();
   GraphManager manager(*backend);
   const auto key = make_key();
 
@@ -56,7 +56,7 @@ void test_lifecycle_and_cache_hit() {
 }
 
 void test_backend_bound_capture_lifecycle() {
-  auto backend = nexa::compute::make_host_backend();
+  auto backend = cubulate::compute::make_host_backend();
   auto stream = backend->create_stream();
   GraphManager manager(*backend);
   const auto key = make_key();
@@ -71,7 +71,7 @@ void test_backend_bound_capture_lifecycle() {
 }
 
 void test_invalidated_and_fallback_states_are_explicit() {
-  auto backend = nexa::compute::make_host_backend();
+  auto backend = cubulate::compute::make_host_backend();
   GraphManager manager(*backend);
   const auto key = make_key();
   (void)manager.prepare(key);
@@ -92,21 +92,21 @@ void test_invalidated_and_fallback_states_are_explicit() {
 }
 
 void test_execution_identity_does_not_alias_graphs() {
-  auto backend = nexa::compute::make_host_backend();
+  auto backend = cubulate::compute::make_host_backend();
   GraphManager manager(*backend);
   auto contract_key = make_key();
-  contract_key.execution_plan_hash = nexa::runtime::graph_execution_identity(101, 7);
+  contract_key.execution_plan_hash = cubulate::runtime::graph_execution_identity(101, 7);
   (void)manager.prepare(contract_key);
 
   auto kv_policy_key = contract_key;
-  kv_policy_key.execution_plan_hash = nexa::runtime::graph_execution_identity(102, 7);
+  kv_policy_key.execution_plan_hash = cubulate::runtime::graph_execution_identity(102, 7);
   const auto prepared = manager.prepare(kv_policy_key);
   expect(!prepared.cache_hit,
          "a changed execution contract was incorrectly treated as a graph cache hit");
   expect(manager.size() == 2, "graph manager aliased distinct execution identities");
 
   auto route_key = contract_key;
-  route_key.execution_plan_hash = nexa::runtime::graph_execution_identity(101, 8);
+  route_key.execution_plan_hash = cubulate::runtime::graph_execution_identity(101, 8);
   const auto route_prepared = manager.prepare(route_key);
   expect(!route_prepared.cache_hit,
          "a changed backend route was incorrectly treated as a graph cache hit");
@@ -124,7 +124,7 @@ void test_execution_identity_does_not_alias_graphs() {
 }
 
 void test_disabled_key_is_rejected() {
-  auto backend = nexa::compute::make_host_backend();
+  auto backend = cubulate::compute::make_host_backend();
   GraphManager manager(*backend);
   GraphKey key;
   bool rejected = false;
