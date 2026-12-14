@@ -1,0 +1,45 @@
+# Local build and test output
+/build/
+/build-*/
+/cmake-build-*/
+/Testing/
+/artifacts/
+
+# Local audit, agent state, and historical working notes
+/.local-audit/
+/.omx/
+/audit/
+
+# Generated test fixtures and model data
+*.gguf
+*.nxi8
+*.bin
+*.safetensors
+*.nsys-rep
+*.nsys-sqlite
+*.sqlite
+
+# Tool and editor files
+.DS_Store
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Python caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.log
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+CTestTestfile.cmake
+compile_commands.json

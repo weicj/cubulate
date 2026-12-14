@@ -1,0 +1,267 @@
+#!/usr/bin/env python3
+import json
+import struct
+import subprocess
+import sys
+from pathlib import Path
+
+import cuda_linear_smoke
+
+
+def write_string(handle, value: str) -> None:
+    data = value.encode("utf-8")
+    handle.write(struct.pack("<Q", len(data)))
+    handle.write(data)
+
+
+def write_padding(handle, alignment: int) -> None:
+    position = handle.tell()
+    padding = (-position) % alignment
+    handle.write(b"\0" * padding)
+
+
+def write_metadata_string(handle, key: str, value: str) -> None:
+    write_string(handle, key)
+    handle.write(struct.pack("<I", 8))
+    write_string(handle, value)
+
+
+def write_metadata_u32(handle, key: str, value: int) -> None:
+    write_string(handle, key)
+    handle.write(struct.pack("<I", 4))
+    handle.write(struct.pack("<I", value))
+
+
+def write_tensor_info(handle, name: str, ggml_type: int, dims: list[int], data_offset: int) -> None:
+    write_string(handle, name)
+    handle.write(struct.pack("<I", len(dims)))
+    for dim in dims:
+        handle.write(struct.pack("<Q", dim))
+    handle.write(struct.pack("<I", ggml_type))
+    handle.write(struct.pack("<Q", data_offset))
+
+
+def f32_payload(values: list[float]) -> bytes:
+    return b"".join(struct.pack("<f", value) for value in values)
+
+
+def write_ffn_block_fixture(path: Path) -> None:
+    hidden = 64
+    intermediate = 8
+    tensors: list[tuple[str, int, list[int], bytes]] = [
+        (
+            "blk.0.ffn_norm.weight",
+            0,
+            [hidden],
+            f32_payload([1.0 + (i % 7) * 0.03125 for i in range(hidden)]),
+        ),
+        ("blk.0.ffn_gate.weight", 13, [hidden, intermediate], cuda_linear_smoke.q5_k_sample_block() * 2),
+        ("blk.0.ffn_up.weight", 14, [hidden, intermediate], cuda_linear_smoke.q6_k_sample_block() * 2),
+        ("blk.0.ffn_down.weight", 12, [intermediate, hidden], cuda_linear_smoke.q4_k_sample_block() * 2),
+    ]
+
+    alignment = 64
+    with path.open("wb") as handle:
+        handle.write(b"GGUF")
+        handle.write(struct.pack("<IQQ", 3, len(tensors), 3))
+        write_metadata_string(handle, "general.architecture", "fixture")
+        write_metadata_u32(handle, "general.alignment", alignment)
+        write_metadata_u32(handle, "fixture.block_count", 1)
+
+        offset = 0
+        for name, ggml_type, dims, payload in tensors:
+            write_tensor_info(handle, name, ggml_type, dims, offset)
+            offset += len(payload)
+
+        write_padding(handle, alignment)
+        for _, _, _, payload in tensors:
+            handle.write(payload)
+
+
+def expect(condition, message):
+    if not condition:
+        raise RuntimeError(message)
+
+
+def numeric(payload, field):
+    value = payload.get(field)
+    if isinstance(value, (int, float)):
+        return int(value)
+    raise RuntimeError(f"expected numeric {field}")
+
+
+def run_json(command, check=True):
+    result = subprocess.run(
+        command,
+        check=False,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    if check and result.returncode != 0:
+        if result.stdout:
+            print(result.stdout.rstrip(), file=sys.stderr)
+        if result.stderr:
+            print(result.stderr.rstrip(), file=sys.stderr)
+        raise RuntimeError(f"command failed: {result.returncode}")
+    return result.returncode, json.loads(result.stdout)
+
+
+def run_failure(command):
+    return subprocess.run(
+        command,
+        check=False,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+
+
+def assert_payload(
+    payload: dict, model: Path, vector_mode: str, in_place: bool, repeat: int, runner_cache: bool
+) -> None:
+    expect(payload["engine"] == "Cubulate", "unexpected engine")
+    expect(payload["cuda_built"] is True, "expected CUDA build")
+    expect(payload["source"] == "cuda_layer_runtime", "unexpected source")
+    expect(payload["operation"] == "cuda_layer_ffn_block_smoke", "unexpected operation")
+    expect(Path(payload["file"]).resolve() == model.resolve(), "unexpected model path")
+    expect(numeric(payload, "layer_index") == 0, "unexpected layer")
+    expect(payload["layer_execution_plan_ready"] is True, "expected ready plan")
+    expect(payload["layer_shape_contract_ready"] is True, "expected ready contract")
+    expect(numeric(payload, "hidden_size") == 64, "unexpected hidden")
+    expect(numeric(payload, "ffn_intermediate_size") == 8, "unexpected intermediate")
+    expect(payload["norm_tensor_name"] == "blk.0.ffn_norm.weight", "unexpected norm tensor")
+    expect(payload["norm_role"] == "ffn_norm.weight", "unexpected norm role")
+    expect(payload["norm_output_workspace_buffer_name"] == "norm_output", "bad norm workspace")
+    expect(payload["ffn_output_workspace_buffer_name"] == "ffn_output", "bad ffn workspace")
+    expect(payload["workspace_reuse_enabled"] is True, "expected reusable workspace path")
+    expect(numeric(payload, "workspace_allocation_count") == 1, "workspace should allocate once")
+    expect(numeric(payload, "workspace_buffer_count") >= 5, "unexpected workspace buffer count")
+    expect(numeric(payload, "workspace_planned_bytes_total") >= 864, "unexpected planned workspace bytes")
+    expect(numeric(payload, "workspace_allocated_bytes_total") >= 864, "unexpected allocated workspace bytes")
+    expect(numeric(payload, "workspace_max_buffer_bytes") >= 256, "unexpected max workspace bytes")
+    expect(payload["runner_cache_enabled"] is runner_cache, "unexpected runner cache flag")
+    if runner_cache:
+        expect(numeric(payload, "runner_cached_executor_count") == 1, "unexpected cached executor count")
+        expect(numeric(payload, "runner_executor_create_count") == 1, "unexpected executor create count")
+        expect(
+            numeric(payload, "runner_executor_hit_count") == max(0, repeat - 1),
+            "unexpected executor hit count",
+        )
+    else:
+        expect(numeric(payload, "runner_cached_executor_count") == 0, "unexpected cached executor count")
+        expect(numeric(payload, "runner_executor_create_count") == 0, "unexpected executor create count")
+        expect(numeric(payload, "runner_executor_hit_count") == 0, "unexpected executor hit count")
+    expect(numeric(payload, "repeat") == repeat, "unexpected repeat")
+    expect(payload["vector_mode"] == vector_mode, "unexpected vector mode")
+    expect(numeric(payload, "input_count") == 64, "unexpected input count")
+    expect(numeric(payload, "input_bytes") == 256, "unexpected input bytes")
+    expect(numeric(payload, "norm_output_bytes") == 256, "unexpected norm bytes")
+    expect(numeric(payload, "ffn_output_bytes") == 256, "unexpected ffn bytes")
+    expect(numeric(payload, "residual_output_bytes") == 256, "unexpected residual bytes")
+    expect(payload["in_place"] is in_place, "unexpected in-place")
+    expect(numeric(payload, "resident_tensor_count") >= 4, "unexpected resident count")
+    expect(numeric(payload, "bound_weight_count") >= 4, "unexpected bound count")
+    expect(payload["norm_mismatch_count"] == 0, "norm parity failed")
+    expect(payload["ffn_mismatch_count"] == 0, "ffn parity failed")
+    expect(payload["output_mismatch_count"] == 0, "output parity failed")
+    expect(payload["norm_max_abs_error"] <= 0.00001, "norm error too high")
+    expect(payload["ffn_max_abs_error"] <= 0.001, "ffn error too high")
+    expect(payload["output_max_abs_error"] <= 0.001, "output error too high")
+    expect(payload["mismatch_count"] == 0, "expected full parity")
+    expect(payload["max_abs_error"] <= 0.001, "max error too high")
+    expect(payload["passed"] is True, "expected pass")
+    expect(payload["inference_ready"] is False, "must not claim inference")
+
+
+def main():
+    if len(sys.argv) < 3:
+        print("usage: layer_ffn_block_smoke.py <cubulate> <model.gguf> [cuda args...]", file=sys.stderr)
+        return 2
+
+    binary = sys.argv[1]
+    model = Path(sys.argv[2])
+    extra_args = sys.argv[3:]
+    write_ffn_block_fixture(model)
+
+    rc, ramp = run_json(
+        [binary, "cuda-layer-ffn-block-smoke", str(model), *extra_args, "--layer", "0"]
+    )
+    expect(rc == 0, "ramp FFN block smoke should pass")
+    assert_payload(ramp, model, "ramp", False, 1, False)
+
+    rc, onehot = run_json(
+        [
+            binary,
+            "cuda-layer-ffn-block-smoke",
+            str(model),
+            *extra_args,
+            "--layer",
+            "0",
+            "--vector-mode",
+            "onehot",
+            "--onehot-index",
+            "3",
+            "--repeat",
+            "3",
+            "--in-place",
+        ]
+    )
+    expect(rc == 0, "in-place FFN block smoke should pass")
+    assert_payload(onehot, model, "onehot", True, 3, False)
+    expect(numeric(onehot, "onehot_index") == 3, "unexpected onehot index")
+
+    rc, cached = run_json(
+        [
+            binary,
+            "cuda-layer-ffn-block-smoke",
+            str(model),
+            *extra_args,
+            "--layer",
+            "0",
+            "--repeat",
+            "2",
+            "--runner-cache",
+        ]
+    )
+    expect(rc == 0, "runner cache FFN block smoke should pass")
+    assert_payload(cached, model, "ramp", False, 2, True)
+
+    bad_epsilon = run_failure(
+        [
+            binary,
+            "cuda-layer-ffn-block-smoke",
+            str(model),
+            *extra_args,
+            "--layer",
+            "0",
+            "--epsilon",
+            "0",
+        ]
+    )
+    expect(bad_epsilon.returncode != 0, "bad epsilon should fail")
+    expect("epsilon" in bad_epsilon.stderr, "unexpected epsilon error")
+
+    bad_repeat = run_failure(
+        [
+            binary,
+            "cuda-layer-ffn-block-smoke",
+            str(model),
+            *extra_args,
+            "--layer",
+            "0",
+            "--repeat",
+            "0",
+        ]
+    )
+    expect(bad_repeat.returncode != 0, "bad repeat should fail")
+    expect("repeat" in bad_repeat.stderr, "unexpected repeat error")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except Exception as error:
+        print(f"layer ffn block smoke failed: {error}", file=sys.stderr)
+        raise SystemExit(1)
